@@ -96,12 +96,14 @@
   --ease-spring-snappy: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  /* 字粒动效（晕开）：只动 opacity/text-shadow，不参与布局。 */
-  --type-bloom-ms: 240ms;
-  --type-bloom-blur: 8px;
-  --type-stagger: 8ms;
-  --type-stagger-max: 48ms;
-  --type-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 字粒动效（上冒）：只动 top 与 opacity，不参与布局。 */
+  --type-rise-ms: 200ms;
+  --type-rise-lift: 0.35em;
+  --type-rise-over: 0.06em;
+  --type-stagger: 6ms;
+  --type-stagger-max: 36ms;
+  --type-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --type-settle-ease: cubic-bezier(0.4, 0, 0.2, 1);
   color-scheme: light;
 }
 
@@ -1141,7 +1143,7 @@ html.glass-repaint .glass-scrim-soft {
   visibility: hidden;
 }
 
-/* 动画只加在新字上，inline span 不影响折行；模糊用 text-shadow，避开 WebKit 的 inline filter 兼容性。 */
+/* 动画只加在新字上；inline span 用相对定位的 top 位移，不改变折行。 */
 .composer-type-char {
   position: relative;
 }
