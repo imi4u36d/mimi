@@ -1600,35 +1600,19 @@ pub fn reset_model_settings(
     ))
 }
 
+/// 系统原生全屏（绿灯、⌃⌘F）不经过应用命令，前端靠这个查询回查状态；
+/// 突破刘海全屏已移除，这里只剩原生全屏两种取值。
 #[tauri::command]
 pub fn fullscreen_mode(app: tauri::AppHandle) -> String {
     app.get_webview_window("main")
-        .map(|window| crate::fullscreen::mode(&window).to_string())
+        .map(|window| {
+            if window.is_fullscreen().unwrap_or(false) {
+                "native".to_string()
+            } else {
+                "none".to_string()
+            }
+        })
         .unwrap_or_else(|| "none".into())
-}
-
-#[tauri::command]
-pub fn set_immersive_fullscreen(app: tauri::AppHandle, fullscreen: bool) -> Result<String, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "主窗口不存在".to_string())?;
-    crate::fullscreen::set_immersive(&window, fullscreen).map(str::to_string)
-}
-
-#[tauri::command]
-pub fn toggle_immersive_fullscreen(app: tauri::AppHandle) -> Result<String, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "主窗口不存在".to_string())?;
-    crate::fullscreen::toggle_immersive(&window).map(str::to_string)
-}
-
-#[tauri::command]
-pub fn exit_fullscreen(app: tauri::AppHandle) -> Result<String, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "主窗口不存在".to_string())?;
-    crate::fullscreen::exit_any(&window).map(str::to_string)
 }
 
 #[tauri::command]

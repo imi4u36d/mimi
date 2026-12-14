@@ -38,7 +38,7 @@ import type {
   Workspace,
 } from "./types";
 
-export type FullscreenMode = "none" | "native" | "immersive";
+export type FullscreenMode = "none" | "native";
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -289,11 +289,6 @@ export const api = {
   openPath: (path: string) => call<void>("open_path", { path }),
   revealPath: (path: string) => call<void>("reveal_path", { path }),
   fullscreenMode: () => call<FullscreenMode>("fullscreen_mode"),
-  setImmersiveFullscreen: (fullscreen: boolean) =>
-    call<FullscreenMode>("set_immersive_fullscreen", { fullscreen }),
-  toggleImmersiveFullscreen: () =>
-    call<FullscreenMode>("toggle_immersive_fullscreen"),
-  exitFullscreen: () => call<FullscreenMode>("exit_fullscreen"),
 
   personas: () => call<Persona[]>("personas"),
   createPersona: (draft: PersonaDraft) =>

@@ -7,7 +7,6 @@ mod commands;
 mod control;
 mod downloads;
 mod engine;
-mod fullscreen;
 mod gateway;
 mod hashing;
 mod hub;
@@ -293,9 +292,6 @@ pub fn run() {
             commands::open_path,
             commands::reveal_path,
             commands::fullscreen_mode,
-            commands::set_immersive_fullscreen,
-            commands::toggle_immersive_fullscreen,
-            commands::exit_fullscreen,
             commands::personas,
             commands::create_persona,
             commands::update_persona,
@@ -317,20 +313,12 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" {
-                match event {
-                    tauri::WindowEvent::Focused(true) => {
-                        if let Some(wv) = window.app_handle().get_webview_window("main") {
-                            fullscreen::on_focus_gained(&wv);
-                        }
-                    }
-                    // 红色红绿灯只隐藏主窗口收进托盘：应用驻留后台，引擎与网关
-                    // 继续运行。真正退出只走托盘「退出」、Cmd+Q、SIGTERM/SIGINT
-                    // 或 CLI quit，那条路径才停引擎。
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        let _ = window.hide();
-                    }
-                    _ => {}
+                // 红色红绿灯只隐藏主窗口收进托盘：应用驻留后台，引擎与网关
+                // 继续运行。真正退出只走托盘「退出」、Cmd+Q、SIGTERM/SIGINT
+                // 或 CLI quit，那条路径才停引擎。
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
                 }
             }
         })

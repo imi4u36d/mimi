@@ -12,7 +12,6 @@ import {
   Topbar,
 } from "./components/Chrome";
 import { CommandPalette } from "./components/CommandPalette";
-import { api, errorMessage } from "./lib/api";
 import type { PageId } from "./lib/types";
 import { useApp } from "./store";
 import { ChatPage } from "./pages/Chat";
@@ -36,7 +35,7 @@ export default function App() {
     document.documentElement.classList.toggle("reduce-motion", reduceMotion);
   }, [reduceMotion]);
 
-  // 全局快捷键：⌘K 命令面板、⌃⌥⌘F 突破刘海全屏、⌘N 新对话、⌘, 设置、⌘1/⌘2 切页。
+  // 全局快捷键：⌘K 命令面板、⌘N 新对话、⌘, 设置、⌘1/⌘2 切页。
   useEffect(() => {
     const numberPages: Record<string, PageId> = {
       Digit1: "chat",
@@ -47,23 +46,7 @@ export default function App() {
       if (!event.metaKey || event.shiftKey) return;
       const state = useApp.getState();
 
-      if (event.ctrlKey && event.altKey && event.code === "KeyF") {
-        event.preventDefault();
-        void api
-          .toggleImmersiveFullscreen()
-          .catch((error) => state.toast("info", errorMessage(error)));
-        return;
-      }
-      if (event.altKey) return;
-
-      if (event.ctrlKey && event.code === "KeyF") {
-        if (state.fullscreenMode === "immersive") {
-          event.preventDefault();
-          void api.exitFullscreen().catch(() => undefined);
-        }
-        return;
-      }
-      if (event.ctrlKey) return;
+      if (event.ctrlKey || event.altKey) return;
 
       if (event.code === "KeyK") {
         event.preventDefault();
