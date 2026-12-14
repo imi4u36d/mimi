@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 
 
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
 import {
   emptySelfIdentity,
   IdentityEditorSection,
@@ -74,6 +74,38 @@ const sections = [
 ] as const;
 
 type SectionId = (typeof sections)[number]["id"];
+
+const navGroups: Array<{
+  label: string;
+  items: ReadonlyArray<{ id: SectionId; label: string; icon: IconName }>;
+}> = [
+  {
+    label: "settings.navGroupWorkspace",
+    items: [
+      { id: "engines", label: "settings.navEngines", icon: "engines" },
+      { id: "models", label: "settings.navModels", icon: "models" },
+      { id: "gallery", label: "settings.navGallery", icon: "image" },
+      { id: "logs", label: "settings.navLogs", icon: "logs" },
+    ],
+  },
+  {
+    label: "settings.navGroupPreferences",
+    items: [
+      { id: "general", label: "settings.navGeneral", icon: "sliders" },
+      { id: "source", label: "settings.navSource", icon: "globe" },
+      { id: "interface", label: "settings.navInterface", icon: "link" },
+      { id: "chat", label: "settings.navChat", icon: "chat" },
+      { id: "voice", label: "settings.navVoice", icon: "speaker" },
+      { id: "personas", label: "settings.navPersonas", icon: "persona" },
+    ],
+  },
+  {
+    label: "settings.navGroupApp",
+    items: [
+      { id: "about", label: "settings.navAbout", icon: "info" },
+    ],
+  },
+];
 
 const speechGroups = [
   { id: "female", label: "settings.voiceGroupFemale" },
@@ -282,42 +314,58 @@ export function SettingsPage() {
     section === "logs";
 
   return (
-    <div className={cx("settings-scroll", embedded ? "h-full min-h-0" : "h-full overflow-y-auto")}>
+    <div className={cx("settings-scroll settings-stage", embedded ? "h-full min-h-0" : "h-full overflow-y-auto")}>
       <div
         className={cx(
           "mx-auto flex w-full items-start",
           embedded
-            ? "h-full min-h-0 max-w-[1120px] gap-8 px-6 pt-6"
-            : "max-w-[1120px] gap-8 px-6 pb-12 pt-6",
+            ? "h-full min-h-0 max-w-[1120px] gap-6 px-6 pt-5"
+            : "max-w-[1120px] gap-6 px-6 pb-12 pt-5",
         )}
       >
         <nav
           className={cx(
-            "w-[196px] shrink-0 space-y-0.5 border-r border-line pr-4",
+            "w-[196px] shrink-0 space-y-4 pr-2",
             embedded
               ? "sticky top-4 max-h-full overflow-y-auto"
-              : "sticky top-6",
+              : "sticky top-5",
           )}
         >
-          {sections.map((item) => {
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSection(item.id)}
-                className={cx(
-                  "flex h-[34px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] transition-colors duration-150 tactile",
-                  active
-                    ? "bg-well font-medium text-ink"
-                    : "text-ink2 hover:bg-well/55 hover:text-ink",
-                )}
-              >
-                <Icon name={item.icon} size={15} className={active ? "text-accent" : "text-ink3"} />
-                {t(item.label)}
-              </button>
-            );
-          })}
+          {navGroups.map((group) => (
+            <div key={group.label}>
+              <div className="px-2.5 pb-1 text-[10.5px] font-semibold tracking-[0.04em] text-ink3/85">
+                {t(group.label)}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSection(item.id)}
+                      className={cx(
+                        "relative flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] transition-[background-color,color,box-shadow] duration-150 tactile",
+                        active
+                          ? "bg-white font-medium text-ink shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.06)] dark:bg-[#232326] dark:text-ink dark:shadow-[0_0_0_0.5px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.07),0_2px_6px_rgba(0,0,0,0.3)]"
+                          : "text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_4.5%,transparent)] hover:text-ink",
+                      )}
+                    >
+                      {active ? (
+                        <span className="animate-pop-in absolute left-1 top-1/2 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-accent" />
+                      ) : null}
+                      <Icon
+                        name={item.icon}
+                        size={15}
+                        className={cx("shrink-0", active ? "text-accent" : "text-ink3")}
+                      />
+                      <span className="truncate">{t(item.label)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {embedded ? (
@@ -330,8 +378,8 @@ export function SettingsPage() {
         ) : (
         <div key={section} className="min-w-0 flex-1 animate-page-enter">
           {section === "general" ? (
-            <div className="divide-y divide-line">
-              <div className="pb-4">
+            <div className="space-y-3.5">
+              <SettingsCard className="divide-y divide-line/70">
                 <SettingRow
                   title={t("settings.appearance")}
                   detail={t("settings.appearanceDetail")}
@@ -350,9 +398,7 @@ export function SettingsPage() {
                     />
                   }
                 />
-              </div>
 
-              <div className="pb-4">
                 <SettingRow
                   title={t("settings.language")}
                   detail={t("settings.languageDetail")}
@@ -367,9 +413,7 @@ export function SettingsPage() {
                     />
                   }
                 />
-              </div>
 
-              <div className="py-5">
                 <SettingRow
                   title={t("settings.fontPx")}
                   detail={t("settings.fontPxDetail", { min: FONT_PX_MIN, max: FONT_PX_MAX })}
@@ -398,94 +442,97 @@ export function SettingsPage() {
                     </div>
                   }
                 />
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] font-semibold text-ink">{t("settings.accent")}</div>
-                    <div className="mt-0.5 text-[11.5px] text-ink3">
-                      {t("settings.accentDetail")}
+
+                <div className="py-3.5 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-semibold text-ink">{t("settings.accent")}</div>
+                      <div className="mt-0.5 text-[11.5px] text-ink3">
+                        {t("settings.accentDetail")}
+                      </div>
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      pill
+                      onClick={() => {
+                        setDraft({ ...draft, accentPreset: "iconOrange", accentSeed: null });
+                        void save({ accentPreset: "iconOrange", accentSeed: null }, t("settings.accentReset"));
+                      }}
+                    >
+                      {t("settings.restoreDefaults")}
+                    </Button>
+                  </div>
+                  <div className="mt-3.5 flex items-center gap-2.5">
+                    {accentPresets.map((preset) => {
+                      const selected = draft.accentPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.label}
+                          onClick={() => {
+                            setDraft({ ...draft, accentPreset: preset.id, accentSeed: null });
+                            void save({ accentPreset: preset.id, accentSeed: null }, t("settings.accentPicked", { label: preset.label }));
+                          }}
+                          className={cx(
+                            "relative flex h-[25px] w-[25px] items-center justify-center rounded-full border border-black/10 transition-transform duration-200 ease-[var(--ease-spring-snappy)] hover:scale-115 active:scale-95",
+                            selected && "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+                          )}
+                          style={{ background: preset.color }}
+                        >
+                          {selected ? (
+                            <span className="animate-pop-in flex h-[16px] w-[16px] items-center justify-center rounded-full bg-white/95 text-[#171717]">
+                              <Icon name="check" size={9} strokeWidth={3} />
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                    <div className="ml-2 flex items-center gap-2">
+                      <span className="text-[11.5px] text-ink3">{t("settings.custom")}</span>
+                      <label
+                        className="relative h-[20px] w-[52px] cursor-pointer overflow-hidden rounded-full border border-line shadow-[inset_0_1px_1px_rgba(0,0,0,0.08)]"
+                        style={{
+                          background:
+                            "linear-gradient(90deg, #7c3aed 0%, #ec4899 38%, #f59e0b 70%, #10b981 100%)",
+                        }}
+                        title={t("settings.accentCustomTitle")}
+                      >
+                        <input
+                          type="color"
+                          className="absolute inset-0 cursor-pointer opacity-0"
+                          value={draft.accentSeed !== null ? `#${draft.accentSeed.toString(16).padStart(6, "0")}` : "#7c3aed"}
+                          onChange={(event) => {
+                            const seed = Number.parseInt(event.target.value.slice(1), 16);
+                            setDraft({ ...draft, accentPreset: "custom", accentSeed: seed });
+                            void save({ accentPreset: "custom", accentSeed: seed }, t("settings.accentUpdated"));
+                          }}
+                        />
+                      </label>
                     </div>
                   </div>
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    pill
-                    onClick={() => {
-                      setDraft({ ...draft, accentPreset: "iconOrange", accentSeed: null });
-                      void save({ accentPreset: "iconOrange", accentSeed: null }, t("settings.accentReset"));
-                    }}
-                  >
-                    {t("settings.restoreDefaults")}
-                  </Button>
-                </div>
-                <div className="mt-3.5 flex items-center gap-2.5">
-                  {accentPresets.map((preset) => {
-                    const selected = draft.accentPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={preset.label}
-                        onClick={() => {
-                          setDraft({ ...draft, accentPreset: preset.id, accentSeed: null });
-                          void save({ accentPreset: preset.id, accentSeed: null }, t("settings.accentPicked", { label: preset.label }));
-                        }}
-                        className={cx(
-                          "relative flex h-[25px] w-[25px] items-center justify-center rounded-full border border-black/10 transition-transform duration-200 ease-[var(--ease-spring-snappy)] hover:scale-115 active:scale-95",
-                          selected && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
-                        )}
-                        style={{ background: preset.color }}
-                      >
-                        {selected ? (
-                          <span className="animate-pop-in flex h-[16px] w-[16px] items-center justify-center rounded-full bg-white/95 text-[#171717]">
-                            <Icon name="check" size={9} strokeWidth={3} />
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                  <div className="ml-2 flex items-center gap-2">
-                    <span className="text-[11.5px] text-ink3">{t("settings.custom")}</span>
-                    <label
-                      className="relative h-[20px] w-[52px] cursor-pointer overflow-hidden rounded-full border border-line"
-                      style={{
-                        background:
-                          "linear-gradient(90deg, #7c3aed 0%, #ec4899 38%, #f59e0b 70%, #10b981 100%)",
-                      }}
-                      title={t("settings.accentCustomTitle")}
-                    >
-                      <input
-                        type="color"
-                        className="absolute inset-0 cursor-pointer opacity-0"
-                        value={draft.accentSeed !== null ? `#${draft.accentSeed.toString(16).padStart(6, "0")}` : "#7c3aed"}
-                        onChange={(event) => {
-                          const seed = Number.parseInt(event.target.value.slice(1), 16);
-                          setDraft({ ...draft, accentPreset: "custom", accentSeed: seed });
-                          void save({ accentPreset: "custom", accentSeed: seed }, t("settings.accentUpdated"));
-                        }}
+                  <div className="mt-4 flex items-center gap-3 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
+                    <span className="btn-primary-tactile inline-flex h-[22px] items-center rounded-full px-2.5 text-[10.5px] font-medium text-on-accent">
+                      {t("settings.accentPreview")}
+                    </span>
+                    <svg viewBox="0 0 120 16" className="h-4 w-[120px]" fill="none">
+                      <path
+                        d="M2 11 C12 2, 18 15, 28 8 S44 1, 54 9 S70 15, 80 6 S100 2, 118 10"
+                        stroke="var(--accent)"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
                       />
-                    </label>
+                    </svg>
+                    <span className="ml-auto h-[14px] w-[26px] rounded-full bg-accent-fill/85" />
+                    <span className="btn-primary-tactile flex h-[18px] w-[18px] items-center justify-center rounded-full text-on-accent">
+                      <Icon name="check" size={9} strokeWidth={3} />
+                    </span>
                   </div>
                 </div>
-                <div className="mt-4 flex items-center gap-3">
-                  <span className="btn-primary-tactile inline-flex h-[22px] items-center rounded-full px-2.5 text-[10.5px] font-medium text-on-accent">
-                    {t("settings.accentPreview")}
-                  </span>
-                  <svg viewBox="0 0 120 16" className="h-4 w-[120px]" fill="none">
-                    <path
-                      d="M2 11 C12 2, 18 15, 28 8 S44 1, 54 9 S70 15, 80 6 S100 2, 118 10"
-                      stroke="var(--accent)"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <span className="ml-auto h-[14px] w-[26px] rounded-full bg-accent-fill/85" />
-                  <span className="btn-primary-tactile flex h-[18px] w-[18px] items-center justify-center rounded-full text-on-accent">
-                    <Icon name="check" size={9} strokeWidth={3} />
-                  </span>
-                </div>
-              </div>
+              </SettingsCard>
 
-              <div className="divide-y divide-line py-2">
+              <SettingsCard className="divide-y divide-line/70">
                 <SettingRow
                   title={t("settings.reduceMotion")}
                   detail={t("settings.reduceMotionDetail")}
@@ -565,9 +612,9 @@ export function SettingsPage() {
                     />
                   }
                 />
-              </div>
+              </SettingsCard>
 
-              <div className="divide-y divide-line pt-2">
+              <SettingsCard className="divide-y divide-line/70">
                 <SettingRow
                   title={t("settings.onboarding")}
                   detail={t("settings.onboardingDetail")}
@@ -586,236 +633,243 @@ export function SettingsPage() {
                     </Button>
                   }
                 />
-              </div>
+              </SettingsCard>
             </div>
           ) : null}
 
           {section === "source" ? (
-            <div>
+            <div className="space-y-4">
               <SectionTitle
                 title={t("settings.modelSource")}
                 detail={t("settings.modelSourceDetail")}
               />
-              <div className="mt-4 space-y-4">
-                <Field
-                  label={t("settings.defaultSource")}
-                  hint={t("settings.defaultSourceHint")}
-                >
-                  <Segmented
-                    value={
-                      draft.hubSource === "hfMirror" ||
-                      draft.hubSource === "modelScope"
-                        ? draft.hubSource
-                        : "huggingFace"
+              <SettingsCard>
+                <div className="space-y-4">
+                  <Field
+                    label={t("settings.defaultSource")}
+                    hint={t("settings.defaultSourceHint")}
+                  >
+                    <Segmented
+                      value={
+                        draft.hubSource === "hfMirror" ||
+                        draft.hubSource === "modelScope"
+                          ? draft.hubSource
+                          : "huggingFace"
+                      }
+                      onChange={(value) => setDraft({ ...draft, hubSource: value })}
+                      options={[
+                        { value: "huggingFace", label: "Hugging Face" },
+                        { value: "hfMirror", label: "HF-Mirror" },
+                        { value: "modelScope", label: "ModelScope" },
+                      ]}
+                    />
+                  </Field>
+                  <Field label={t("settings.hfEndpoint")} hint={t("settings.hfEndpointHint")}>
+                    <Input
+                      value={draft.hfEndpoint}
+                      placeholder="https://huggingface.co"
+                      onChange={(event) => setDraft({ ...draft, hfEndpoint: event.target.value })}
+                    />
+                  </Field>
+                  <Field label={t("settings.hfToken")} hint={t("settings.hfTokenHint")}>
+                    <Input
+                      type="password"
+                      value={draft.hfToken}
+                      placeholder="hf_…"
+                      onChange={(event) => setDraft({ ...draft, hfToken: event.target.value })}
+                    />
+                  </Field>
+                </div>
+                <div className="mt-5 flex justify-end border-t border-line/70 pt-4">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      void save(
+                        {
+                          hfEndpoint: draft.hfEndpoint.trim(),
+                          hfToken: draft.hfToken.trim(),
+                          hubSource:
+                            draft.hubSource === "hfMirror" ||
+                            draft.hubSource === "modelScope"
+                              ? draft.hubSource
+                              : "huggingFace",
+                        },
+                        t("settings.modelSourceSaved"),
+                      )
                     }
-                    onChange={(value) => setDraft({ ...draft, hubSource: value })}
-                    options={[
-                      { value: "huggingFace", label: "Hugging Face" },
-                      { value: "hfMirror", label: "HF-Mirror" },
-                      { value: "modelScope", label: "ModelScope" },
-                    ]}
-                  />
-                </Field>
-                <Field label={t("settings.hfEndpoint")} hint={t("settings.hfEndpointHint")}>
-                  <Input
-                    value={draft.hfEndpoint}
-                    placeholder="https://huggingface.co"
-                    onChange={(event) => setDraft({ ...draft, hfEndpoint: event.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.hfToken")} hint={t("settings.hfTokenHint")}>
-                  <Input
-                    type="password"
-                    value={draft.hfToken}
-                    placeholder="hf_…"
-                    onChange={(event) => setDraft({ ...draft, hfToken: event.target.value })}
-                  />
-                </Field>
-              </div>
-              <div className="mt-5 flex justify-end border-t border-line pt-4">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() =>
-                    void save(
-                      {
-                        hfEndpoint: draft.hfEndpoint.trim(),
-                        hfToken: draft.hfToken.trim(),
-                        hubSource:
-                          draft.hubSource === "hfMirror" ||
-                          draft.hubSource === "modelScope"
-                            ? draft.hubSource
-                            : "huggingFace",
-                      },
-                      t("settings.modelSourceSaved"),
-                    )
-                  }
-                >
-                  {t("settings.saveSource")}
-                </Button>
-              </div>
+                  >
+                    {t("settings.saveSource")}
+                  </Button>
+                </div>
+              </SettingsCard>
             </div>
           ) : null}
 
           {section === "interface" ? (
-            <div>
+            <div className="space-y-4">
               <SectionTitle title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-y border-line py-3">
-                <span
-                  className={cx(
-                    "h-2 w-2 rounded-full",
-                    gateway.running ? "bg-good breathing-dot" : "bg-bad",
-                  )}
-                />
-                <span className="text-[12px] font-medium text-ink">
-                  {gateway.running ? t("settings.running") : t("settings.notRunning")}
-                </span>
-                <span className="selectable font-mono text-[11px] text-ink2">{gatewayBase}</span>
-                <CopyButton text={gatewayBase} label={t("settings.copyGatewayAddress")} className="ml-auto" />
-              </div>
-              <div className="divide-y divide-line">
-                <SettingRow
-                  title={t("settings.gatewayPort")}
-                  detail={t("settings.gatewayPortDetail")}
-                  control={
-                    <Input
-                      value={gatewayPort}
-                      onChange={(event) => {
-                        portDirty.current = true;
-                        setGatewayPort(event.target.value.replace(/\D/g, ""));
-                      }}
-                      className="h-8 w-[88px] text-right font-mono text-[11px]"
-                    />
-                  }
-                />
-                <SettingRow
-                  title={t("settings.auth")}
-                  detail={t("settings.authDetail")}
-                  control={<Pill tone="neutral">{t("settings.authOff")}</Pill>}
-                />
-              </div>
-              <div className="mt-3 flex justify-end gap-1.5 border-t border-line pt-4">
-                <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(gatewayBase)}>
-                  {t("settings.copyBaseUrl")}
-                </Button>
-                <Button size="sm" variant="primary" onClick={() => void restartGateway()}>
-                  {t("settings.restartGateway")}
-                </Button>
-              </div>
+              <SettingsCard>
+                <div className="mb-2 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
+                  <span
+                    className={cx(
+                      "h-2 w-2 shrink-0 rounded-full",
+                      gateway.running ? "bg-good breathing-dot" : "bg-bad",
+                    )}
+                  />
+                  <span className="text-[12px] font-medium text-ink">
+                    {gateway.running ? t("settings.running") : t("settings.notRunning")}
+                  </span>
+                  <span className="selectable rounded-[6px] bg-surface/80 px-2 py-0.5 font-mono text-[11px] text-ink2 dark:bg-black/25">
+                    {gatewayBase}
+                  </span>
+                  <CopyButton text={gatewayBase} label={t("settings.copyGatewayAddress")} className="ml-auto" />
+                </div>
+                <div className="divide-y divide-line/70">
+                  <SettingRow
+                    title={t("settings.gatewayPort")}
+                    detail={t("settings.gatewayPortDetail")}
+                    control={
+                      <Input
+                        value={gatewayPort}
+                        onChange={(event) => {
+                          portDirty.current = true;
+                          setGatewayPort(event.target.value.replace(/\D/g, ""));
+                        }}
+                        className="h-8 w-[88px] text-right font-mono text-[11px]"
+                      />
+                    }
+                  />
+                  <SettingRow
+                    title={t("settings.auth")}
+                    detail={t("settings.authDetail")}
+                    control={<Pill tone="neutral">{t("settings.authOff")}</Pill>}
+                  />
+                </div>
+                <div className="mt-3 flex justify-end gap-1.5 border-t border-line/70 pt-4">
+                  <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(gatewayBase)}>
+                    {t("settings.copyBaseUrl")}
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={() => void restartGateway()}>
+                    {t("settings.restartGateway")}
+                  </Button>
+                </div>
+              </SettingsCard>
             </div>
           ) : null}
 
           {section === "chat" ? (
-            <div>
+            <div className="space-y-4">
               <SectionTitle title={t("settings.chat")} detail={t("settings.chatDetail")} />
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Field label={t("settings.temperature")} hint={t("settings.temperatureHint", { value: draft.temperature.toFixed(2) })}>
-                  <Slider
-                    min={0}
-                    max={2}
-                    step={0.05}
-                    value={draft.temperature}
-                    label={t("settings.temperature")}
-                    onChange={(temperature) => setDraft({ ...draft, temperature })}
-                  />
-                </Field>
-                <Field label="Top P" hint={`${draft.topP.toFixed(2)}`}>
-                  <Slider
-                    min={0.01}
-                    max={1}
-                    step={0.01}
-                    value={draft.topP}
-                    label="Top P"
-                    onChange={(topP) => setDraft({ ...draft, topP })}
-                  />
-                </Field>
-              </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Field
-                  label="Top K"
-                  hint={draft.topK === 0 ? t("settings.topKUnlimited") : `${draft.topK}`}
-                >
-                  <Slider
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={draft.topK}
+              <SettingsCard>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label={t("settings.temperature")} hint={t("settings.temperatureHint", { value: draft.temperature.toFixed(2) })}>
+                    <Slider
+                      min={0}
+                      max={2}
+                      step={0.05}
+                      value={draft.temperature}
+                      label={t("settings.temperature")}
+                      onChange={(temperature) => setDraft({ ...draft, temperature })}
+                    />
+                  </Field>
+                  <Field label="Top P" hint={`${draft.topP.toFixed(2)}`}>
+                    <Slider
+                      min={0.01}
+                      max={1}
+                      step={0.01}
+                      value={draft.topP}
+                      label="Top P"
+                      onChange={(topP) => setDraft({ ...draft, topP })}
+                    />
+                  </Field>
+                  <Field
                     label="Top K"
-                    onChange={(topK) => setDraft({ ...draft, topK })}
-                  />
-                </Field>
-                <Field label="Min P" hint={`${draft.minP.toFixed(2)}`}>
-                  <Slider
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={draft.minP}
-                    label="Min P"
-                    onChange={(minP) => setDraft({ ...draft, minP })}
-                  />
-                </Field>
-                <Field label={t("settings.presencePenalty")} hint={t("settings.presencePenaltyHint", { value: draft.presencePenalty.toFixed(2) })}>
-                  <Slider
-                    min={-2}
-                    max={2}
-                    step={0.05}
-                    value={draft.presencePenalty}
-                    label={t("settings.presencePenalty")}
-                    onChange={(presencePenalty) => setDraft({ ...draft, presencePenalty })}
-                  />
-                </Field>
-                <Field label={t("settings.repetitionPenalty")} hint={t("settings.repetitionPenaltyHint", { value: draft.repetitionPenalty.toFixed(2) })}>
-                  <Slider
-                    min={0.5}
-                    max={2}
-                    step={0.01}
-                    value={draft.repetitionPenalty}
-                    label={t("settings.repetitionPenalty")}
-                    onChange={(repetitionPenalty) =>
-                      setDraft({ ...draft, repetitionPenalty })
-                    }
-                  />
-                </Field>
-              </div>
-              <div className="mt-4 flex flex-wrap items-end gap-4">
-                <Field label={t("settings.maxOutput")} hint={t("settings.maxOutputHint")} className="w-[160px]">
-                  <Input
-                    type="number"
-                    min={0}
-                    value={draft.maxTokens || ""}
-                    placeholder={t("settings.noLimit")}
-                    onChange={(event) => setDraft({ ...draft, maxTokens: Number(event.target.value) || 0 })}
-                  />
-                </Field>
-                <div>
-                  <span className="mb-1.5 block text-[11px] text-ink2">{t("settings.thinkingMode")}</span>
-                  <Segmented
-                    value={draft.thinkingMode}
-                    onChange={(value) => setDraft({ ...draft, thinkingMode: value })}
-                    options={[
-                      { value: "off", label: t("settings.off") },
-                      { value: "on", label: t("settings.on") },
-                    ]}
-                  />
+                    hint={draft.topK === 0 ? t("settings.topKUnlimited") : `${draft.topK}`}
+                  >
+                    <Slider
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={draft.topK}
+                      label="Top K"
+                      onChange={(topK) => setDraft({ ...draft, topK })}
+                    />
+                  </Field>
+                  <Field label="Min P" hint={`${draft.minP.toFixed(2)}`}>
+                    <Slider
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={draft.minP}
+                      label="Min P"
+                      onChange={(minP) => setDraft({ ...draft, minP })}
+                    />
+                  </Field>
+                  <Field label={t("settings.presencePenalty")} hint={t("settings.presencePenaltyHint", { value: draft.presencePenalty.toFixed(2) })}>
+                    <Slider
+                      min={-2}
+                      max={2}
+                      step={0.05}
+                      value={draft.presencePenalty}
+                      label={t("settings.presencePenalty")}
+                      onChange={(presencePenalty) => setDraft({ ...draft, presencePenalty })}
+                    />
+                  </Field>
+                  <Field label={t("settings.repetitionPenalty")} hint={t("settings.repetitionPenaltyHint", { value: draft.repetitionPenalty.toFixed(2) })}>
+                    <Slider
+                      min={0.5}
+                      max={2}
+                      step={0.01}
+                      value={draft.repetitionPenalty}
+                      label={t("settings.repetitionPenalty")}
+                      onChange={(repetitionPenalty) =>
+                        setDraft({ ...draft, repetitionPenalty })
+                      }
+                    />
+                  </Field>
                 </div>
-                {draft.thinkingMode === "on" ? (
+              </SettingsCard>
+
+              <SettingsCard className="space-y-4">
+                <div className="flex flex-wrap items-end gap-4">
+                  <Field label={t("settings.maxOutput")} hint={t("settings.maxOutputHint")} className="w-[160px]">
+                    <Input
+                      type="number"
+                      min={0}
+                      value={draft.maxTokens || ""}
+                      placeholder={t("settings.noLimit")}
+                      onChange={(event) => setDraft({ ...draft, maxTokens: Number(event.target.value) || 0 })}
+                    />
+                  </Field>
                   <div>
-                    <span className="mb-1.5 block text-[11px] text-ink2">{t("settings.reasoningLevel")}</span>
+                    <span className="mb-1.5 block text-[11px] text-ink2">{t("settings.thinkingMode")}</span>
                     <Segmented
-                      size="sm"
-                      value={draft.reasoningEffort}
-                      onChange={(value) => setDraft({ ...draft, reasoningEffort: value })}
+                      value={draft.thinkingMode}
+                      onChange={(value) => setDraft({ ...draft, thinkingMode: value })}
                       options={[
-                        { value: "low", label: "Low" },
-                        { value: "medium", label: "Medium" },
-                        { value: "high", label: "High" },
-                        { value: "xhigh", label: "XHigh" },
+                        { value: "off", label: t("settings.off") },
+                        { value: "on", label: t("settings.on") },
                       ]}
                     />
                   </div>
-                ) : null}
-              </div>
-              <div className="mt-4">
+                  {draft.thinkingMode === "on" ? (
+                    <div>
+                      <span className="mb-1.5 block text-[11px] text-ink2">{t("settings.reasoningLevel")}</span>
+                      <Segmented
+                        size="sm"
+                        value={draft.reasoningEffort}
+                        onChange={(value) => setDraft({ ...draft, reasoningEffort: value })}
+                        options={[
+                          { value: "low", label: "Low" },
+                          { value: "medium", label: "Medium" },
+                          { value: "high", label: "High" },
+                          { value: "xhigh", label: "XHigh" },
+                        ]}
+                      />
+                    </div>
+                  ) : null}
+                </div>
                 <Field label={t("settings.systemPrompt")} hint={t("settings.systemPromptHint")}>
                   <Textarea
                     rows={3}
@@ -824,9 +878,9 @@ export function SettingsPage() {
                     onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })}
                   />
                 </Field>
-              </div>
+              </SettingsCard>
 
-              <div className="mt-4 divide-y divide-line border-t border-line">
+              <SettingsCard>
                 <SettingRow
                   title={t("settings.personaPresets")}
                   detail={
@@ -845,55 +899,54 @@ export function SettingsPage() {
                     </Button>
                   }
                 />
-              </div>
-
-              <div className="mt-5 flex justify-end gap-1.5 border-t border-line pt-4">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      temperature: 1.0,
-                      topP: 0.95,
-                      topK: 20,
-                      minP: 0,
-                      presencePenalty: 0,
-                      repetitionPenalty: 1.0,
-                      maxTokens: 0,
-                      thinkingMode: "on",
-                      reasoningEffort: "medium",
-                    })
-                  }
-                >
-                  {t("settings.restoreDefaults")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() =>
-                    void save({
-                      temperature: draft.temperature,
-                      topP: draft.topP,
-                      topK: draft.topK,
-                      minP: draft.minP,
-                      presencePenalty: draft.presencePenalty,
-                      repetitionPenalty: draft.repetitionPenalty,
-                      maxTokens: draft.maxTokens,
-                      thinkingMode: draft.thinkingMode,
-                      reasoningEffort: draft.reasoningEffort,
-                      systemPrompt: draft.systemPrompt,
-                    })
-                  }
-                >
-                  {t("settings.saveChatParams")}
-                </Button>
-              </div>
+                <div className="mt-4 flex justify-end gap-1.5 border-t border-line/70 pt-4">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        temperature: 1.0,
+                        topP: 0.95,
+                        topK: 20,
+                        minP: 0,
+                        presencePenalty: 0,
+                        repetitionPenalty: 1.0,
+                        maxTokens: 0,
+                        thinkingMode: "on",
+                        reasoningEffort: "medium",
+                      })
+                    }
+                  >
+                    {t("settings.restoreDefaults")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      void save({
+                        temperature: draft.temperature,
+                        topP: draft.topP,
+                        topK: draft.topK,
+                        minP: draft.minP,
+                        presencePenalty: draft.presencePenalty,
+                        repetitionPenalty: draft.repetitionPenalty,
+                        maxTokens: draft.maxTokens,
+                        thinkingMode: draft.thinkingMode,
+                        reasoningEffort: draft.reasoningEffort,
+                        systemPrompt: draft.systemPrompt,
+                      })
+                    }
+                  >
+                    {t("settings.saveChatParams")}
+                  </Button>
+                </div>
+              </SettingsCard>
             </div>
           ) : null}
 
           {section === "voice" ? (
-            <div>
+            <div className="space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <SectionTitle
                   title={t("settings.voice")}
@@ -933,16 +986,16 @@ export function SettingsPage() {
                   </Button>
                 </div>
               </div>
-              <div className="mt-4">
-                <span className="mb-2 block text-[11px] text-ink2">{t("settings.voicePresets")}</span>
+              <SettingsCard>
+                <span className="mb-2.5 block text-[11.5px] font-medium text-ink2">{t("settings.voicePresets")}</span>
                 {speechGroups.map((group) => {
                   const groupItems = voices.filter(
                     (preset) => preset.gender === group.id,
                   );
                   if (groupItems.length === 0) return null;
                   return (
-                    <div key={group.id} className="mb-3 last:mb-0">
-                      <span className="mb-1.5 block text-[10.5px] text-ink3">
+                    <div key={group.id} className="mb-3.5 last:mb-0">
+                      <span className="mb-1.5 block text-[10.5px] font-medium text-ink3">
                         {t(group.label)}
                       </span>
                       <div className="grid gap-2 sm:grid-cols-2">
@@ -975,10 +1028,10 @@ export function SettingsPage() {
                                 }
                               }}
                               className={cx(
-                                "group cursor-pointer rounded-[10px] border px-3.5 py-2.5 text-left transition-colors",
+                                "group cursor-pointer rounded-[11px] border px-3.5 py-2.5 text-left transition-colors",
                                 active
-                                  ? "border-accent-line bg-accent-soft/60"
-                                  : "border-line hover:bg-well",
+                                  ? "border-accent-line bg-accent-soft/55 ring-1 ring-accent-line/35"
+                                  : "border-line/75 bg-well/35 hover:border-line-strong hover:bg-well/70 dark:bg-white/[0.025] dark:hover:bg-white/[0.05]",
                               )}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -1055,8 +1108,8 @@ export function SettingsPage() {
                     </div>
                   );
                 })}
-              </div>
-              <div className="mt-4">
+              </SettingsCard>
+              <SettingsCard>
                 <Field
                   label={t("settings.voiceStyle")}
                   hint={t("settings.voiceStyleHint")}
@@ -1078,53 +1131,53 @@ export function SettingsPage() {
                     }}
                   />
                 </Field>
-              </div>
-              <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
-                <VoiceAuditionButton
-                  style={draft.speechStyle}
-                  voice={selectedVoice?.voice ?? null}
-                  seed={selectedVoice?.seed ?? null}
-                  sampleText={selectedVoice?.sampleText ?? null}
-                />
-                <div className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      const fallback =
-                        voices.find((item) => item.id === "yujie")?.style ??
-                        defaultSpeechStyle;
-                      setDraft({
-                        ...draft,
-                        speechStyle: fallback,
-                        activeVoiceId: "yujie",
-                      });
-                    }}
-                  >
-                    {t("settings.restoreDefaults")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() =>
-                      void save({
-                        speechStyle: draft.speechStyle,
-                        activeVoiceId: selectedVoice?.id ?? null,
-                      })
-                    }
-                  >
-                    {t("settings.saveVoice")}
-                  </Button>
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/70 pt-4">
+                  <VoiceAuditionButton
+                    style={draft.speechStyle}
+                    voice={selectedVoice?.voice ?? null}
+                    seed={selectedVoice?.seed ?? null}
+                    sampleText={selectedVoice?.sampleText ?? null}
+                  />
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const fallback =
+                          voices.find((item) => item.id === "yujie")?.style ??
+                          defaultSpeechStyle;
+                        setDraft({
+                          ...draft,
+                          speechStyle: fallback,
+                          activeVoiceId: "yujie",
+                        });
+                      }}
+                    >
+                      {t("settings.restoreDefaults")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() =>
+                        void save({
+                          speechStyle: draft.speechStyle,
+                          activeVoiceId: selectedVoice?.id ?? null,
+                        })
+                      }
+                    >
+                      {t("settings.saveVoice")}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              <p className="mt-3 text-[11px] leading-relaxed text-ink3">
-                {t("settings.voiceNote")}
-              </p>
+                <p className="mt-3 text-[11px] leading-relaxed text-ink3">
+                  {t("settings.voiceNote")}
+                </p>
+              </SettingsCard>
             </div>
           ) : null}
 
           {section === "personas" ? (
-            <div>
+            <div className="space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <SectionTitle
                   title={t("settings.personaPresets")}
@@ -1165,7 +1218,7 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-line py-4">
+              <SettingsCard>
                 <SettingRow
                   title={t("settings.defaultPersona")}
                   detail={t("settings.defaultPersonaDetail")}
@@ -1189,9 +1242,9 @@ export function SettingsPage() {
                     />
                   }
                 />
-              </div>
+              </SettingsCard>
 
-              <div className="mb-4 rounded-[12px] border border-line bg-surface p-3.5">
+              <SettingsCard>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-2.5">
                     {draft.assistantIdentity?.referenceImages?.[0] ? (
@@ -1258,7 +1311,7 @@ export function SettingsPage() {
                   </div>
                 </div>
                 {assistantIdentityOpen ? (
-                  <div className="mt-3 border-t border-line pt-3">
+                  <div className="mt-3 border-t border-line/70 pt-3">
                     <IdentityEditorSection
                       value={draft.assistantIdentity ?? emptySelfIdentity()}
                       onChange={(assistantIdentity) =>
@@ -1271,9 +1324,9 @@ export function SettingsPage() {
                     />
                   </div>
                 ) : null}
-              </div>
+              </SettingsCard>
 
-              <div className="space-y-2.5 border-t border-line pt-4">
+              <div className="space-y-2.5">
                 {personas.map((item) => {
                   const isDefault = settings.defaultPersonaId === item.id;
                   const confirming = confirmDeleteId === item.id;
@@ -1296,10 +1349,8 @@ export function SettingsPage() {
                     <div
                       key={item.id}
                       className={cx(
-                        "rounded-[12px] border p-3.5 transition-colors",
-                        isDefault
-                          ? "border-accent-line/70 bg-accent-soft/35"
-                          : "border-line bg-surface",
+                        "settings-card rounded-[14px] p-4 transition-colors",
+                        isDefault && "ring-1 ring-accent-line/70 bg-accent-soft/15 dark:bg-accent-soft/10",
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -1442,21 +1493,30 @@ export function SettingsPage() {
           ) : null}
 
           {section === "about" ? (
-            <div>
-              <div className="mb-2 flex items-center gap-3.5 border-b border-line pb-4">
-                <AppMark size={40} />
-                <div>
-                  <div className="text-[14px] font-semibold text-ink">咪咪 {version}</div>
-                  <div className="text-[11.5px] text-ink3">{t("settings.aboutTagline")}</div>
+            <div className="space-y-4">
+              <SettingsCard>
+                <div className="flex items-center gap-4">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute h-14 w-14 rounded-full opacity-50 blur-lg"
+                      style={{ background: "radial-gradient(circle, var(--accent-soft), transparent 70%)" }}
+                    />
+                    <AppMark size={44} className="relative" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[16px] font-semibold tracking-[-0.015em] text-ink">咪咪 {version}</div>
+                    <div className="mt-0.5 text-[12px] text-ink3">{t("settings.aboutTagline")}</div>
+                  </div>
+                  <Pill tone="accent" className="ml-auto">
+                    {t("settings.aboutDesktopRebuild")}
+                  </Pill>
                 </div>
-                <Pill tone="accent" className="ml-auto">
-                  {t("settings.aboutDesktopRebuild")}
-                </Pill>
-              </div>
-              <div className="divide-y divide-line">
+              </SettingsCard>
+              <SettingsCard className="divide-y divide-line/70">
                 <SettingRow
                   title={t("settings.supportDir")}
-                  detail={<span className="selectable break-all font-mono text-[9.5px]">{supportDir}</span>}
+                  detail={<span className="selectable break-all font-mono text-[10px]">{supportDir}</span>}
                   control={
                     <div className="flex gap-1">
                       <CopyButton text={supportDir} label={t("settings.copySupportDir")} />
@@ -1466,7 +1526,7 @@ export function SettingsPage() {
                 />
                 <SettingRow
                   title={t("settings.logDir")}
-                  detail={<span className="font-mono text-[9.5px]">{logsDir}</span>}
+                  detail={<span className="font-mono text-[10px]">{logsDir}</span>}
                   control={
                     <IconButton
                       icon="folder"
@@ -1480,14 +1540,14 @@ export function SettingsPage() {
                 <SettingRow
                   title={t("settings.runtime")}
                   detail={`${hardware.platform} · ${hardware.chip}`}
-                  control={<span className="font-mono text-[10px] text-ink3">{t("settings.cpuCores", { count: hardware.cpuCores })}</span>}
+                  control={<span className="font-mono text-[11px] text-ink3">{t("settings.cpuCores", { count: hardware.cpuCores })}</span>}
                 />
                 <SettingRow
                   title={t("settings.techStack")}
                   detail="Tauri 2 · Rust · React · Tailwind CSS · Vite"
                   control={<Pill tone="neutral">{t("settings.rebuildBranch")}</Pill>}
                 />
-              </div>
+              </SettingsCard>
             </div>
           ) : null}
         </div>
@@ -1579,6 +1639,20 @@ export function SettingsPage() {
         }}
       />
     </div>
+  );
+}
+
+function SettingsCard({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cx("settings-card rounded-[14px] px-5 py-4", className)}>
+      {children}
+    </section>
   );
 }
 

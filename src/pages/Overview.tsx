@@ -474,15 +474,15 @@ export function OverviewPage() {
   const runUptime = running ? uptime(runtime?.startedAt) : "";
   const chipLabel = runtime?.chip || hardware.chip;
   const metaItems = [
-    quant,
-    modelSize,
-    chipLabel,
+    quant ? { text: quant, liveDot: false } : null,
+    modelSize ? { text: modelSize, liveDot: false } : null,
+    chipLabel ? { text: chipLabel, liveDot: false } : null,
     running && runUptime
-      ? t("overview.uptime", { uptime: runUptime })
+      ? { text: t("overview.uptime", { uptime: runUptime }), liveDot: true }
       : earliestCreatedAt
-        ? t("overview.since", { date: dateKey(earliestCreatedAt) })
+        ? { text: t("overview.since", { date: dateKey(earliestCreatedAt) }), liveDot: false }
         : null,
-  ].filter(Boolean) as string[];
+  ].filter((item): item is { text: string; liveDot: boolean } => Boolean(item));
 
   const isReady = runtime?.state === "ready";
 
@@ -537,7 +537,7 @@ export function OverviewPage() {
       : 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="overview-stage flex h-full min-h-0 flex-col overflow-hidden">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
         <section
@@ -558,15 +558,14 @@ export function OverviewPage() {
           />
 
           <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3.5">
               <div
-                className="relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] transition-shadow duration-500"
+                className="relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] bg-white transition-shadow duration-500 dark:bg-raised"
                 style={{
                   boxShadow:
                     running || phaseLive !== "idle"
-                      ? `0 0 0 1px color-mix(in oklab, ${accent} 32%, transparent), 0 8px 22px -10px color-mix(in oklab, ${accent} 55%, transparent)`
+                      ? `0 0 0 1px color-mix(in oklab, ${accent} 34%, transparent), 0 8px 22px -10px color-mix(in oklab, ${accent} 50%, transparent)`
                       : "0 0 0 1px var(--line)",
-                  background: "var(--canvas)",
                 }}
               >
                 {model ? (
@@ -608,11 +607,14 @@ export function OverviewPage() {
                     </span>
                   ) : null}
                   {metaItems.map((item, index) => (
-                    <span key={`${item}-${index}`} className="inline-flex items-center gap-2">
+                    <span key={`${item.text}-${index}`} className="inline-flex items-center gap-1.5">
                       {engine || index > 0 ? (
                         <span className="text-ink3/45">·</span>
                       ) : null}
-                      <span className="num">{item}</span>
+                      {item.liveDot ? (
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good breathing-dot" />
+                      ) : null}
+                      <span className={cx("num", item.liveDot && "text-ink2")}>{item.text}</span>
                     </span>
                   ))}
                 </div>
@@ -880,70 +882,109 @@ export function OverviewPage() {
           </section>
           {/* 上下文占用 */}
           <section
-            className="overview-card flex min-h-0 flex-col justify-between rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+                style={{
+                  color: "var(--accent)",
+                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
+                }}
+              >
+                <Icon name="book" size={13} />
+              </span>
+              <span className="truncate text-[12.5px] font-medium text-ink2">
+                {t("overview.contextUsage")}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2.5">
               <div className="min-w-0">
-                <div className="text-[12px] font-medium text-ink3">{t("overview.contextUsage")}</div>
-                <div className="mt-2 flex items-baseline gap-1.5">
-                  <span
-                    className={cx(
-                      "num text-[24px] leading-none font-semibold tracking-[-0.03em]",
-                      ceiling || contextUsed > 0 ? "text-ink" : "text-ink3",
-                    )}
-                  >
-                    {ceiling
-                      ? `${Math.round(animatedCtxPct ?? ctxShare * 100)}%`
-                      : contextUsed > 0
-                        ? tokens(contextUsed)
-                        : "—"}
-                  </span>
-                  <span className="truncate text-[11.5px] font-medium text-ink3">
-                    {ceiling
-                      ? `${tokens(contextUsed)} / ${tokensShort(ceiling)}`
-                      : contextUsed > 0
-                        ? "tokens"
-                        : t("overview.unoccupied")}
-                  </span>
+                <div
+                  className={cx(
+                    "num text-[26px] leading-none font-semibold tracking-[-0.035em]",
+                    ceiling || contextUsed > 0 ? "text-ink" : "text-ink3",
+                  )}
+                >
+                  {ceiling
+                    ? `${Math.round(animatedCtxPct ?? ctxShare * 100)}%`
+                    : contextUsed > 0
+                      ? tokens(contextUsed)
+                      : "—"}
+                </div>
+                <div className="num mt-1 truncate text-[11px] font-medium text-ink3">
+                  {ceiling
+                    ? `${tokens(contextUsed)} / ${tokensShort(ceiling)}`
+                    : contextUsed > 0
+                      ? "tokens"
+                      : t("overview.unoccupied")}
                 </div>
               </div>
               <ShareRing
                 share={ceiling ? ctxShare : 0}
                 color={accent}
                 size={46}
-                label={ceiling ? `${Math.round(ctxShare * 100)}` : "—"}
+                label={ceiling ? `${Math.round(ctxShare * 100)}%` : "—"}
               />
             </div>
 
+            <div className="overview-compact-hide mt-auto pt-2.5">
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
+                  style={{
+                    width: `${Math.round((ceiling ? ctxShare : 0) * 100)}%`,
+                    background: accent,
+                  }}
+                />
+              </div>
+            </div>
           </section>
 
           {/* 内存占用：主数字为整机实际占用 / 总内存，小字为引擎占用 */}
           <section
-            className="overview-card flex min-h-0 flex-col justify-between rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+                style={{
+                  color: "var(--accent)",
+                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
+                }}
+              >
+                <Icon name="chip" size={13} />
+              </span>
+              <span className="truncate text-[12.5px] font-medium text-ink2">
+                {t("overview.memoryUsage")}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2.5">
               <div className="min-w-0">
-                <div className="text-[12px] font-medium text-ink3">{t("overview.memoryUsage")}</div>
-                <div className="mt-2 flex items-baseline gap-1.5">
+                <div className="flex items-baseline gap-1">
                   <span
                     className={cx(
-                      "num text-[24px] leading-none font-semibold tracking-[-0.03em]",
+                      "num text-[26px] leading-none font-semibold tracking-[-0.035em]",
                       systemMemory ? "text-ink" : "text-ink3",
                     )}
                   >
                     {systemMemory ? memory(systemMemory.usedBytes) : "—"}
                   </span>
                   {totalMem > 0 ? (
-                    <span className="num text-[11.5px] font-medium text-ink3">
+                    <span className="num truncate text-[11.5px] font-medium text-ink3">
                       / {gb(totalMem)}
                     </span>
                   ) : null}
                 </div>
-                {running && memoryBytes ? (
-                  <div className="num mt-1 text-[10.5px] text-ink3">
-                    {t("overview.engineMemoryUsage", { value: memory(memoryBytes) })}
-                  </div>
-                ) : null}
+                <div className="num mt-1 truncate text-[11px] font-medium text-ink3">
+                  {running && memoryBytes
+                    ? t("overview.engineMemoryUsage", { value: memory(memoryBytes) })
+                    : totalMem > 0 && systemMemory
+                      ? `${Math.round(memoryFraction * 100)}%`
+                      : t("overview.unoccupied")}
+                </div>
               </div>
               <ShareRing
                 share={memoryFraction}
@@ -951,31 +992,62 @@ export function OverviewPage() {
                 size={46}
                 label={
                   systemMemory && totalMem > 0
-                    ? `${Math.round(memoryFraction * 100)}`
+                    ? `${Math.round(memoryFraction * 100)}%`
                     : "—"
                 }
               />
+            </div>
+
+            <div className="overview-compact-hide mt-auto pt-2.5">
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
+                  style={{
+                    width: `${Math.round(memoryFraction * 100)}%`,
+                    background: accent,
+                  }}
+                />
+              </div>
             </div>
           </section>
 
           {/* KV 缓存 */}
           <section
-            className="overview-card flex min-h-0 flex-col justify-between rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+                style={{
+                  color: "var(--accent)",
+                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
+                }}
+              >
+                <Icon name="spark" size={13} />
+              </span>
+              <span className="truncate text-[12.5px] font-medium text-ink2">
+                {t("overview.kvCache")}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2.5">
               <div className="min-w-0">
-                <div className="text-[12px] font-medium text-ink3">{t("overview.kvCache")}</div>
-                <div className="mt-2 flex items-baseline gap-1.5">
-                  <span
-                    className={cx(
-                      "num text-[24px] leading-none font-semibold tracking-[-0.03em]",
-                      cacheHitInfo.rate !== null ? "text-ink" : "text-ink3",
-                    )}
-                  >
-                    {cacheHitInfo.rate !== null
-                      ? `${Math.round(cacheHitInfo.rate * 100)}%`
-                      : "—"}
-                  </span>
+                <div
+                  className={cx(
+                    "num text-[26px] leading-none font-semibold tracking-[-0.035em]",
+                    cacheHitInfo.rate !== null ? "text-ink" : "text-ink3",
+                  )}
+                >
+                  {cacheHitInfo.rate !== null
+                    ? `${Math.round(cacheHitInfo.rate * 100)}%`
+                    : "—"}
+                </div>
+                <div className="mt-1 truncate text-[11px] font-medium text-ink3">
+                  {cacheHitInfo.source === "engine"
+                    ? t("overview.kvEngineLive")
+                    : cacheHitInfo.source === "recent"
+                      ? t("overview.kvRecentAvg")
+                      : t("overview.kvNoData")}
                 </div>
               </div>
               <ShareRing
@@ -984,16 +1056,28 @@ export function OverviewPage() {
                 size={46}
                 label={
                   cacheHitInfo.rate !== null
-                    ? `${Math.round(cacheHitInfo.rate * 100)}`
+                    ? `${Math.round(cacheHitInfo.rate * 100)}%`
                     : "—"
                 }
               />
+            </div>
+
+            <div className="overview-compact-hide mt-auto pt-2.5">
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
+                  style={{
+                    width: `${Math.round((cacheHitInfo.rate ?? 0) * 100)}%`,
+                    background: accent,
+                  }}
+                />
+              </div>
             </div>
           </section>
         </div>
 
         {/* 4. 下半区工作台分栏 */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[260px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,0.92fr)_minmax(0,1fr)]">
           {/* 左列：活跃会话 + 最近请求 */}
           <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             {/* 活跃会话 */}
@@ -1015,11 +1099,12 @@ export function OverviewPage() {
               />
 
               {activeRows.length === 0 ? (
-                <div className="mt-2 flex min-h-[64px] flex-1 flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-line py-5 text-center">
-                  <span className="text-[12px] text-ink3">
+                <div className="mt-2.5 flex min-h-[64px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[11px] border border-line/60 bg-well/45 px-4 py-5 text-center dark:bg-white/[0.025]">
+                  <Icon name="pulse" size={16} className="text-ink3/65" />
+                  <span className="text-[12px] text-ink2">
                     {running ? t("overview.noActiveRequests") : t("overview.engineNotRunning")}
                   </span>
-                  <span className="num text-[10.5px] text-ink3/70">
+                  <span className="num text-[10.5px] text-ink3/75">
                     {t("overview.todaySummary", {
                       requests: todayUsage?.requests ?? 0,
                       tokens: tokens(todayUsage?.totalTokens ?? 0),
@@ -1028,7 +1113,7 @@ export function OverviewPage() {
                   </span>
                 </div>
               ) : (
-                <div className="mt-2 flex max-h-[110px] min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-y-auto overflow-x-hidden lg:max-h-none">
+                <div className="mt-2.5 flex max-h-[140px] min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden lg:max-h-none">
                   {activeRows.map((row) => (
                     <ActiveRequestRow key={row.id} row={row} />
                   ))}
@@ -1062,8 +1147,9 @@ export function OverviewPage() {
               />
 
               {filteredDone.length === 0 ? (
-                <div className="mt-2 flex flex-1 items-center justify-center rounded-[10px] border border-dashed border-line py-6 text-center text-[12px] text-ink3">
-                  {t("overview.noRequests")}
+                <div className="mt-2.5 flex flex-1 flex-col items-center justify-center gap-1.5 rounded-[11px] border border-line/60 bg-well/45 py-6 text-center text-[12px] text-ink3 dark:bg-white/[0.025]">
+                  <Icon name="clock" size={15} className="text-ink3/65" />
+                  <span>{t("overview.noRequests")}</span>
                 </div>
               ) : (
                 <RecentRequestsList rows={filteredDone} />
@@ -1083,7 +1169,6 @@ export function OverviewPage() {
                 port={running ? (runtime?.port ?? null) : null}
                 cpuCores={hardware.cpuCores}
                 totalMemory={hardware.memoryBytes}
-                accent={accent}
               />
             </section>
 
@@ -1197,7 +1282,7 @@ function ShareRing({
           cy={center}
           r={radius}
           fill="none"
-          stroke="var(--well)"
+          stroke="color-mix(in oklab, var(--ink) 8.5%, transparent)"
           strokeWidth={strokeWidth}
         />
         {clamped > 0 ? (
@@ -1211,10 +1296,13 @@ function ShareRing({
             strokeLinecap="round"
             strokeDasharray={`${clamped * circumference} ${circumference}`}
             className="transition-[stroke-dasharray] duration-500 ease-[var(--ease-spring)]"
+            style={{
+              filter: `drop-shadow(0 0 3px color-mix(in oklab, ${color} 28%, transparent))`,
+            }}
           />
         ) : null}
       </svg>
-      <span className="num relative text-[11px] font-semibold text-ink">
+      <span className="num relative text-[10.5px] font-semibold text-ink">
         {label}
       </span>
     </span>
@@ -1416,63 +1504,67 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
         };
 
   return (
-    // 与「最近请求」同一套行样式：纯行 + 分隔线，不再给每条请求套彩色卡片；
-    // 进度压成行底一条 2px 细线，细节挪进 title。
     <div
-      className="group relative -mx-2 grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] px-2 transition-colors hover:bg-well/65"
-      style={{
-        gridTemplateColumns: "12px 40px 44px minmax(0,1fr) 84px 64px",
-      }}
+      className="group relative flex shrink-0 flex-col gap-1.5 rounded-[10px] border border-line/65 bg-well/40 px-3 py-2.5 transition-colors hover:bg-well/70 dark:bg-white/[0.025] dark:hover:bg-white/[0.04]"
       title={`${progress.left} · ${progress.right} · ${countdownText ?? t("overview.elapsed", { time: elapsedText })}`}
     >
-      <span className="flex items-center justify-center">
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full breathing-dot"
-          style={{ background: meta.color }}
-        />
-      </span>
-      <span>
+      <div
+        className="grid items-center gap-2"
+        style={{
+          gridTemplateColumns: "10px auto auto minmax(0,1fr) auto auto",
+        }}
+      >
+        <span className="flex items-center justify-center">
+          <span
+            className="h-1.5 w-1.5 shrink-0 rounded-full breathing-dot"
+            style={{ background: meta.color }}
+          />
+        </span>
         <span
           className="inline-flex h-[18px] items-center rounded-[5px] px-[5px] text-[9.5px] font-medium"
           style={{
             color: meta.color,
-            background: `color-mix(in oklab, ${meta.color} 10%, transparent)`,
+            background: `color-mix(in oklab, ${meta.color} 12%, transparent)`,
           }}
         >
           {t(meta.labelKey)}
         </span>
-      </span>
-      <span>
         <span
           className="inline-flex h-[18px] items-center rounded-[5px] px-[5px] font-mono text-[9.5px] font-medium"
           style={{
             color: tint,
-            background: `color-mix(in oklab, ${tint} 10%, transparent)`,
+            background: `color-mix(in oklab, ${tint} 11%, transparent)`,
           }}
         >
           {row.protocol || "API"}
         </span>
-      </span>
-      <span className="truncate text-[12px] text-ink2 group-hover:text-ink">
-        {row.threadTitle ?? displayModel(row.model)}
-      </span>
-      <span
-        className={cx(
-          "num truncate text-right text-[10.5px]",
-          animatedSpeed ? "text-ink2" : "text-ink3/60",
-        )}
-      >
-        {speedText}
-      </span>
-      <span className="num truncate text-right text-[10.5px] text-ink3/75">
-        {countdownText ?? elapsedText}
-      </span>
-      <span className="absolute inset-x-2 bottom-0 h-[2px] overflow-hidden rounded-full bg-well">
+        <span className="truncate text-[12.5px] font-medium text-ink">
+          {row.threadTitle ?? displayModel(row.model)}
+        </span>
+        <span
+          className={cx(
+            "num shrink-0 text-right text-[11.5px] font-semibold",
+            animatedSpeed ? "text-ink" : "text-ink3/60",
+          )}
+        >
+          {speedText}
+        </span>
+        <span className="num shrink-0 text-right text-[11px] text-ink3">
+          {countdownText ?? elapsedText}
+        </span>
+      </div>
+
+      <div className="num flex items-center justify-between gap-2 text-[11px] text-ink3">
+        <span className="min-w-0 truncate">{progress.left}</span>
+        <span className="shrink-0">{progress.right}</span>
+      </div>
+
+      <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
         {progress.drifting ? (
           <span
             className="progress-drift absolute inset-y-0 left-0 w-[28%] rounded-full"
             style={{
-              background: `color-mix(in oklab, ${progress.color} 52%, transparent)`,
+              background: `color-mix(in oklab, ${progress.color} 56%, transparent)`,
             }}
           />
         ) : (
@@ -1484,7 +1576,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
             }}
           />
         )}
-      </span>
+      </div>
     </div>
   );
 }
@@ -1498,6 +1590,7 @@ const REQUEST_ROW_ANIM_MS = 260;
 // 新请求从顶部渐入并撑开高度、把列表平滑下推；高度不够时被挤出的行
 // 会再挂载一会儿做渐出动画，然后卸载。
 function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState<number | null>(null);
   const [exiting, setExiting] = useState<DoneRow[]>([]);
@@ -1558,18 +1651,34 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
 
   const visibleIds = new Set(visible.map((row) => row.id));
   return (
-    <div
-      ref={containerRef}
-      className="mt-2 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-hidden"
-    >
-      {visible.map((row) => (
-        <DoneRequestRow key={row.id} row={row} />
-      ))}
-      {exiting
-        .filter((row) => !visibleIds.has(row.id))
-        .map((row) => (
-          <DoneRequestRow key={row.id} row={row} exiting />
+    <div className="mt-2 flex min-h-0 flex-1 flex-col">
+      <div
+        className="-mx-2 grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 px-2 text-[10.5px] font-medium text-ink3/85"
+        style={{
+          gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 44px",
+        }}
+      >
+        <span />
+        <span />
+        <span className="truncate">{t("overview.colModel")}</span>
+        <span className="truncate text-right">{t("overview.colTtft")}</span>
+        <span className="truncate text-right">{t("overview.colDecode")}</span>
+        <span className="truncate text-right">{t("overview.colContext")}</span>
+        <span className="truncate text-right">{t("overview.colTime")}</span>
+      </div>
+      <div
+        ref={containerRef}
+        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-hidden"
+      >
+        {visible.map((row) => (
+          <DoneRequestRow key={row.id} row={row} />
         ))}
+        {exiting
+          .filter((row) => !visibleIds.has(row.id))
+          .map((row) => (
+            <DoneRequestRow key={row.id} row={row} exiting />
+          ))}
+      </div>
     </div>
   );
 }
@@ -1610,7 +1719,7 @@ function DoneRequestRow({
         });
       }}
       className={cx(
-        "group -mx-2 grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/65 tactile",
+        "group -mx-2 grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile",
         exiting ? "request-row-out" : "request-row-in",
       )}
       style={{
@@ -1624,7 +1733,7 @@ function DoneRequestRow({
         ) : (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ background: row.failed ? "var(--bad)" : "var(--ink3)" }}
+            style={{ background: row.failed ? "var(--bad)" : "var(--good)" }}
           />
         )}
       </span>
@@ -1645,7 +1754,12 @@ function DoneRequestRow({
       <span className="num truncate text-right text-[10.5px] text-ink3">
         {ttftText}
       </span>
-      <span className="num truncate text-right text-[10.5px] text-ink2">
+      <span
+        className={cx(
+          "num truncate text-right text-[10.5px]",
+          row.failed ? "font-medium text-bad" : "font-medium text-ink",
+        )}
+      >
         {row.failed ? t("overview.failed") : tpsText}
       </span>
       <span className="num truncate text-right text-[10.5px] text-ink3">
@@ -1711,7 +1825,7 @@ function EndpointSection({
           </>
         }
       />
-      <div className="mt-2 flex flex-col divide-y divide-line/65">
+      <div className="mt-2 flex flex-col gap-1.5">
         <EndpointRow name="OpenAI" url={base} />
         <EndpointRow name="Claude" url={claude} />
       </div>
@@ -1738,23 +1852,27 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
           }
         });
       }}
-      className="group -mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-2 rounded-[8px] px-2 text-left transition-colors hover:bg-well/70 tactile"
+      className="group flex w-full items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/45 px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-well/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] tactile"
       title={t("overview.copyEndpointHint")}
     >
-      <span className="w-14 shrink-0 text-[12px] font-medium text-ink">{name}</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink2">
+      <span className="inline-flex h-[20px] min-w-[54px] shrink-0 items-center justify-center rounded-[5px] bg-surface px-1.5 text-[11px] font-semibold text-ink2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-raised dark:shadow-none">
+        {name}
+      </span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink">
         {url}
       </span>
-      <Icon
-        name={copied ? "check" : "copy"}
-        size={11.5}
-        className={cx(
-          "shrink-0 transition-opacity",
-          copied
-            ? "text-good opacity-100"
-            : "text-ink3 opacity-50 group-hover:opacity-100",
-        )}
-      />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-ink3 transition-colors group-hover:text-ink">
+        <Icon
+          name={copied ? "check" : "copy"}
+          size={11.5}
+          className={cx(
+            "transition-opacity",
+            copied
+              ? "text-good opacity-100"
+              : "opacity-60 group-hover:opacity-100",
+          )}
+        />
+      </span>
     </button>
   );
 }
@@ -1768,7 +1886,6 @@ function ActivityAndEnvCard({
   port,
   cpuCores,
   totalMemory,
-  accent,
 }: {
   days: DayActivityPoint[];
   engineName: string | null;
@@ -1776,7 +1893,6 @@ function ActivityAndEnvCard({
   port: number | null;
   cpuCores: number;
   totalMemory: number;
-  accent: string;
 }) {
   const { t } = useTranslation();
   const toast = useApp((state) => state.toast);
@@ -1845,16 +1961,20 @@ function ActivityAndEnvCard({
                 onMouseEnter={() => setHoverIndex(index)}
                 className="group flex h-full cursor-default flex-col items-center justify-end gap-1.5"
               >
-                <div className="flex w-full flex-1 items-end justify-center">
+                <div className="flex w-full max-w-[24px] flex-1 items-end justify-center overflow-hidden rounded-[5px] bg-[color-mix(in_oklab,var(--ink)_3.5%,transparent)]">
                   <div
-                    className="w-full max-w-[22px] rounded-t-[5px] rounded-b-[2px] transition-[height,background-color,opacity,transform] duration-300 ease-[var(--ease-spring)]"
+                    className="w-full rounded-t-[5px] rounded-b-[2px] transition-[height,background,opacity,transform,box-shadow] duration-300 ease-[var(--ease-spring)]"
                     style={{
                       height: barHeight,
                       background: hasActivity
                         ? day.isToday || active
-                          ? accent
-                          : `color-mix(in oklab, ${accent} 45%, var(--well))`
-                        : "var(--well)",
+                          ? "linear-gradient(180deg, var(--accent-top), var(--accent-bot))"
+                          : "color-mix(in oklab, var(--accent-fill) 32%, transparent)"
+                        : "color-mix(in oklab, var(--ink) 8%, transparent)",
+                      boxShadow:
+                        hasActivity && (day.isToday || active)
+                          ? "0 2px 8px -2px var(--accent-glow)"
+                          : undefined,
                       opacity: hoverIndex !== null && !active ? 0.55 : 1,
                       transform: active ? "scaleY(1.06)" : "none",
                       transformOrigin: "bottom",
@@ -1863,12 +1983,15 @@ function ActivityAndEnvCard({
                 </div>
                 <span
                   className={cx(
-                    "num text-[10px] leading-none transition-colors",
+                    "num inline-flex items-center gap-1 text-[10px] leading-none transition-colors",
                     day.isToday || active
                       ? "font-semibold text-ink2"
                       : "text-ink3",
                   )}
                 >
+                  {day.isToday ? (
+                    <span className="h-1 w-1 shrink-0 rounded-full bg-accent" />
+                  ) : null}
                   {day.shortLabel}
                 </span>
               </div>
@@ -1910,7 +2033,7 @@ function ActivityAndEnvCard({
                   }
                 });
               }}
-              className="group inline-flex items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-ink transition-colors hover:bg-well tactile"
+              className="group inline-flex items-center gap-1.5 rounded-[6px] bg-well/70 px-2 py-0.5 font-mono text-[11.5px] font-medium text-ink transition-colors hover:bg-well dark:bg-white/[0.05] dark:hover:bg-white/[0.09] tactile"
               title={t("overview.copyPortHint")}
             >
               <span className="num">127.0.0.1:{port}</span>

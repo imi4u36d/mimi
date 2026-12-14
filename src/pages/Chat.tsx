@@ -501,17 +501,17 @@ export function ChatPage() {
             外壳，中间发丝线分隔两格，整组绝对定位，滚动消息时仍留在页头。 */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-gradient-to-b from-canvas via-canvas/85 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 bg-gradient-to-b from-canvas via-canvas/90 to-transparent"
         />
         {threadTitle ? (
           <h2
-            className="pointer-events-none absolute left-1/2 top-2 z-20 w-max -translate-x-1/2 truncate text-center text-[13.5px] font-semibold leading-[28px] tracking-[-0.01em] text-ink"
+            className="chat-title-pill pointer-events-none absolute left-1/2 top-2.5 z-20 flex h-[30px] w-max -translate-x-1/2 items-center truncate rounded-full px-3.5 text-center text-[13px] font-semibold tracking-[-0.01em] text-ink"
             style={{ maxWidth: "min(520px, calc(100% - 160px))" }}
           >
             {threadTitle}
           </h2>
         ) : null}
-        <div className="glass-panel absolute left-3 top-2 z-30 flex flex-col rounded-[13px]">
+        <div className="chat-toolbar-pill absolute left-3 top-2.5 z-30 flex flex-col rounded-[13px]">
           <button
             type="button"
             onClick={() => {
@@ -560,7 +560,7 @@ export function ChatPage() {
             <Welcome />
           </div>
         ) : (
-          <div className="chat-column pb-6 pt-3">
+          <div className="chat-column pb-6 pt-14">
             {workspaceName || activePersona ? (
               <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
                 {workspaceName ? (
@@ -615,7 +615,7 @@ export function ChatPage() {
         {!isEmpty ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-canvas via-canvas/80 to-transparent"
+            className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-gradient-to-t from-canvas via-canvas/85 to-transparent"
           />
         ) : null}
         {!isEmpty ? (
@@ -848,11 +848,16 @@ function Welcome() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center py-4">
-      <div className="stagger-rise mb-4 flex items-center justify-center" style={{ "--stagger": 0 } as CSSProperties}>
-        <AppMark size={46} className="animate-float-slow" />
+      <div className="stagger-rise relative mb-4 flex items-center justify-center" style={{ "--stagger": 0 } as CSSProperties}>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute h-16 w-16 rounded-full opacity-45 blur-xl"
+          style={{ background: "radial-gradient(circle, var(--accent-soft), transparent 70%)" }}
+        />
+        <AppMark size={48} className="animate-float-slow relative" />
       </div>
       <h2
-        className="stagger-rise text-center text-[25px] font-semibold tracking-[-0.028em] text-ink"
+        className="stagger-rise text-center text-[26px] font-semibold tracking-[-0.03em] text-ink"
         style={{ "--stagger": 1 } as CSSProperties}
       >
         {greeting()}{t("chat.welcomeQuestion")}
@@ -1003,7 +1008,7 @@ const AssistantMessage = memo(function AssistantMessage({
     <div className="group py-4 animate-message-in">
       <div className="mb-2 flex items-center gap-2" title={anchorModel ?? undefined}>
         {anchorModel ? (
-          <FamilyMark id={anchorModel} size={20} className="!rounded-[6px]" />
+          <FamilyMark id={anchorModel} size={20} className="!rounded-[6px] ring-1 ring-line/65" />
         ) : (
           <span className="flex h-[20px] w-[20px] items-center justify-center rounded-[6px] border border-line bg-[var(--surface-grad)] shadow-[var(--shadow-control)]">
             <AppMark size={14} />
@@ -1078,7 +1083,7 @@ const AssistantMessage = memo(function AssistantMessage({
           <WorkingRow startedAt={stream.startedAt} />
         </div>
       ) : (
-        <div className="mt-2 flex h-[24px] items-center gap-1.5 text-[11px] text-ink3">
+        <div className="mt-2 flex h-[24px] items-center gap-1.5 text-[11px] text-ink3 opacity-80 transition-opacity duration-150 group-hover:opacity-100">
           {content || message.error ? <CopyButtonIcon text={content} label={t("chat.copyReply")} /> : null}
           {content && !message.speechPath && !(message.speechPaths?.length) ? (
             <SpeakButton text={content} />
@@ -1091,7 +1096,7 @@ const AssistantMessage = memo(function AssistantMessage({
           {message.interrupted ? (
             <span className="text-[9.5px] text-warn">{t("chat.stopped")}</span>
           ) : null}
-          <span className="truncate">{details}</span>
+          <span className="num truncate">{details}</span>
         </div>
       )}
     </div>
@@ -1163,7 +1168,7 @@ function ReasoningRow({
       <button
         type="button"
         onClick={onToggle}
-        className="flex h-[24px] w-full items-center gap-1.5 text-left transition-colors hover:text-ink"
+        className="-mx-2 flex h-[26px] w-[calc(100%+16px)] items-center gap-1.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/70 hover:text-ink dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="chevronRight"
@@ -1180,7 +1185,9 @@ function ReasoningRow({
           <span className="shrink-0 text-[12.5px] font-medium text-ink2">{t("chat.reasoningProcess")}</span>
         )}
         {!live && seconds ? (
-          <span className="shrink-0 font-mono text-[11px] text-ink3">{seconds.toFixed(1)}s</span>
+          <span className="num shrink-0 rounded-[5px] bg-well/80 px-1.5 py-px font-mono text-[10.5px] text-ink3 dark:bg-white/[0.06]">
+            {seconds.toFixed(1)}s
+          </span>
         ) : null}
         {tail ? (
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink3">{tail}</span>
@@ -1189,7 +1196,7 @@ function ReasoningRow({
         )}
       </button>
       <Collapsible open={open}>
-        <div className="mt-1.5 max-h-[240px] overflow-y-auto border-l-2 border-line-strong pl-3 pb-1">
+        <div className="mt-1.5 max-h-[240px] overflow-y-auto rounded-r-[10px] border-l-2 border-accent-line/65 bg-well/45 py-2 pl-3 pr-3 dark:bg-white/[0.025]">
           <div className="selectable whitespace-pre-wrap [overflow-wrap:anywhere] text-[12.5px] leading-[1.7] text-ink2">
             {live && text.length > 2400 ? `…${text.slice(-2400)}` : text}
           </div>
@@ -1468,7 +1475,7 @@ function StreamingToolList({
       <button
         type="button"
         onClick={onToggle}
-        className="flex h-[24px] w-full items-center gap-1.5 text-left transition-colors hover:text-ink"
+        className="-mx-2 flex h-[26px] w-[calc(100%+16px)] items-center gap-1.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/70 hover:text-ink dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="chevronRight"
@@ -1484,7 +1491,9 @@ function StreamingToolList({
         ) : (
           <span className="shrink-0 text-[12.5px] font-medium text-ink2">{t("chat.toolCalls")}</span>
         )}
-        <span className="shrink-0 font-mono text-[11px] text-ink3">{t("chat.itemCount", { count: tools.length })}</span>
+        <span className="num shrink-0 rounded-[5px] bg-well/80 px-1.5 py-px font-mono text-[10.5px] text-ink3 dark:bg-white/[0.06]">
+          {t("chat.itemCount", { count: tools.length })}
+        </span>
         {tail ? (
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink3">{tail}</span>
         ) : (
@@ -1492,7 +1501,7 @@ function StreamingToolList({
         )}
       </button>
       <Collapsible open={open}>
-        <div className="mt-1.5 space-y-2 border-l-2 border-line pl-3">
+        <div className="mt-1.5 space-y-2 rounded-r-[10px] border-l-2 border-accent-line/65 bg-well/45 py-2 pl-3 pr-3 dark:bg-white/[0.025]">
           {tools.map((tool) => (
             <div key={tool.callId} className="py-0.5 animate-fade-in">
               <div className="flex items-center gap-2">
@@ -1544,7 +1553,7 @@ function ToolCalls({
       <button
         type="button"
         onClick={onToggle}
-        className="flex h-[24px] w-full items-center gap-1.5 text-left transition-colors hover:text-ink"
+        className="-mx-2 flex h-[26px] w-[calc(100%+16px)] items-center gap-1.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/70 hover:text-ink dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="chevronRight"
@@ -1556,11 +1565,13 @@ function ToolCalls({
         />
         <Icon name="tool" size={11.5} className="shrink-0 text-ink3" />
         <span className="shrink-0 text-[12.5px] font-medium text-ink2">{t("chat.toolCalls")}</span>
-        <span className="shrink-0 font-mono text-[11px] text-ink3">{t("chat.itemCount", { count: calls.length })}</span>
+        <span className="num shrink-0 rounded-[5px] bg-well/80 px-1.5 py-px font-mono text-[10.5px] text-ink3 dark:bg-white/[0.06]">
+          {t("chat.itemCount", { count: calls.length })}
+        </span>
         <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink3">{summary}</span>
       </button>
       <Collapsible open={open}>
-        <div className="mt-1.5 space-y-2.5 border-l-2 border-line pl-3">
+        <div className="mt-1.5 space-y-2.5 rounded-r-[10px] border-l-2 border-accent-line/65 bg-well/45 py-2 pl-3 pr-3 dark:bg-white/[0.025]">
           {calls.map((call) => (
             <div key={call.id || call.name} className="py-0.5">
               <div className="flex items-center gap-2">
@@ -1599,7 +1610,7 @@ function CopyButtonIcon({ text, label }: { text: string; label: string }) {
         }
       }}
       className={cx(
-        "flex h-[20px] w-[20px] items-center justify-center rounded-[5px] text-ink3 transition-colors hover:bg-well hover:text-ink tactile",
+        "flex h-[22px] w-[22px] items-center justify-center rounded-[6px] text-ink3 transition-colors hover:bg-well hover:text-ink tactile",
         copied && "text-good",
       )}
     >
@@ -1655,7 +1666,7 @@ function SpeakButton({ text }: { text: string }) {
       onClick={() => void toggle()}
       disabled={busy}
       className={cx(
-        "flex h-[20px] w-[20px] items-center justify-center rounded-[5px] text-ink3 transition-colors hover:bg-well hover:text-ink tactile disabled:opacity-50",
+        "flex h-[22px] w-[22px] items-center justify-center rounded-[6px] text-ink3 transition-colors hover:bg-well hover:text-ink tactile disabled:opacity-50",
         playing && "text-accent",
       )}
     >

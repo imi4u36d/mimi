@@ -859,26 +859,81 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .btn-primary-tactile {
-  background: var(--accent-fill);
-  box-shadow: none;
+  background: linear-gradient(180deg, var(--accent-top) 0%, var(--accent-bot) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(0, 0, 0, 0.14),
+    0 6px 14px -6px var(--accent-glow);
 }
 
 .btn-primary-tactile:hover {
-  box-shadow: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 4px rgba(0, 0, 0, 0.16),
+    0 8px 18px -6px var(--accent-glow);
+}
+
+.dark .btn-primary-tactile {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 1px 3px rgba(0, 0, 0, 0.36),
+    0 6px 16px -6px var(--accent-glow);
+}
+
+.dark .btn-primary-tactile:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 5px rgba(0, 0, 0, 0.44),
+    0 8px 20px -6px var(--accent-glow);
 }
 
 .chat-stage-bg,
-.dark .chat-stage-bg,
-.chat-stage-bg-empty,
-.dark .chat-stage-bg-empty {
+.dark .chat-stage-bg {
   background-image: none;
 }
 
+.chat-stage-bg-empty {
+  background-image: radial-gradient(
+    ellipse 58% 42% at 50% 42%,
+    color-mix(in oklab, var(--accent) 6.5%, transparent),
+    transparent 72%
+  );
+}
+
+.dark .chat-stage-bg-empty {
+  background-image: radial-gradient(
+    ellipse 58% 42% at 50% 42%,
+    color-mix(in oklab, var(--accent) 10%, transparent),
+    transparent 72%
+  );
+}
+
+.chat-toolbar-pill,
+.chat-title-pill {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    0 6px 16px -6px rgba(0, 0, 0, 0.09);
+}
+
+.dark .chat-toolbar-pill,
+.dark .chat-title-pill {
+  background: rgba(30, 30, 32, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    0 10px 22px -8px rgba(0, 0, 0, 0.55);
+}
+
 .user-bubble {
-  background: var(--well);
+  background: #f3f3f5;
   color: var(--user-bubble-ink);
-  border: none;
-  box-shadow: none;
+  border: 1px solid rgba(0, 0, 0, 0.055);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
   overflow-wrap: anywhere;
 }
 
@@ -888,10 +943,12 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .dark .user-bubble {
-  background: var(--well);
+  background: #262629;
   color: var(--user-bubble-ink);
-  border: none;
-  box-shadow: none;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.25);
   overflow-wrap: anywhere;
 }
 
@@ -952,9 +1009,11 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .composer-shell {
-  background: var(--canvas);
-  border: 1px solid var(--line-strong);
-  box-shadow: none;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.11);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.035),
+    0 12px 30px -12px rgba(0, 0, 0, 0.10);
   transition:
     border-color 180ms var(--ease-spring),
     box-shadow 200ms var(--ease-spring),
@@ -962,54 +1021,68 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .composer-shell:hover {
-  border-color: color-mix(in oklab, var(--ink3) 45%, transparent);
-  box-shadow: none;
+  border-color: rgba(0, 0, 0, 0.18);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.045),
+    0 14px 32px -12px rgba(0, 0, 0, 0.13);
 }
 
 .composer-shell:focus-within {
-  background: var(--canvas);
+  background: #ffffff;
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 6px 20px -8px rgba(0, 0, 0, 0.10);
 }
 
 .dark .composer-shell {
-  background: var(--well);
-  border: 1px solid var(--line-strong);
-  box-shadow: none;
+  background: #202022;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 4px 16px rgba(0, 0, 0, 0.35),
+    0 14px 34px -14px rgba(0, 0, 0, 0.55);
 }
 
 .dark .composer-shell:hover {
-  border-color: color-mix(in oklab, var(--ink) 24%, transparent);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .dark .composer-shell:focus-within {
-  background: var(--well);
+  background: #202022;
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 3px var(--accent-soft),
+    0 8px 24px -10px rgba(0, 0, 0, 0.5);
 }
 
 .tactile-trough {
   background: var(--well);
   border: none;
-  box-shadow: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .dark .tactile-trough {
-  background: var(--well);
+  background: rgba(0, 0, 0, 0.28);
   border: none;
-  box-shadow: none;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 .tactile-keycap {
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  box-shadow: none;
+  background: var(--surface);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
 }
 
 .dark .tactile-keycap {
   background: var(--raised);
-  border: 1px solid var(--line);
-  box-shadow: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .tactile-pill-well {
@@ -1036,26 +1109,26 @@ html.glass-repaint .glass-scrim-soft {
   box-shadow: none;
 }
 
-/* 模型与思考档位收纳胶囊：无盒框，与输入栏底栏保持平实对齐。 */
+/* 模型与思考档位收纳胶囊：轻量微凹底托，在日夜间都保持清晰分组感。 */
 .composer-tray {
-  background: transparent;
-  border: none;
+  background: color-mix(in oklab, var(--ink) 3.5%, transparent);
+  border: 1px solid var(--line);
   box-shadow: none;
 }
 
 .dark .composer-tray {
-  background: transparent;
-  border: none;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.075);
   box-shadow: none;
 }
 
 .composer-tray-btn:hover {
-  background: var(--well);
-  box-shadow: none;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 .dark .composer-tray-btn:hover {
-  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  background: rgba(255, 255, 255, 0.08);
   box-shadow: none;
 }
 
@@ -1224,8 +1297,24 @@ html.glass-repaint .glass-scrim-soft {
   padding-left: 1.4em;
 }
 
+.md ul {
+  list-style-type: disc;
+}
+
+.md ul ul {
+  list-style-type: circle;
+}
+
+.md ol {
+  list-style-type: decimal;
+}
+
 .md li {
   margin: 0.25em 0;
+}
+
+.md li::marker {
+  color: var(--ink3);
 }
 
 .md li > p {
@@ -1261,10 +1350,38 @@ html.glass-repaint .glass-scrim-soft {
 .md :not(pre) > code {
   font-family: var(--font-mono);
   font-size: 0.87em;
-  background: var(--well);
-  border: 1px solid color-mix(in oklab, var(--line) 85%, transparent);
+  background: #f2f2f4;
+  border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 6px;
   padding: 0.1em 0.38em;
+}
+
+.dark .md :not(pre) > code {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.md-codeblock {
+  background: #f8f8fa;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.md-codeblock-header {
+  background: #f1f1f4;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.dark .md-codeblock {
+  background: #131315;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.dark .md-codeblock-header {
+  background: #1b1b1e;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .md pre {
@@ -1312,6 +1429,10 @@ html.glass-repaint .glass-scrim-soft {
   background: color-mix(in oklab, var(--well) 70%, transparent);
   font-weight: 600;
   color: var(--ink);
+}
+
+.md tbody tr:hover {
+  background: color-mix(in oklab, var(--ink) 2.5%, transparent);
 }
 
 .md img {
@@ -1365,14 +1486,34 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 /* ——— 概览页 Bento 卡片与灵动流光 ——— */
-/* 卡片不再靠描边勾形：日间纯白卡用柔和投影托起；夜间去描边，
-   靠顶部高光与深投影制造浮起感。悬停只加深投影（夜间同时提亮高光）。 */
+/* 舞台底色略微沉降，让纯白/深灰卡片靠微环与柔和投影自然浮起。 */
+.overview-stage {
+  background-color: #f6f6f7;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 4.5%, transparent),
+    transparent 72%
+  );
+}
+
+.dark .overview-stage {
+  background-color: #141415;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 7.5%, transparent),
+    transparent 72%
+  );
+}
+
+/* 卡片不再靠粗边框勾形：日间纯白卡用微环 + 柔和投影托起；夜间去描边，
+   靠顶部高光与深投影制造浮起感。悬停略加深投影与提亮高光。 */
 .overview-card {
-  background: var(--surface);
+  background: #ffffff;
   border: none;
   box-shadow:
-    0 1px 3px rgba(46, 38, 29, 0.05),
-    0 8px 24px -10px rgba(46, 38, 29, 0.13);
+    0 0 0 0.5px rgba(0, 0, 0, 0.055),
+    0 1px 2px rgba(15, 15, 15, 0.04),
+    0 8px 22px -12px rgba(15, 15, 15, 0.10);
   transition:
     box-shadow 200ms var(--ease-spring),
     background-color 200ms var(--ease-spring);
@@ -1380,23 +1521,26 @@ html.glass-repaint .glass-scrim-soft {
 
 .overview-card:hover {
   box-shadow:
-    0 2px 5px rgba(46, 38, 29, 0.06),
-    0 12px 30px -10px rgba(46, 38, 29, 0.17);
+    0 0 0 0.5px rgba(0, 0, 0, 0.075),
+    0 2px 5px rgba(15, 15, 15, 0.05),
+    0 12px 28px -12px rgba(15, 15, 15, 0.14);
 }
 
 .dark .overview-card {
-  background: var(--surface);
+  background: #1d1d1f;
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.40),
-    0 10px 26px -12px rgba(0, 0, 0, 0.60),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 0 0 0.5px rgba(255, 255, 255, 0.065),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.36),
+    0 12px 28px -14px rgba(0, 0, 0, 0.65);
 }
 
 .dark .overview-card:hover {
   box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.45),
-    0 14px 32px -12px rgba(0, 0, 0, 0.70),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 0 0 0.5px rgba(255, 255, 255, 0.095),
+    inset 0 1px 0 rgba(255, 255, 255, 0.095),
+    0 3px 6px rgba(0, 0, 0, 0.42),
+    0 16px 34px -14px rgba(0, 0, 0, 0.74);
 }
 
 @keyframes overview-aura-breathe {
@@ -1413,4 +1557,77 @@ html.glass-repaint .glass-scrim-soft {
 
 .overview-aura-live {
   animation: overview-aura-breathe 3.8s ease-in-out infinite;
+}
+
+/* ——— 顶栏与设置页舞台/卡片 ——— */
+.app-topbar {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.075);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dark .app-topbar {
+  background: rgba(24, 24, 26, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+}
+
+.topbar-cluster {
+  background: color-mix(in oklab, var(--well) 90%, transparent);
+  border: 1px solid rgba(0, 0, 0, 0.065);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dark .topbar-cluster {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.settings-stage {
+  background-color: #f6f6f7;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 4.5%, transparent),
+    transparent 72%
+  );
+}
+
+.dark .settings-stage {
+  background-color: #141415;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 7.5%, transparent),
+    transparent 72%
+  );
+}
+
+.settings-card {
+  background: #ffffff;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.055),
+    0 1px 2px rgba(15, 15, 15, 0.035),
+    0 6px 20px -12px rgba(15, 15, 15, 0.09);
+  transition:
+    box-shadow 200ms var(--ease-spring),
+    background-color 200ms var(--ease-spring);
+}
+
+.dark .settings-card {
+  background: #1d1d1f;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.065),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.34),
+    0 10px 26px -14px rgba(0, 0, 0, 0.62);
+}
+
+.settings-log-viewport {
+  background: #fafafa;
+}
+
+.dark .settings-log-viewport {
+  background: #121214;
 }

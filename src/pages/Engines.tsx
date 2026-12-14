@@ -272,104 +272,111 @@ export function EnginesPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1120px] px-6 pb-10 pt-4">
-        {/* Masthead */}
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[11px] border border-line text-ink3">
-              <Icon name="engines" size={20} />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
-                  {t("engines.title")}
-                </h1>
-                <span className="text-[12px] text-ink3">{t("engines.subtitle")}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
-                <span>
-                  <span className="num">{installed.length}</span> / {engines.length} {t("engines.installedCount")}
-                </span>
-                <span className="text-ink3/50">·</span>
-                <span>
-                  <span className="num">{running.length}</span> {t("engines.runningCount")}
-                </span>
-                <span className="text-ink3/50">·</span>
-                <span className="num">{modelCount} {t("engines.localModelCount")}</span>
-                <span className="text-ink3/50">·</span>
-                <span className="font-mono">{bytes(totalBytes)}</span>
+      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-10 pt-0.5">
+        {/* Masthead & Runtime summary */}
+        <section className="settings-card rounded-[14px] px-5 py-4">
+          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line/70 pb-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span
+                className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px]"
+                style={{
+                  color: "var(--accent)",
+                  background: "color-mix(in oklab, var(--accent) 11%, transparent)",
+                }}
+              >
+                <Icon name="engines" size={20} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
+                    {t("engines.title")}
+                  </h1>
+                  <span className="text-[12px] text-ink3">{t("engines.subtitle")}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
+                  <span>
+                    <span className="num">{installed.length}</span> / {engines.length} {t("engines.installedCount")}
+                  </span>
+                  <span className="text-ink3/50">·</span>
+                  <span>
+                    <span className="num">{running.length}</span> {t("engines.runningCount")}
+                  </span>
+                  <span className="text-ink3/50">·</span>
+                  <span className="num">{modelCount} {t("engines.localModelCount")}</span>
+                  <span className="text-ink3/50">·</span>
+                  <span className="font-mono">{bytes(totalBytes)}</span>
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="refresh"
-              loading={checking}
-              onClick={() => void checkAll()}
-            >
-              {t("engines.checkUpdates")}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="models"
-              onClick={() => openSettingsSection("models")}
-            >
-              {t("engines.modelLibrary")}
-            </Button>
-          </div>
-        </header>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                loading={checking}
+                onClick={() => void checkAll()}
+              >
+                {t("engines.checkUpdates")}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="models"
+                onClick={() => openSettingsSection("models")}
+              >
+                {t("engines.modelLibrary")}
+              </Button>
+            </div>
+          </header>
 
-        {/* Runtime summary */}
-        <div className="grid grid-cols-2 gap-y-4 border-b border-line py-3.5 lg:grid-cols-4 lg:gap-y-0 lg:divide-x lg:divide-line">
-          <StatCell
-            label={t("engines.runtime")}
-            value={`${installed.length}`}
-            unit={`/ ${engines.length}`}
-            sub={
-              installed.length
-                ? installed.map((engine) => engine.name).join(" · ")
-                : t("engines.noPackInstalled")
-            }
-          />
-          <StatCell
-            label={t("engines.running")}
-            value={`${running.length}`}
-            unit={t("engines.unitCount")}
-            live={running.length > 0}
-            sub={
-              running.length
-                ? running
-                    .map((engine) => (engine.runtime.auxiliary ? `${engine.name}${t("engines.imageSuffix")}` : engine.name))
-                    .join(" · ")
-                : t("engines.noRunningEngines")
-            }
-          />
-          <StatCell
-            label={t("engines.localModels")}
-            value={`${modelCount}`}
-            unit={t("engines.unitCount")}
-            sub={`${bytes(totalBytes)} ${t("engines.weights")}`}
-          />
-          <StatCell
-            label={t("engines.availableUpdates")}
-            value={`${updateCount}`}
-            unit={t("engines.unitEngines")}
-            live={updateCount > 0}
-            sub={updateCount > 0 ? t("engines.updatesAvailable") : t("engines.allUpToDate")}
-          />
-        </div>
+          <div className="grid grid-cols-2 gap-y-4 pt-3.5 lg:grid-cols-4 lg:gap-y-0 lg:divide-x lg:divide-line/70">
+            <StatCell
+              label={t("engines.runtime")}
+              value={`${installed.length}`}
+              unit={`/ ${engines.length}`}
+              sub={
+                installed.length
+                  ? installed.map((engine) => engine.name).join(" · ")
+                  : t("engines.noPackInstalled")
+              }
+            />
+            <StatCell
+              label={t("engines.running")}
+              value={`${running.length}`}
+              unit={t("engines.unitCount")}
+              live={running.length > 0}
+              sub={
+                running.length
+                  ? running
+                      .map((engine) => (engine.runtime.auxiliary ? `${engine.name}${t("engines.imageSuffix")}` : engine.name))
+                      .join(" · ")
+                  : t("engines.noRunningEngines")
+              }
+            />
+            <StatCell
+              label={t("engines.localModels")}
+              value={`${modelCount}`}
+              unit={t("engines.unitCount")}
+              sub={`${bytes(totalBytes)} ${t("engines.weights")}`}
+            />
+            <StatCell
+              label={t("engines.availableUpdates")}
+              value={`${updateCount}`}
+              unit={t("engines.unitEngines")}
+              live={updateCount > 0}
+              sub={updateCount > 0 ? t("engines.updatesAvailable") : t("engines.allUpToDate")}
+            />
+          </div>
+        </section>
 
-        <section className="mt-5">
-          <div className="mb-1 flex items-baseline gap-2">
+        <section className="settings-card rounded-[14px] px-5 py-4">
+          <div className="mb-2 flex items-baseline gap-2">
             <h2 className="text-[13px] font-semibold text-ink">{t("engines.runtime")}</h2>
             <span className="text-[11px] text-ink3">
               {t("engines.runtimeHint")}
             </span>
           </div>
-          <div className="border-t border-line">
+          <div className="border-t border-line/70">
             {engines.map((engine) => (
               <EngineRow
                 key={engine.id}

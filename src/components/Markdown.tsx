@@ -34,9 +34,11 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const text = String(props.children ?? "").replace(/\n$/, "");
   const language = /language-([\w+#-]+)/.exec(props.className ?? "")?.[1];
   return (
-    <div className="my-2.5 overflow-hidden rounded-[10px] border border-line bg-well/65">
-      <div className="flex h-9 items-center justify-between border-b border-line bg-well/80 px-3">
-        <span className="font-mono text-[11px] font-medium text-ink3">{language ?? "text"}</span>
+    <div className="md-codeblock my-2.5 overflow-hidden rounded-[10px]">
+      <div className="md-codeblock-header flex h-8 items-center justify-between px-3">
+        <span className="font-mono text-[10.5px] font-medium tracking-[0.03em] text-ink3">
+          {language ?? "text"}
+        </span>
         <CopyButton text={text} label={t("chat.copyCode")} size="iconXs" />
       </div>
       <pre className="max-h-[520px] overflow-auto bg-transparent p-3.5 text-[12.5px]">
@@ -71,7 +73,7 @@ const MARKDOWN_COMPONENTS: Components = {
     </a>
   ),
   table: ({ children }) => (
-    <div className="my-2 overflow-x-auto rounded-[10px] border border-line">
+    <div className="my-2.5 overflow-x-auto rounded-[10px] border border-line bg-surface/50 dark:bg-white/[0.015]">
       <table className="!my-0">{children}</table>
     </div>
   ),

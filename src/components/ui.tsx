@@ -68,7 +68,7 @@ const buttonVariants: Record<ButtonVariant, string> = {
   primary:
     "btn-primary-tactile text-on-accent border border-transparent hover:brightness-[1.06] active:brightness-95",
   secondary:
-    "bg-transparent text-ink border border-line-strong/75 hover:bg-well hover:border-line-strong",
+    "bg-white/90 text-ink border border-black/[0.11] shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-well/70 hover:border-black/[0.16] dark:bg-white/[0.045] dark:border-white/[0.10] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] dark:hover:bg-white/[0.08] dark:hover:border-white/[0.16]",
   ghost:
     "bg-transparent text-ink2 border border-transparent hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-ink",
   soft:
@@ -254,7 +254,7 @@ export function Switch({
         "focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-40",
         checked
           ? "border-transparent bg-accent-fill shadow-[0_0_0_2px_var(--accent-soft)]"
-          : "border-line-strong bg-[color-mix(in_oklab,var(--ink3)_32%,transparent)]",
+          : "border-line-strong bg-[color-mix(in_oklab,var(--ink3)_32%,transparent)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.10)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]",
       )}
     >
       <span
@@ -534,7 +534,7 @@ export const Input = forwardRef<
     <input
       ref={ref}
       className={cx(
-        "h-[34px] w-full rounded-[9px] border border-line-strong/70 bg-canvas px-3 text-[13px] text-ink transition-[border-color,box-shadow,background-color] duration-150 dark:bg-well/40",
+        "h-[34px] w-full rounded-[9px] border border-line-strong/70 bg-[#fafafa] px-3 text-[13px] text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
         "placeholder:text-ink3 focus:border-accent-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-accent/20 dark:focus:bg-well/60",
         className,
       )}
@@ -624,7 +624,7 @@ export function Select<T extends string>({
         aria-expanded={open}
         aria-haspopup="listbox"
         className={cx(
-          "inline-flex w-full items-center justify-between gap-2 border border-line-strong/75 bg-canvas text-left text-ink transition-[border-color,box-shadow,background-color] duration-150 outline-none hover:border-line-strong hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-accent/20 dark:bg-well/40 tactile",
+          "inline-flex w-full items-center justify-between gap-2 border border-line-strong/75 bg-[#fafafa] text-left text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 outline-none hover:border-line-strong hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-accent/20 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] tactile",
           size === "sm"
             ? "h-[30px] rounded-[8px] px-2.5 text-[12px]"
             : "h-[34px] rounded-[9px] px-3 text-[13px]",
@@ -728,7 +728,7 @@ export function Textarea({
   return (
     <textarea
       className={cx(
-        "w-full resize-none rounded-[10px] border border-line-strong/70 bg-canvas px-3 py-2.5 text-[13px] leading-5 text-ink transition-[border-color,box-shadow,background-color] duration-150 dark:bg-well/40",
+        "w-full resize-none rounded-[10px] border border-line-strong/70 bg-[#fafafa] px-3 py-2.5 text-[13px] leading-5 text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
         "placeholder:text-ink3 focus:border-accent-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-accent/20 dark:focus:bg-well/60",
         className,
       )}

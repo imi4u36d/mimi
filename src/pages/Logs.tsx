@@ -119,8 +119,8 @@ export function LogsPage() {
   const jumpBottom = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
-    <div className="flex h-full min-h-0 flex-col px-6 pb-4 pt-4">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line pb-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
+      <div className="settings-card flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] px-4 py-2.5">
         <Segmented
           size="sm"
           value={level}
@@ -173,8 +173,8 @@ export function LogsPage() {
         </div>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-line text-ink3">
+      <div className="settings-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
+        <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">
           <div className="flex items-center gap-2">
             <PulseDot
               color={paused ? "var(--ink3)" : "var(--good)"}
@@ -198,7 +198,7 @@ export function LogsPage() {
             if (distance > 80 && autoScroll) setAutoScroll(false);
             if (distance < 40 && !autoScroll) setAutoScroll(true);
           }}
-          className="min-h-0 flex-1 overflow-auto py-2"
+          className="settings-log-viewport min-h-0 flex-1 overflow-auto px-4 py-2.5"
         >
           {filtered.length === 0 ? (
             <Empty

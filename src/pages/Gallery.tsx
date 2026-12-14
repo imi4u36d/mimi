@@ -106,8 +106,8 @@ export function GalleryPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1180px] px-6 pb-8 pt-4">
-        <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mx-auto w-full max-w-[1180px] space-y-4 px-1 pb-8 pt-0.5">
+        <div className="settings-card flex items-center justify-between gap-3 rounded-[14px] px-4 py-2.5">
           <Segmented
             value={tab}
             onChange={setTab}
@@ -140,7 +140,7 @@ export function GalleryPage() {
         </div>
 
         {visible.length === 0 ? (
-          <div className="flex min-h-[calc(100vh-230px)] items-center justify-center animate-fade-up">
+          <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-[14px] animate-fade-up">
             <Empty
               icon={tab === "image" ? "image" : "film"}
               title={tab === "image" ? t("gallery.emptyImages") : t("gallery.emptyVideos")}
@@ -166,7 +166,7 @@ export function GalleryPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="stagger-item group relative aspect-square overflow-hidden rounded-[12px] border border-line/70 bg-well transition-colors duration-200 hover:border-line-strong tactile"
+                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-[14px] transition-transform duration-200 hover:scale-[1.01] tactile"
                   style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
                 >
                   <LocalImage
@@ -182,7 +182,7 @@ export function GalleryPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="stagger-item group relative aspect-square overflow-hidden rounded-[12px] border border-line/70 bg-black text-ink3 transition-colors duration-200 hover:border-line-strong tactile"
+                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-[14px] !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
                   style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
                 >
                   <video

@@ -26,6 +26,9 @@ export default {
   memoryUsage: "Memory usage",
   engineMemoryUsage: "Engine usage {{value}}",
   kvCache: "KV cache",
+  kvEngineLive: "Live engine hit rate",
+  kvRecentAvg: "Last 20 requests avg",
+  kvNoData: "No hit data yet",
   live: "Live",
   // Active sessions
   activeSessions: "Active sessions",
@@ -51,6 +54,11 @@ export default {
   // Recent requests
   recentRequests: "Recent requests",
   recordCount: "{{count}} records",
+  colModel: "Model",
+  colTtft: "TTFT",
+  colDecode: "Decode",
+  colContext: "Context",
+  colTime: "Time",
   filterAll: "All",
   filterChat: "Chat",
   filterApi: "API",

@@ -26,6 +26,10 @@
     // 每秒一拍的吞吐轮询与指标 / 日志刷新。
     engine_throughput: () => fixtures.throughput ?? null,
     metrics: () => snapshot.metrics ?? null,
+    system_memory_usage: () => {
+      const totalBytes = snapshot.hardware?.memoryBytes ?? 36 * 1024 * 1024 * 1024;
+      return { usedBytes: Math.round(totalBytes * 0.62), totalBytes };
+    },
     logs: () => snapshot.logs ?? [],
     // 顶栏与窗口。
     fullscreen_mode: () => "none",

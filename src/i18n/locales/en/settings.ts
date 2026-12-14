@@ -2,6 +2,9 @@
 // Namespace: settings — English translations of the zh keys.
 export default {
   // settings nav
+  navGroupWorkspace: "Workspace",
+  navGroupPreferences: "Preferences",
+  navGroupApp: "App",
   navEngines: "Engines",
   navModels: "Models",
   navGallery: "Gallery",
