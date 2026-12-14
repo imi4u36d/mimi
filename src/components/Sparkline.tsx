@@ -178,7 +178,8 @@ export function Sparkline({
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity={0.22} />
+              <stop offset="0%" stopColor="currentColor" stopOpacity={0.24} />
+              <stop offset="58%" stopColor="currentColor" stopOpacity={0.06} />
               <stop offset="100%" stopColor="currentColor" stopOpacity={0.0} />
             </linearGradient>
           </defs>
@@ -229,6 +230,14 @@ export function Sparkline({
                     strokeWidth={2}
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    style={
+                      live
+                        ? {
+                            filter:
+                              "drop-shadow(0 0 4px color-mix(in oklab, currentColor 35%, transparent))",
+                          }
+                        : undefined
+                    }
                   />
                 </g>
               );
@@ -253,7 +262,7 @@ export function Sparkline({
                 cy={hoverY}
                 r={4.2}
                 fill="currentColor"
-                stroke="var(--canvas)"
+                stroke="var(--surface)"
                 strokeWidth={2}
               />
             </g>
@@ -276,7 +285,7 @@ export function Sparkline({
                 cy={y(last.tps)}
                 r={3.8}
                 fill="currentColor"
-                stroke="var(--canvas)"
+                stroke="var(--surface)"
                 strokeWidth={1.8}
               />
             </g>

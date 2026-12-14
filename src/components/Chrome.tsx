@@ -155,7 +155,7 @@ function PageSwitch({
     <div
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="ml-1 flex h-[28px] shrink-0 items-center rounded-full bg-well p-[2px]"
+      className="ml-1 flex h-[28px] shrink-0 items-center rounded-full border border-line/60 bg-well/90 p-[2.5px] dark:border-white/[0.06] dark:bg-black/30"
     >
       {options.map((option) => {
         const active = page === option.id;
@@ -167,8 +167,10 @@ function PageSwitch({
             aria-selected={active}
             onClick={() => onChange(option.id)}
             className={cx(
-              "flex h-[24px] items-center rounded-full px-2.5 text-[11.5px] font-medium transition-colors duration-150",
-              active ? "bg-surface text-ink shadow-xs" : "text-ink3 hover:text-ink2",
+              "flex h-[23px] items-center rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow] duration-150",
+              active
+                ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-raised dark:text-ink dark:shadow-[0_1px_3px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
+                : "text-ink3 hover:text-ink2",
             )}
           >
             {option.label}

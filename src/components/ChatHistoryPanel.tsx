@@ -239,7 +239,7 @@ export function ChatHistoryPanel({
           ) : (
             groups.map((group) => (
               <div key={group.label} className="mb-2">
-                <div className="flex h-[24px] items-center pl-2.5 text-[11px] font-medium tracking-[0.02em] text-ink3">
+                <div className="flex h-[24px] items-center pl-2.5 text-[10.5px] font-semibold tracking-[0.03em] text-ink3/85">
                   {group.label}
                 </div>
                 {group.threads.map((thread) => (
@@ -370,7 +370,7 @@ function ThreadRow({
         className={cx(
           "flex h-[31px] w-full items-center gap-1.5 rounded-[8px] pl-2.5 pr-2 text-left text-[12.5px] transition-colors duration-150 tactile",
           active
-            ? "bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] font-medium text-ink"
+            ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_0.5px_rgba(0,0,0,0.05)] dark:bg-raised/90 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
             : "font-normal text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] hover:text-ink",
         )}
       >

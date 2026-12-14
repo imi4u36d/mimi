@@ -26,6 +26,9 @@ export default {
   memoryUsage: "内存占用",
   engineMemoryUsage: "引擎占用 {{value}}",
   kvCache: "KV 缓存",
+  kvEngineLive: "引擎实时命中率",
+  kvRecentAvg: "近 20 次请求均值",
+  kvNoData: "暂无命中数据",
   live: "实时",
   // Active sessions
   activeSessions: "活跃会话",
@@ -51,6 +54,11 @@ export default {
   // Recent requests
   recentRequests: "最近请求",
   recordCount: "{{count}} 条记录",
+  colModel: "模型",
+  colTtft: "首字",
+  colDecode: "解码",
+  colContext: "上下文",
+  colTime: "时间",
   filterAll: "全部",
   filterChat: "对话",
   filterApi: "接口",
