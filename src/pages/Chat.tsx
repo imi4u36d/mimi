@@ -368,6 +368,17 @@ export function ChatPage() {
     await doSend(text, images);
   };
 
+  // 换行快捷键是 ⌘Enter：先把光标处的选区替换成换行，再按新位置放回光标。
+  const insertNewline = () => {
+    const area = textareaRef.current;
+    const start = area?.selectionStart ?? draft.length;
+    const end = area?.selectionEnd ?? draft.length;
+    setDraft(`${draft.slice(0, start)}\n${draft.slice(end)}`);
+    window.requestAnimationFrame(() => {
+      area?.setSelectionRange(start + 1, start + 1);
+    });
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const native = event.nativeEvent as unknown as { isComposing?: boolean };
     if (native.isComposing) return;
@@ -384,9 +395,10 @@ export function ChatPage() {
         void pasteFromClipboard();
       }, 90);
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter") {
       event.preventDefault();
-      void submit();
+      if (event.metaKey) insertNewline();
+      else void submit();
     }
   };
 
@@ -467,10 +479,9 @@ export function ChatPage() {
     ? workspaces.find((workspace) => workspace.path === activeThread.workspaceId)?.name ?? null
     : null;
   const firstUser = conversation.find((message) => message.role === "user");
+  // 还没有标题的新对话不显示占位标题，页头留空。
   const threadTitle =
-    activeThread?.title?.trim() ||
-    firstUser?.content.trim().slice(0, 32) ||
-    t("chat.newChat");
+    activeThread?.title?.trim() || firstUser?.content.trim().slice(0, 32) || "";
 
   return (
     // 历史面板贴着对话区左缘展开，和对话内容并排而不是盖在上面：
@@ -492,12 +503,14 @@ export function ChatPage() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-gradient-to-b from-canvas via-canvas/85 to-transparent"
         />
-        <h2
-          className="pointer-events-none absolute left-1/2 top-2 z-20 w-max -translate-x-1/2 truncate text-center text-[13.5px] font-semibold leading-[28px] tracking-[-0.01em] text-ink"
-          style={{ maxWidth: "min(520px, calc(100% - 160px))" }}
-        >
-          {threadTitle}
-        </h2>
+        {threadTitle ? (
+          <h2
+            className="pointer-events-none absolute left-1/2 top-2 z-20 w-max -translate-x-1/2 truncate text-center text-[13.5px] font-semibold leading-[28px] tracking-[-0.01em] text-ink"
+            style={{ maxWidth: "min(520px, calc(100% - 160px))" }}
+          >
+            {threadTitle}
+          </h2>
+        ) : null}
         <div className="glass-panel absolute left-3 top-2 z-30 flex flex-col rounded-[13px]">
           <button
             type="button"
@@ -699,11 +712,6 @@ export function ChatPage() {
               }}
             />
           </div>
-          {isEmpty ? (
-            <p className="mt-3 text-center text-[11px] tracking-[0.01em] text-ink3">
-              {t("chat.composerHints")}
-            </p>
-          ) : null}
         </div>
       </div>
 

@@ -14,7 +14,6 @@ export default {
   collapseHistory: "收起对话历史",
   history: "对话历史",
   defaultAssistant: "默认助手",
-  composerHints: "Enter 发送 · Shift+Enter 换行 · ⌘V 粘贴截图",
   modelPickerHint: "选择模型后会自动启动并加载权重；若当前有其它引擎或模型在运行，会先停止再切换。",
   confirmSwitch: "确认切换",
   cancel: "取消",
