@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +28,61 @@ export function Topbar() {
   const openSettingsSection = useApp((state) => state.openSettingsSection);
   const fullscreenMode = useApp((state) => state.fullscreenMode);
   const fullscreen = fullscreenMode !== "none";
+  const lastFocusedAtRef = useRef<number>(
+    typeof document !== "undefined" && document.hasFocus()
+      ? -1000
+      : Number.POSITIVE_INFINITY,
+  );
+
+  useEffect(() => {
+    const onFocus = () => {
+      lastFocusedAtRef.current = performance.now();
+    };
+    const onBlur = () => {
+      lastFocusedAtRef.current = Number.POSITIVE_INFINITY;
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    let unlisten: Promise<() => void> | null = null;
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      unlisten = getCurrentWindow().onFocusChanged(({ payload }) => {
+        if (payload) onFocus();
+        else onBlur();
+      });
+    }
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      void unlisten?.then((off) => off()).catch(() => undefined);
+    };
+  }, []);
+
+  const handleHeaderMouseDown = (event: ReactMouseEvent<HTMLElement>) => {
+    if (fullscreen || event.button !== 0) return;
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [role="button"], [role="tab"], .no-drag',
+      )
+    ) {
+      return;
+    }
+    if (
+      !document.hasFocus() ||
+      performance.now() - lastFocusedAtRef.current < 140
+    ) {
+      return;
+    }
+    if (event.detail === 2) {
+      void getCurrentWindow().toggleMaximize();
+      return;
+    }
+    if (event.detail === 1) {
+      event.preventDefault();
+      void getCurrentWindow().startDragging();
+    }
+  };
 
   const running = engines.find((engine) => engine.runtime.state === "ready");
   const starting = engines.find(
@@ -95,7 +150,7 @@ export function Topbar() {
   return (
     <>
       <header
-        data-tauri-drag-region={fullscreen ? undefined : true}
+        onMouseDown={handleHeaderMouseDown}
         className={cx(
           "flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-canvas pr-4",
           // 非全屏时给红绿灯留出左上角；页名由各页自己画，顶栏不再重复。
