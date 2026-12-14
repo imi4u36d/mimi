@@ -51,8 +51,6 @@ export default {
   accentUpdated: "Accent color updated",
   accentPreview: "Overview",
   // general — toggles
-  immersive: "Immersive fullscreen",
-  immersiveDetail: "Shortcut ⌃⌥⌘F; spans the very top of the screen and both sides of the notch without creating a separate fullscreen space",
   reduceMotion: "Reduce motion",
   reduceMotionDetail: "Turns off fade-in, breathing, and orbit animations",
   launchAtLogin: "Launch at login",

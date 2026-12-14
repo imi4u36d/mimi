@@ -10,11 +10,6 @@ export default {
   chat: "对话",
   pageSwitch: "页面切换",
   decodeRate: "实时解码速度",
-  // Chrome.tsx — immersive traffic lights
-  windowControls: "窗口控制",
-  closeWindow: "关闭窗口 ⌘W",
-  minimizeWindow: "最小化（先退出全屏）",
-  exitImmersiveFullscreen: "退出突破刘海全屏 ⌃⌘F",
   // Chrome.tsx — engine status glyph
   noEngineInstalled: "还没有安装引擎",
   stateRunning: "运行中",

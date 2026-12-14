@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
@@ -133,169 +133,7 @@ export function Topbar() {
           </button>
         </div>
       </header>
-      <ImmersiveTrafficLights />
     </>
-  );
-}
-
-/// 突破刘海全屏会去掉标题栏与原生红绿灯。鼠标移到屏幕顶部时，在左上角浮出
-/// 一枚玻璃胶囊，里面是仿原生的红黄绿三枚按钮：关闭（收进托盘）、最小化、
-/// 退出全屏。胶囊只在指针靠近顶部或停留在按钮上时出现，不占内容空间。
-function ImmersiveTrafficLights() {
-  const { t } = useTranslation();
-  const immersive = useApp((state) => state.fullscreenMode === "immersive");
-  const [visible, setVisible] = useState(false);
-  const hideTimer = useRef<number | null>(null);
-  const overLights = useRef(false);
-  const shown = useRef(false);
-
-  const cancelHide = useCallback(() => {
-    if (hideTimer.current !== null) {
-      window.clearTimeout(hideTimer.current);
-      hideTimer.current = null;
-    }
-  }, []);
-  const hideNow = useCallback(() => {
-    cancelHide();
-    overLights.current = false;
-    shown.current = false;
-    setVisible(false);
-  }, [cancelHide]);
-  const reveal = useCallback(() => {
-    cancelHide();
-    if (!shown.current) {
-      shown.current = true;
-      setVisible(true);
-    }
-  }, [cancelHide]);
-  const hideSoon = useCallback(() => {
-    if (!shown.current || hideTimer.current !== null || overLights.current) return;
-    hideTimer.current = window.setTimeout(() => {
-      hideTimer.current = null;
-      if (!overLights.current) {
-        shown.current = false;
-        setVisible(false);
-      }
-    }, 420);
-  }, []);
-
-  useEffect(() => {
-    if (!immersive) {
-      hideNow();
-      return;
-    }
-    const onMove = (event: PointerEvent) => {
-      if (event.clientY <= 16) reveal();
-      else if (event.clientY > 64) hideSoon();
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("blur", hideNow);
-    document.addEventListener("pointerleave", hideNow);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("blur", hideNow);
-      document.removeEventListener("pointerleave", hideNow);
-      cancelHide();
-    };
-  }, [immersive, reveal, hideSoon, hideNow, cancelHide]);
-
-  if (!immersive) return null;
-
-  const appWindow = getCurrentWindow();
-  const minimize = async () => {
-    // 沉浸模式隐藏了 Dock 与菜单栏；先退出全屏再最小化，用户还能从 Dock 找回。
-    await api.exitFullscreen().catch(() => undefined);
-    await appWindow.minimize().catch(() => undefined);
-  };
-
-  return (
-    <div
-      role="group"
-      aria-label={t("common.windowControls")}
-      aria-hidden={!visible}
-      onPointerEnter={() => {
-        overLights.current = true;
-        cancelHide();
-      }}
-      onPointerLeave={() => {
-        overLights.current = false;
-        hideSoon();
-      }}
-      className={cx(
-        "glass-panel group/lights fixed left-3 top-2 z-[95] flex select-none items-center gap-2 rounded-full px-2.5 py-[7px] transition-[opacity,transform] duration-200 ease-[var(--ease-spring)]",
-        visible ? "opacity-100" : "pointer-events-none opacity-0",
-      )}
-      style={{
-        // 收起时整枚滑回屏幕上方，出现时从顶部滑下来。
-        transform: visible ? "translateY(0)" : "translateY(calc(-100% - 8px))",
-      }}
-    >
-      <TrafficLight
-        color="#ff5f57"
-        label={t("common.closeWindow")}
-        tabIndex={visible ? 0 : -1}
-        onClick={() => void appWindow.close()}
-      >
-        <svg viewBox="0 0 8 8" width="6.5" height="6.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" aria-hidden="true">
-          <path d="M1.7 1.7 6.3 6.3M6.3 1.7 1.7 6.3" />
-        </svg>
-      </TrafficLight>
-      <TrafficLight
-        color="#febc2e"
-        label={t("common.minimizeWindow")}
-        tabIndex={visible ? 0 : -1}
-        onClick={() => void minimize()}
-      >
-        <svg viewBox="0 0 8 8" width="6.5" height="6.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" aria-hidden="true">
-          <path d="M1.7 4h4.6" />
-        </svg>
-      </TrafficLight>
-      <TrafficLight
-        color="#28c840"
-        label={t("common.exitImmersiveFullscreen")}
-        tabIndex={visible ? 0 : -1}
-        onClick={() => void api.exitFullscreen()}
-      >
-        {/* 全屏状态下系统绿色的图标是两枚向内指的三角。 */}
-        <svg viewBox="0 0 8 8" width="6.5" height="6.5" fill="currentColor" aria-hidden="true">
-          <path d="M1.1 1.1h3.1L1.1 4.2Z" />
-          <path d="M6.9 6.9H3.8l3.1-3.1Z" />
-        </svg>
-      </TrafficLight>
-    </div>
-  );
-}
-
-function TrafficLight({
-  color,
-  label,
-  tabIndex,
-  onClick,
-  children,
-}: {
-  color: string;
-  label: string;
-  tabIndex: number;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      tabIndex={tabIndex}
-      onClick={onClick}
-      className="flex h-3 w-3 shrink-0 items-center justify-center rounded-full transition-[filter] duration-100 hover:brightness-105"
-      style={{
-        background: color,
-        boxShadow: "inset 0 0 0 0.5px rgba(0, 0, 0, 0.12)",
-      }}
-    >
-      <span className="flex h-full w-full items-center justify-center text-black/55 opacity-0 transition-opacity duration-100 group-hover/lights:opacity-100">
-        {children}
-      </span>
-    </button>
   );
 }
 
@@ -488,9 +326,8 @@ function StatusGlyph({
   );
 }
 
-/// 同步窗口全屏状态。系统原生全屏（绿灯、⌃⌘F）不经过 Rust 命令，后端不会
-/// 推送 `window://fullscreen-mode`，只能靠窗口尺寸与焦点变化回查；突破刘海
-/// 全屏由后端事件推送，这里只需补上迟到的那几拍。
+/// 同步窗口全屏状态。系统原生全屏（绿灯、⌃⌘F）不经过应用事件，只能靠窗口
+/// 尺寸与焦点变化回查后端查询；这里在每拍前后各补一次，覆盖动画窗口期。
 export function FullscreenSync() {
   const isTauri =
     typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

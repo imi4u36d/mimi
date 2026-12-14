@@ -51,8 +51,6 @@ export default {
   accentUpdated: "主题色已更新",
   accentPreview: "概览",
   // general — toggles
-  immersive: "突破刘海全屏",
-  immersiveDetail: "快捷键 ⌃⌥⌘F；铺满屏幕最顶端与刘海两侧，不创建独立全屏桌面",
   reduceMotion: "减少动态效果",
   reduceMotionDetail: "关闭淡入、呼吸与轨道动画",
   launchAtLogin: "登录时启动",

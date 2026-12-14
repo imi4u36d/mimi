@@ -64,7 +64,6 @@ export function CommandPalette() {
   const setPage = useApp((state) => state.setPage);
   const switchModel = useApp((state) => state.switchModel);
   const selectedModel = useApp((state) => state.selectedModel);
-  const fullscreenMode = useApp((state) => state.fullscreenMode);
   const setModelSquareOpen = useApp((state) => state.setModelSquareOpen);
   const setSettingsSection = useApp((state) => state.setSettingsSection);
   const settingsSection = useApp((state) => state.settingsSection);
@@ -159,25 +158,6 @@ export function CommandPalette() {
           setSettingsSection("models");
           setPage("settings");
           setModelSquareOpen(true);
-        },
-      },
-      {
-        id: "action:immersive-fullscreen",
-        group: "快捷操作",
-        label:
-          fullscreenMode === "immersive"
-            ? t("palette.exitImmersive")
-            : t("palette.enterImmersive"),
-        subtitle: t("palette.immersiveSubtitle"),
-        keywords: "fullscreen notch immersive 全屏 沉浸 刘海 顶栏",
-        icon: "eye",
-        shortcut: "⌃⌥⌘F",
-        run: async () => {
-          try {
-            await api.toggleImmersiveFullscreen();
-          } catch (error) {
-            toast("info", errorMessage(error));
-          }
         },
       },
       {
@@ -308,7 +288,6 @@ export function CommandPalette() {
     appearance,
     page,
     selectedModel,
-    fullscreenMode,
     settingsSection,
     setPage,
     switchModel,

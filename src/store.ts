@@ -116,7 +116,6 @@ interface Payloads {
   "engine://active": { engineId: string };
   "tray://copy-gateway": string;
   "metrics://live": { liveTps: number; active: number };
-  "window://fullscreen-mode": FullscreenMode;
   "personas://changed": Persona[];
   "voices://changed": VoicePreset[];
 }
@@ -1026,12 +1025,6 @@ export const useApp = create<AppStore>((set, get) => ({
         // 后端只在没有活跃请求时发 0，且每 200ms 才发一次；引擎已停就清掉。
         if (active === 0) set({ liveDecodeTps: null });
       }),
-      on<Payloads["window://fullscreen-mode"]>(
-        "window://fullscreen-mode",
-        (fullscreenMode) => {
-          set({ fullscreenMode });
-        },
-      ),
       on<Payloads["personas://changed"]>("personas://changed", (personas) => {
         const { snapshot } = get();
         if (!snapshot) return;

@@ -10,11 +10,6 @@ export default {
   chat: "Chat",
   pageSwitch: "Switch pages",
   decodeRate: "Live decode rate",
-  // Chrome.tsx — immersive traffic lights
-  windowControls: "Window controls",
-  closeWindow: "Close window ⌘W",
-  minimizeWindow: "Minimize (exit fullscreen first)",
-  exitImmersiveFullscreen: "Exit immersive fullscreen ⌃⌘F",
   // Chrome.tsx — engine status glyph
   noEngineInstalled: "No engine installed",
   stateRunning: "Running",

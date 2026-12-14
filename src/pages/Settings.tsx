@@ -99,7 +99,6 @@ export function SettingsPage() {
   const updateSettings = useApp((state) => state.updateSettings);
   const setPage = useApp((state) => state.setPage);
   const setComposerDraft = useApp((state) => state.setComposerDraft);
-  const fullscreenMode = useApp((state) => state.fullscreenMode);
   const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
   const rawSection = useApp((state) => state.settingsSection);
@@ -487,21 +486,6 @@ export function SettingsPage() {
               </div>
 
               <div className="divide-y divide-line py-2">
-                <SettingRow
-                  title={t("settings.immersive")}
-                  detail={t("settings.immersiveDetail")}
-                  control={
-                    <Switch
-                      checked={fullscreenMode === "immersive"}
-                      onChange={(value) => {
-                        void api
-                          .setImmersiveFullscreen(value)
-                          .catch((error) => toast("info", errorMessage(error)));
-                      }}
-                      label={t("settings.immersive")}
-                    />
-                  }
-                />
                 <SettingRow
                   title={t("settings.reduceMotion")}
                   detail={t("settings.reduceMotionDetail")}
