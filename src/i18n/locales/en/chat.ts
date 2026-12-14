@@ -14,7 +14,6 @@ export default {
   collapseHistory: "Collapse history",
   history: "Chat history",
   defaultAssistant: "Default assistant",
-  composerHints: "Enter to send · Shift+Enter for a new line · ⌘V to paste a screenshot",
   modelPickerHint: "Selecting a model starts it and loads weights automatically; if another engine or model is running, it will be stopped first.",
   confirmSwitch: "Confirm switch",
   cancel: "Cancel",

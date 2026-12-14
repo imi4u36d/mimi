@@ -13,7 +13,7 @@ import {
 /*
  * 输入框的「字粒」层：真 textarea 只负责光标、选区、撤销和输入法，
  * 文字由同步镜像层绘制。打字时只给新插入的字临时包一层 span，
- * 做 opacity + 模糊轮廓的「晕开」；动画不参与布局，所以折行不会变。
+ * 让它从下方冒出来再回弹落定；动画不参与布局，所以折行不会变。
  *
  * 镜像与 textarea 都关掉 kerning/ligatures，逐字位置才能对齐。
  * 中文组合态期间镜像让位，直接显示原生 textarea 的拼音，上屏后再逐字落定。
@@ -24,15 +24,17 @@ const MAX_ANIMATED = 80;
 const MIN_HEIGHT = 30;
 const MAX_HEIGHT = 220;
 
-const BLOOM_FALLBACK = {
-  duration: 440,
-  blur: 8,
-  stagger: 12,
-  staggerMax: 80,
-  easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+const RISE_FALLBACK = {
+  duration: 200,
+  lift: 0.35,
+  overshoot: 0.06,
+  stagger: 6,
+  staggerMax: 36,
+  easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+  settleEasing: "cubic-bezier(0.4, 0, 0.2, 1)",
 };
 
-type BloomTokens = typeof BLOOM_FALLBACK;
+type RiseTokens = typeof RISE_FALLBACK;
 type GraphemeSegmenter = {
   segment: (input: string) => Iterable<{ segment: string }>;
 };
@@ -41,20 +43,35 @@ type SegmenterConstructor = new (
   options?: { granularity: "grapheme" },
 ) => GraphemeSegmenter;
 
-function readBloomTokens(): BloomTokens {
-  if (typeof window === "undefined") return BLOOM_FALLBACK;
+function readRiseTokens(): RiseTokens {
+  if (typeof window === "undefined") return RISE_FALLBACK;
   const style = getComputedStyle(document.documentElement);
   const number = (name: string, fallback: number) => {
     const value = Number.parseFloat(style.getPropertyValue(name));
     return Number.isFinite(value) ? value : fallback;
   };
+  // 打包后时长会被压缩成 `.2s`，不能直接 parseFloat 当成毫秒；统一换算回毫秒，
+  // 否则 WAAPI 收到 0.2 会把动画当作 0.2ms 瞬间跑完。
+  const time = (name: string, fallback: number) => {
+    const match = /^(-?(?:\d+|\d*\.\d+))(ms|s)?$/.exec(
+      style.getPropertyValue(name).trim(),
+    );
+    if (!match) return fallback;
+    const value = Number.parseFloat(match[1]);
+    if (!Number.isFinite(value)) return fallback;
+    return match[2] === "s" ? value * 1000 : value;
+  };
   return {
-    duration: number("--type-bloom-ms", BLOOM_FALLBACK.duration),
-    blur: number("--type-bloom-blur", BLOOM_FALLBACK.blur),
-    stagger: number("--type-stagger", BLOOM_FALLBACK.stagger),
-    staggerMax: number("--type-stagger-max", BLOOM_FALLBACK.staggerMax),
+    duration: time("--type-rise-ms", RISE_FALLBACK.duration),
+    lift: number("--type-rise-lift", RISE_FALLBACK.lift),
+    overshoot: number("--type-rise-over", RISE_FALLBACK.overshoot),
+    stagger: time("--type-stagger", RISE_FALLBACK.stagger),
+    staggerMax: time("--type-stagger-max", RISE_FALLBACK.staggerMax),
     easing:
-      style.getPropertyValue("--type-ease").trim() || BLOOM_FALLBACK.easing,
+      style.getPropertyValue("--type-ease").trim() || RISE_FALLBACK.easing,
+    settleEasing:
+      style.getPropertyValue("--type-settle-ease").trim() ||
+      RISE_FALLBACK.settleEasing,
   };
 }
 
@@ -87,16 +104,6 @@ function diffText(before: string, after: string) {
     removed: before.slice(start, endBefore),
     inserted: after.slice(start, endAfter),
   };
-}
-
-function fadeColor(color: string): string {
-  const hex = /^#([0-9a-f]{6})$/i.exec(color.trim());
-  if (!hex) return "transparent";
-  const value = hex[1];
-  return `rgba(${Number.parseInt(value.slice(0, 2), 16)}, ${Number.parseInt(
-    value.slice(2, 4),
-    16,
-  )}, ${Number.parseInt(value.slice(4, 6), 16)}, 0)`;
 }
 
 function graphemes(text: string): string[] {
@@ -136,10 +143,10 @@ export function TypedTextarea({
   const compositionGenRef = useRef(0);
   const scrollTimerRef = useRef(0);
   const scrollSettleTimerRef = useRef(0);
-  const tokensRef = useRef<BloomTokens | null>(null);
+  const tokensRef = useRef<RiseTokens | null>(null);
 
   const tokens = () => {
-    tokensRef.current ??= readBloomTokens();
+    tokensRef.current ??= readRiseTokens();
     return tokensRef.current;
   };
 
@@ -259,12 +266,8 @@ export function TypedTextarea({
       return;
     }
     const timing = tokens();
-    // WebKit 对普通 inline span 上的 filter 不稳定，用 text-shadow 的模糊轮廓
-    // 代替：起始只看到模糊的字形，随 fill 出现、shadow 收紧，字就清晰了。
-    const ink =
-      getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() ||
-      "#1a1a1e";
-    const startInk = fadeColor(ink);
+    // 字粒从下方冒出来，冲到略高于基线处再回弹落定。inline 上的 transform 不生效，
+    // 用 position: relative 的 top 位移，不参与布局，折行不会动。
     fresh.forEach((span, index) => {
       const delay = Math.min(index * timing.stagger, timing.staggerMax);
       let animation: Animation;
@@ -272,16 +275,22 @@ export function TypedTextarea({
         animation = span.animate(
           [
             {
-              opacity: 0.45,
-              color: startInk,
-              textShadow: `0 0 ${timing.blur}px ${ink}`,
+              offset: 0,
+              top: `${timing.lift}em`,
+              opacity: 0,
+              easing: timing.easing,
             },
-            { opacity: 1, color: ink, textShadow: `0 0 0 ${ink}` },
+            {
+              offset: 0.62,
+              top: `-${timing.overshoot}em`,
+              opacity: 1,
+              easing: timing.settleEasing,
+            },
+            { offset: 1, top: "0em", opacity: 1 },
           ],
           {
             duration: timing.duration,
             delay,
-            easing: timing.easing,
             fill: "backwards",
           },
         );
