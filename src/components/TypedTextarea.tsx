@@ -48,11 +48,22 @@ function readBloomTokens(): BloomTokens {
     const value = Number.parseFloat(style.getPropertyValue(name));
     return Number.isFinite(value) ? value : fallback;
   };
+  // 打包后时长会被压缩成 `.44s`，不能直接 parseFloat 当成毫秒；统一换算回毫秒，
+  // 否则 WAAPI 收到 0.44 会把动画当作 0.44ms 瞬间跑完。
+  const time = (name: string, fallback: number) => {
+    const match = /^(-?(?:\d+|\d*\.\d+))(ms|s)?$/.exec(
+      style.getPropertyValue(name).trim(),
+    );
+    if (!match) return fallback;
+    const value = Number.parseFloat(match[1]);
+    if (!Number.isFinite(value)) return fallback;
+    return match[2] === "s" ? value * 1000 : value;
+  };
   return {
-    duration: number("--type-bloom-ms", BLOOM_FALLBACK.duration),
+    duration: time("--type-bloom-ms", BLOOM_FALLBACK.duration),
     blur: number("--type-bloom-blur", BLOOM_FALLBACK.blur),
-    stagger: number("--type-stagger", BLOOM_FALLBACK.stagger),
-    staggerMax: number("--type-stagger-max", BLOOM_FALLBACK.staggerMax),
+    stagger: time("--type-stagger", BLOOM_FALLBACK.stagger),
+    staggerMax: time("--type-stagger-max", BLOOM_FALLBACK.staggerMax),
     easing:
       style.getPropertyValue("--type-ease").trim() || BLOOM_FALLBACK.easing,
   };
