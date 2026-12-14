@@ -11,6 +11,7 @@ import { useAnimatedNumber } from "../lib/overviewMetrics";
 import { useApp } from "../store";
 import type { EngineView, PageId } from "../lib/types";
 import { applyAccent } from "../lib/accent";
+import type { IconName } from "./Icon";
 import { Icon } from "./Icon";
 import { AppMark, Button, Spinner } from "./ui";
 
@@ -147,28 +148,51 @@ export function Topbar() {
     }
   };
 
+  const showRate = Boolean(running ?? starting);
+
   return (
     <>
       <header
         onMouseDown={handleHeaderMouseDown}
         className={cx(
-          "flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-canvas pr-4",
+          "app-topbar flex h-[52px] shrink-0 items-center gap-3 pr-4",
           // 非全屏时给红绿灯留出左上角；页名由各页自己画，顶栏不再重复。
           fullscreen ? "pl-6" : "pl-[84px]",
         )}
       >
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <RateReadout tps={readoutTps} show={Boolean(running ?? starting)} />
-
-          <StatusGlyph
-            phase={statusPhase}
-            running={running}
-            starting={starting}
-            target={powerTarget}
-            switching={switchingModel}
-            onToggle={() => void togglePower()}
-            onOpenEngines={openEngines}
-          />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]">
+            <span
+              aria-hidden="true"
+              className={cx(
+                "ml-2 shrink-0 rounded-full",
+                showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
+                statusPhase === "running"
+                  ? "bg-good breathing-dot"
+                  : statusPhase === "starting"
+                    ? "bg-warn breathing-dot"
+                    : statusPhase === "failed"
+                      ? "bg-bad"
+                      : "bg-ink3/50",
+              )}
+            />
+            <RateReadout tps={readoutTps} show={showRate} />
+            {showRate ? (
+              <span
+                aria-hidden="true"
+                className="mx-1 h-3.5 w-px shrink-0 bg-line-strong/60"
+              />
+            ) : null}
+            <StatusGlyph
+              phase={statusPhase}
+              running={running}
+              starting={starting}
+              target={powerTarget}
+              switching={switchingModel}
+              onToggle={() => void togglePower()}
+              onOpenEngines={openEngines}
+            />
+          </div>
 
           <PageSwitch page={page} onChange={setPage} />
 
@@ -176,15 +200,23 @@ export function Topbar() {
             type="button"
             title={t("common.settingsTooltip")}
             aria-label={t("common.settings")}
+            aria-pressed={page === "settings"}
             onClick={() => setPage("settings")}
             className={cx(
-              "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 tactile",
+              "group flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[var(--ease-spring)] tactile",
               page === "settings"
-                ? "bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] text-accent"
-                : "text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] hover:text-ink",
+                ? "border-accent-line bg-accent-soft text-accent shadow-[0_1px_6px_-2px_var(--accent-glow)]"
+                : "border-line/80 bg-well/70 text-ink2 shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] hover:border-line-strong hover:bg-surface hover:text-ink hover:shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:bg-raised dark:hover:text-ink",
             )}
           >
-            <Icon name="settings" size={15} />
+            <Icon
+              name="settings"
+              size={14.5}
+              className={cx(
+                "transition-transform duration-300 ease-[var(--ease-spring)]",
+                page === "settings" ? "rotate-45" : "group-hover:rotate-30",
+              )}
+            />
           </button>
         </div>
       </header>
@@ -202,15 +234,15 @@ function PageSwitch({
   onChange: (page: PageId) => void;
 }) {
   const { t } = useTranslation();
-  const options: Array<{ id: PageId; label: string }> = [
-    { id: "overview", label: t("common.overview") },
-    { id: "chat", label: t("common.chat") },
+  const options: Array<{ id: PageId; label: string; icon: IconName }> = [
+    { id: "overview", label: t("common.overview"), icon: "overview" },
+    { id: "chat", label: t("common.chat"), icon: "chat" },
   ];
   return (
     <div
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="ml-1 flex h-[28px] shrink-0 items-center rounded-full border border-line/60 bg-well/90 p-[2.5px] dark:border-white/[0.06] dark:bg-black/30"
+      className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]"
     >
       {options.map((option) => {
         const active = page === option.id;
@@ -222,12 +254,20 @@ function PageSwitch({
             aria-selected={active}
             onClick={() => onChange(option.id)}
             className={cx(
-              "flex h-[23px] items-center rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow] duration-150",
+              "flex h-[25px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow] duration-150",
               active
                 ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-raised dark:text-ink dark:shadow-[0_1px_3px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
                 : "text-ink3 hover:text-ink2",
             )}
           >
+            <Icon
+              name={option.icon}
+              size={12.5}
+              className={cx(
+                "shrink-0 transition-colors",
+                active ? "text-accent" : "opacity-75",
+              )}
+            />
             {option.label}
           </button>
         );
@@ -255,14 +295,14 @@ function RateReadout({ tps, show }: { tps: number | null; show: boolean }) {
   return (
     <div
       className={cx(
-        "h-[28px] shrink-0 transition-[width,opacity] duration-[300ms] ease-[var(--ease-spring)]",
+        "h-[25px] shrink-0 transition-[width,opacity] duration-[300ms] ease-[var(--ease-spring)]",
         !show && "pointer-events-none opacity-0",
       )}
       style={{ width: show ? width : 0 }}
       aria-hidden={!show}
     >
       <div
-        className="flex h-[28px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
+        className="flex h-[25px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
         title={t("common.decodeRate")}
       >
         {/* 入场只播一次，不跟着每个数值走：读数每秒都在变，key 绑数值会让
@@ -345,6 +385,13 @@ function StatusGlyph({
     else onToggle();
   };
 
+  const hoverTone =
+    phase === "running" || phase === "starting"
+      ? "hover:bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] hover:text-bad"
+      : phase === "stopped" || phase === "failed"
+        ? "hover:bg-[color-mix(in_oklab,var(--good)_12%,transparent)] hover:text-good"
+        : "hover:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] hover:text-ink";
+
   return (
     <button
       type="button"
@@ -356,8 +403,8 @@ function StatusGlyph({
       aria-label={t("common.statusAria", { name, state: stateText, action: actionText })}
       title={t("common.statusTitle", { name, state: stateText, action: actionText })}
       className={cx(
-        "flex h-[28px] shrink-0 items-center rounded-[8px] transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
-        hover && "bg-[color-mix(in_oklab,var(--ink)_6%,transparent)]",
+        "flex h-[25px] shrink-0 items-center rounded-full transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
+        hoverTone,
         tone,
       )}
     >
@@ -366,13 +413,13 @@ function StatusGlyph({
         className={cx(
           "flex items-center overflow-hidden whitespace-nowrap text-[11.5px] font-medium transition-[max-width,opacity,padding] duration-300 ease-[var(--ease-spring)]",
           hover
-            ? "max-w-[180px] pl-2.5 pr-1 opacity-100"
+            ? "max-w-[180px] pl-2 pr-0.5 opacity-100"
             : "max-w-0 px-0 opacity-0",
         )}
       >
         {name}
       </span>
-      <span className="grid h-[28px] w-[28px] shrink-0 place-items-center">
+      <span className="grid h-[25px] w-[25px] shrink-0 place-items-center">
         {phase === "starting" ? (
           <Spinner size={12} />
         ) : (

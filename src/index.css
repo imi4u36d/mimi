@@ -1558,3 +1558,76 @@ html.glass-repaint .glass-scrim-soft {
 .overview-aura-live {
   animation: overview-aura-breathe 3.8s ease-in-out infinite;
 }
+
+/* ——— 顶栏与设置页舞台/卡片 ——— */
+.app-topbar {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.075);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dark .app-topbar {
+  background: rgba(24, 24, 26, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+}
+
+.topbar-cluster {
+  background: color-mix(in oklab, var(--well) 90%, transparent);
+  border: 1px solid rgba(0, 0, 0, 0.065);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dark .topbar-cluster {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.settings-stage {
+  background-color: #f6f6f7;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 4.5%, transparent),
+    transparent 72%
+  );
+}
+
+.dark .settings-stage {
+  background-color: #141415;
+  background-image: radial-gradient(
+    ellipse 75% 42% at 50% -12%,
+    color-mix(in oklab, var(--accent) 7.5%, transparent),
+    transparent 72%
+  );
+}
+
+.settings-card {
+  background: #ffffff;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.055),
+    0 1px 2px rgba(15, 15, 15, 0.035),
+    0 6px 20px -12px rgba(15, 15, 15, 0.09);
+  transition:
+    box-shadow 200ms var(--ease-spring),
+    background-color 200ms var(--ease-spring);
+}
+
+.dark .settings-card {
+  background: #1d1d1f;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.065),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.34),
+    0 10px 26px -14px rgba(0, 0, 0, 0.62);
+}
+
+.settings-log-viewport {
+  background: #fafafa;
+}
+
+.dark .settings-log-viewport {
+  background: #121214;
+}

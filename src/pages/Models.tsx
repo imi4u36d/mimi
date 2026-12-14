@@ -297,103 +297,111 @@ export function ModelsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1120px] px-6 pb-12 pt-4">
-        {/* Masthead */}
-        <header className="shrink-0 border-b border-line pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[11px] border border-line text-ink3">
-                <Icon name="models" size={20} />
-              </span>
-              <div className="min-w-0">
-                <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
-                  {t("models.pageTitle")}
-                </h1>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
-                  <span className="num">
-                    {t("models.engineCount", { count: installed.length })}
-                  </span>
-                  <span className="text-ink3/50">·</span>
-                  <span className="num">{t("models.localModelCount", { count: totalModels })}</span>
-                  <span className="text-ink3/50">·</span>
-                  <span className="font-mono">{bytes(totalBytes)}</span>
+      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
+        {/* Masthead & Scope */}
+        <section className="settings-card rounded-[14px] px-5 pt-4 pb-0">
+          <header className="shrink-0 border-b border-line/70 pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <span
+                  className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px]"
+                  style={{
+                    color: "var(--accent)",
+                    background: "color-mix(in oklab, var(--accent) 11%, transparent)",
+                  }}
+                >
+                  <Icon name="models" size={20} />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
+                    {t("models.pageTitle")}
+                  </h1>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
+                    <span className="num">
+                      {t("models.engineCount", { count: installed.length })}
+                    </span>
+                    <span className="text-ink3/50">·</span>
+                    <span className="num">{t("models.localModelCount", { count: totalModels })}</span>
+                    <span className="text-ink3/50">·</span>
+                    <span className="font-mono">{bytes(totalBytes)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
-              {downloads.length ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
+                {downloads.length ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={wholeDownloading ? undefined : "download"}
+                    onClick={() => setDownloadsOpen(true)}
+                  >
+                    {wholeDownloading ? <Spinner size={11} /> : null}
+                    {t("models.downloadCenter")}
+                    {activeTasks.length ? ` ${activeTasks.length}` : ""}
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
-                  variant="secondary"
-                  icon={wholeDownloading ? undefined : "download"}
-                  onClick={() => setDownloadsOpen(true)}
+                  variant="primary"
+                  icon="download"
+                  onClick={() => setHubOpen(true)}
                 >
-                  {wholeDownloading ? <Spinner size={11} /> : null}
-                  {t("models.downloadCenter")}
-                  {activeTasks.length ? ` ${activeTasks.length}` : ""}
+                  {t("models.modelHub")}
                 </Button>
-              ) : null}
-              <Button
-                size="sm"
-                variant="primary"
-                icon="download"
-                onClick={() => setHubOpen(true)}
-              >
-                {t("models.modelHub")}
-              </Button>
-              <IconButton
-                size="sm"
-                variant="secondary"
-                icon="refresh"
-                label={t("models.refresh")}
-                onClick={() => void refresh()}
-              />
-              <IconButton
-                size="sm"
-                variant="secondary"
-                icon="folder"
-                label={t("models.openSupportDir")}
-                onClick={() => {
-                  if (supportDir) void api.revealPath(supportDir);
-                }}
-              />
+                <IconButton
+                  size="sm"
+                  variant="secondary"
+                  icon="refresh"
+                  label={t("models.refresh")}
+                  onClick={() => void refresh()}
+                />
+                <IconButton
+                  size="sm"
+                  variant="secondary"
+                  icon="folder"
+                  label={t("models.openSupportDir")}
+                  onClick={() => {
+                    if (supportDir) void api.revealPath(supportDir);
+                  }}
+                />
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        {/* Scope */}
-        <nav className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-line">
-          <ScopeButton
-            active={scope === "all"}
-            label={t("models.all")}
-            count={totalModels}
-            icon={<Icon name="models" size={13} />}
-            onClick={() => setScope("all")}
-          />
-          {engines.map((engine) => {
-            const running =
-              engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
-            return (
-              <ScopeButton
-                key={engine.id}
-                active={scope === engine.id}
-                disabled={!engine.installed}
-                label={engine.name}
-                count={engine.installed ? engine.models.length : null}
-                note={engine.installed ? undefined : t("models.notInstalled")}
-                running={running}
-                icon={
-                  <EngineMark engine={engine.id} accent={engine.accent} size={14} />
-                }
-                onClick={() => setScope(engine.id)}
-              />
-            );
-          })}
-        </nav>
+          {/* Scope */}
+          <nav className="flex shrink-0 flex-wrap items-center gap-0.5">
+            <ScopeButton
+              active={scope === "all"}
+              label={t("models.all")}
+              count={totalModels}
+              icon={<Icon name="models" size={13} />}
+              onClick={() => setScope("all")}
+            />
+            {engines.map((engine) => {
+              const running =
+                engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
+              return (
+                <ScopeButton
+                  key={engine.id}
+                  active={scope === engine.id}
+                  disabled={!engine.installed}
+                  label={engine.name}
+                  count={engine.installed ? engine.models.length : null}
+                  note={engine.installed ? undefined : t("models.notInstalled")}
+                  running={running}
+                  icon={
+                    <EngineMark engine={engine.id} accent={engine.accent} size={14} />
+                  }
+                  onClick={() => setScope(engine.id)}
+                />
+              );
+            })}
+          </nav>
+        </section>
 
         {installed.length === 0 ? (
           <Empty
-            className="mt-6"
+            className="settings-card rounded-[14px] px-5 py-10"
             icon="engines"
             title={t("models.noEnginesTitle")}
             detail={t("models.noEnginesDetail")}
@@ -404,9 +412,9 @@ export function ModelsPage() {
             }
           />
         ) : (
-          <>
+          <section className="settings-card rounded-[14px] px-5 py-4">
             {/* Filters */}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <SearchInput
                 size="sm"
                 value={query}
@@ -414,7 +422,7 @@ export function ModelsPage() {
                 placeholder={t("models.searchModels")}
                 containerClassName="w-[200px]"
               />
-              <div className="flex flex-wrap items-center gap-0.5">
+              <div className="flex flex-wrap items-center gap-1">
                 {CAPABILITY_FILTERS.map((item) => (
                   <button
                     key={item.id}
@@ -423,7 +431,7 @@ export function ModelsPage() {
                     className={cx(
                       "inline-flex h-[24px] items-center rounded-full px-2.5 text-[11px] transition-colors duration-150",
                       capability === item.id
-                        ? "bg-well font-medium text-ink"
+                        ? "tactile-keycap font-medium text-ink"
                         : "text-ink3 hover:text-ink2",
                     )}
                   >
@@ -440,7 +448,7 @@ export function ModelsPage() {
             {/* Library */}
             <div className="mt-3">
               {groups.length === 0 ? (
-                <div className="border-b border-line py-10 text-center text-[11.5px] text-ink3">
+                <div className="py-10 text-center text-[11.5px] text-ink3">
                   {pairs.length === 0
                     ? t("models.engineNoWeights")
                     : t("models.noMatchModels")}
@@ -517,8 +525,7 @@ export function ModelsPage() {
                 ))
               )}
             </div>
-
-          </>
+          </section>
         )}
       </div>
 

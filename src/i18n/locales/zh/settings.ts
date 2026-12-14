@@ -2,6 +2,9 @@
 // Namespace: settings — flat key -> string. zh is the source of truth.
 export default {
   // settings nav
+  navGroupWorkspace: "运行与资源",
+  navGroupPreferences: "偏好设置",
+  navGroupApp: "应用",
   navEngines: "引擎",
   navModels: "模型",
   navGallery: "画廊",
