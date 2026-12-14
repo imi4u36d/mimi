@@ -25,11 +25,11 @@ const MIN_HEIGHT = 30;
 const MAX_HEIGHT = 220;
 
 const BLOOM_FALLBACK = {
-  duration: 440,
+  duration: 240,
   blur: 8,
-  stagger: 12,
-  staggerMax: 80,
-  easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+  stagger: 8,
+  staggerMax: 48,
+  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
 };
 
 type BloomTokens = typeof BLOOM_FALLBACK;

@@ -97,11 +97,11 @@
   --ease-spring-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   /* 字粒动效（晕开）：只动 opacity/text-shadow，不参与布局。 */
-  --type-bloom-ms: 440ms;
+  --type-bloom-ms: 240ms;
   --type-bloom-blur: 8px;
-  --type-stagger: 12ms;
-  --type-stagger-max: 80ms;
-  --type-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --type-stagger: 8ms;
+  --type-stagger-max: 48ms;
+  --type-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
