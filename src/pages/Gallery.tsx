@@ -78,6 +78,15 @@ export function GalleryPage() {
     return rows.sort((left, right) => (right.createdAt ?? 0) - (left.createdAt ?? 0));
   }, [threads]);
 
+  // Paths live under the support dir, one folder per kind; the toolbar opens
+  // that folder instead of the shared root the user cannot map to a tab.
+  const mediaDir = supportDir ? `${supportDir}/${tab === "image" ? "images" : "videos"}` : null;
+  // A missing file is a per-item failure, not a reason to lose the page: the
+  // boot script swaps the whole UI out for any unhandled rejection.
+  const reveal = (path: string) => {
+    void api.revealPath(path).catch((error) => toast("error", errorMessage(error)));
+  };
+
   const hasImages = items.some((item) => item.kind === "image");
   const hasVideos = items.some((item) => item.kind === "video");
   useEffect(() => {
@@ -131,9 +140,9 @@ export function GalleryPage() {
               size="iconSm"
               variant="ghost"
               icon="folder"
-              label={t("gallery.openSupportDir")}
+              label={t(tab === "image" ? "gallery.openImageDir" : "gallery.openVideoDir")}
               onClick={() => {
-                if (supportDir) void api.revealPath(supportDir);
+                if (mediaDir) reveal(mediaDir);
               }}
             />
           </div>
@@ -327,7 +336,7 @@ export function GalleryPage() {
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => void api.revealPath(active.path)}
+                  onClick={() => reveal(active.path)}
                   className={cx("inline-flex items-center gap-1 text-accent hover:underline tactile")}
                 >
                   <Icon name="folder" size={11} />
