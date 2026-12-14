@@ -491,7 +491,7 @@ export function EnginesPage() {
               {t("engines.cancel")}
             </Button>
             <Button
-              variant="danger"
+              variant="primary"
               loading={Boolean(busy)}
               onClick={() => {
                 if (!confirm) return;
@@ -679,7 +679,7 @@ function EngineRow({
             <>
               <Button
                 size="xs"
-                variant={running ? "danger" : "soft"}
+                variant="primary"
                 icon={running ? "stop" : "play"}
                 loading={
                   busy === `start:${engine.id}` ||
