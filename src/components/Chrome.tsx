@@ -290,10 +290,12 @@ function PageSwitch({
             type="button"
             role="tab"
             aria-selected={active}
+            data-icon={option.id}
+            data-active={active ? "true" : "false"}
             title={option.title}
             onClick={() => onChange(option.id)}
             className={cx(
-              "relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors duration-200",
+              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors duration-200",
               active ? "text-accent" : "text-ink3 hover:text-ink2",
             )}
           >
@@ -301,7 +303,7 @@ function PageSwitch({
               name={option.icon}
               size={12.5}
               className={cx(
-                "shrink-0 transition-colors duration-200",
+                "page-tab-icon shrink-0 transition-colors duration-200",
                 active ? "text-accent" : "opacity-75",
               )}
             />
