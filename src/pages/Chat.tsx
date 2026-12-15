@@ -2229,7 +2229,7 @@ function Composer({
                 "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)]",
                 canSend
                   ? "bg-accent-fill text-on-accent hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--ink))] active:scale-95"
-                  : "bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] text-ink3/45",
+                  : "bg-transparent text-ink3/45",
               )}
               aria-label={t("chat.send")}
             >

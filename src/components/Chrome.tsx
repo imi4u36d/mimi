@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
@@ -160,12 +166,12 @@ export function Topbar() {
           fullscreen ? "pl-6" : "pl-[84px]",
         )}
       >
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <div className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <div className="topbar-cluster flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
             <span
               aria-hidden="true"
               className={cx(
-                "ml-2 shrink-0 rounded-full",
+                "ml-2.5 shrink-0 rounded-full",
                 showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
                 statusPhase === "running"
                   ? "bg-good breathing-dot"
@@ -195,37 +201,15 @@ export function Topbar() {
           </div>
 
           <PageSwitch page={page} onChange={setPage} />
-
-          <button
-            type="button"
-            title={t("common.settingsTooltip")}
-            aria-label={t("common.settings")}
-            aria-pressed={page === "settings"}
-            onClick={() => setPage("settings")}
-            className={cx(
-              "group flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[var(--ease-spring)] tactile",
-              page === "settings"
-                ? "border-accent-line bg-accent-soft text-accent shadow-[0_1px_6px_-2px_var(--accent-glow)]"
-                : "border-line/80 bg-well/70 text-ink2 shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] hover:border-line-strong hover:bg-surface hover:text-ink hover:shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:bg-raised dark:hover:text-ink",
-            )}
-          >
-            <Icon
-              name="settings"
-              size={14.5}
-              className={cx(
-                "transition-transform duration-300 ease-[var(--ease-spring)]",
-                page === "settings" ? "rotate-45" : "group-hover:rotate-30",
-              )}
-            />
-          </button>
         </div>
       </header>
     </>
   );
 }
 
-/// 顶栏右侧的页面切换：只有概览与对话两页。设置不参与切换——它的按钮在这组
-/// 切换的右边，始终是最靠右的一枚。
+/// 顶栏右侧的页面切换：概览、对话、设置同属一组，样式完全一致。选中指示
+/// 是一枚在按钮下方滑动的暖色药丸（测量按钮实际位置后 transform 平移），
+/// 切换页面时指示块带着弹簧缓动滑过去，而不是原地换底色。
 function PageSwitch({
   page,
   onChange,
@@ -234,37 +218,92 @@ function PageSwitch({
   onChange: (page: PageId) => void;
 }) {
   const { t } = useTranslation();
-  const options: Array<{ id: PageId; label: string; icon: IconName }> = [
+  const options: Array<{ id: PageId; label: string; icon: IconName; title?: string }> = [
     { id: "overview", label: t("common.overview"), icon: "overview" },
     { id: "chat", label: t("common.chat"), icon: "chat" },
+    {
+      id: "settings",
+      label: t("common.settings"),
+      icon: "settings",
+      title: t("common.settingsTooltip"),
+    },
   ];
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const buttonsRef = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
+  const [thumb, setThumb] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const group = groupRef.current;
+      const button = buttonsRef.current[page];
+      if (!group || !button) return;
+      const groupBox = group.getBoundingClientRect();
+      const buttonBox = button.getBoundingClientRect();
+      setThumb({
+        x: buttonBox.left - groupBox.left,
+        y: buttonBox.top - groupBox.top,
+        w: buttonBox.width,
+        h: buttonBox.height,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (groupRef.current) observer.observe(groupRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [page, t]);
+
   return (
     <div
+      ref={groupRef}
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]"
+      className="topbar-cluster relative flex h-[32px] shrink-0 items-center rounded-full p-[3px]"
     >
+      {thumb ? (
+        <span
+          aria-hidden="true"
+          className="page-switch-thumb absolute left-0 top-0 rounded-full"
+          style={{
+            width: thumb.w,
+            height: thumb.h,
+            transform: `translate(${thumb.x}px, ${thumb.y}px)`,
+          }}
+        />
+      ) : null}
       {options.map((option) => {
         const active = page === option.id;
         return (
           <button
             key={option.id}
+            ref={(node) => {
+              buttonsRef.current[option.id] = node;
+            }}
             type="button"
             role="tab"
             aria-selected={active}
+            data-icon={option.id}
+            data-active={active ? "true" : "false"}
+            title={option.title}
             onClick={() => onChange(option.id)}
             className={cx(
-              "flex h-[25px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow] duration-150",
-              active
-                ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-raised dark:text-ink dark:shadow-[0_1px_3px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
-                : "text-ink3 hover:text-ink2",
+              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
+              active ? "text-accent" : "text-ink3 hover:text-ink2",
             )}
           >
             <Icon
               name={option.icon}
               size={12.5}
               className={cx(
-                "shrink-0 transition-colors",
+                "page-tab-icon shrink-0 transition-colors duration-[250ms]",
                 active ? "text-accent" : "opacity-75",
               )}
             />
@@ -295,14 +334,14 @@ function RateReadout({ tps, show }: { tps: number | null; show: boolean }) {
   return (
     <div
       className={cx(
-        "h-[25px] shrink-0 transition-[width,opacity] duration-[300ms] ease-[var(--ease-spring)]",
+        "h-[26px] shrink-0 transition-[width,opacity] duration-[360ms] ease-[var(--ease-spring)]",
         !show && "pointer-events-none opacity-0",
       )}
       style={{ width: show ? width : 0 }}
       aria-hidden={!show}
     >
       <div
-        className="flex h-[25px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
+        className="flex h-[26px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
         title={t("common.decodeRate")}
       >
         {/* 入场只播一次，不跟着每个数值走：读数每秒都在变，key 绑数值会让
@@ -403,23 +442,25 @@ function StatusGlyph({
       aria-label={t("common.statusAria", { name, state: stateText, action: actionText })}
       title={t("common.statusTitle", { name, state: stateText, action: actionText })}
       className={cx(
-        "flex h-[25px] shrink-0 items-center rounded-full transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
+        "flex h-[26px] shrink-0 items-center rounded-full transition-colors duration-[250ms] ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
         hoverTone,
         tone,
       )}
     >
-      {/* 名字在图标左边展开，按钮因此向左生长，图标本身位置不变。 */}
+      {/* 名字在图标左边展开，按钮因此向左生长，图标本身位置不变。
+          用 grid 的 0fr/1fr 过渡而不是 max-width：展开时长按名字实际宽度
+          均匀走完，不会因为 max-width 远大于实际宽度而前几帧就冲到位。 */}
       <span
         className={cx(
-          "flex items-center overflow-hidden whitespace-nowrap text-[11.5px] font-medium transition-[max-width,opacity,padding] duration-300 ease-[var(--ease-spring)]",
+          "grid items-center overflow-hidden whitespace-nowrap text-[11.5px] font-medium transition-[grid-template-columns,opacity,padding] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]",
           hover
-            ? "max-w-[180px] pl-2 pr-0.5 opacity-100"
-            : "max-w-0 px-0 opacity-0",
+            ? "grid-cols-[1fr] pl-2 pr-0.5 opacity-100"
+            : "grid-cols-[0fr] px-0 opacity-0",
         )}
       >
-        {name}
+        <span className="min-w-0 overflow-hidden">{name}</span>
       </span>
-      <span className="grid h-[25px] w-[25px] shrink-0 place-items-center">
+      <span className="grid h-[26px] w-[26px] shrink-0 place-items-center">
         {phase === "starting" ? (
           <Spinner size={12} />
         ) : (

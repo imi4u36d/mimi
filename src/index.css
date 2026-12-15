@@ -1681,15 +1681,123 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .topbar-cluster {
-  background: color-mix(in oklab, var(--well) 90%, transparent);
-  border: 1px solid rgba(0, 0, 0, 0.065);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .dark .topbar-cluster {
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.page-switch-thumb {
+  background: var(--accent-soft);
+  box-shadow: none;
+  transition:
+    transform 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
+    width 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
+    height 520ms cubic-bezier(0.3, 1.06, 0.4, 1);
+  will-change: transform;
+}
+
+/* ——— 页面按钮图标动效：悬停与选中切换各有轻量回弹 ——— */
+.page-tab-icon {
+  transform-origin: center;
+  transition:
+    transform 440ms cubic-bezier(0.25, 0.9, 0.3, 1),
+    color 240ms ease;
+}
+
+/* 概览：悬停时四格依次弹起，切换选中时逐格回弹 */
+.page-tab[data-icon="overview"] .page-tab-icon > rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 420ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  transition-delay: 0ms;
+}
+.page-tab[data-icon="overview"]:hover .page-tab-icon > rect {
+  transform: scale(1.18);
+}
+.page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(1) {
+  transition-delay: 0ms;
+}
+.page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(2) {
+  transition-delay: 50ms;
+}
+.page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(3) {
+  transition-delay: 100ms;
+}
+.page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(4) {
+  transition-delay: 150ms;
+}
+.page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect {
+  animation: page-overview-pop 640ms cubic-bezier(0.3, 1.1, 0.4, 1) backwards;
+}
+.page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(1) {
+  animation-delay: 0ms;
+}
+.page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+.page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+.page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(4) {
+  animation-delay: 165ms;
+}
+
+/* 对话：悬停时气泡轻翘，切换选中时弹跳落定 */
+.page-tab[data-icon="chat"]:hover .page-tab-icon {
+  transform: translateY(-1.5px) rotate(-6deg) scale(1.06);
+}
+.page-tab[data-icon="chat"][data-active="true"] .page-tab-icon {
+  animation: page-chat-bounce 680ms cubic-bezier(0.3, 1.08, 0.4, 1);
+}
+
+/* 设置：悬停时转动一格，切换选中时从回弹角度转正 */
+.page-tab[data-icon="settings"]:hover .page-tab-icon {
+  transform: rotate(70deg);
+}
+.page-tab[data-icon="settings"][data-active="true"] .page-tab-icon {
+  animation: page-settings-turn 680ms cubic-bezier(0.3, 1.08, 0.4, 1);
+}
+
+@keyframes page-overview-pop {
+  0% {
+    transform: scale(0.78);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes page-chat-bounce {
+  0% {
+    transform: translateY(1.5px) scale(0.9);
+  }
+  45% {
+    transform: translateY(-1.6px) scale(1.06) rotate(-5deg);
+  }
+  75% {
+    transform: translateY(0.4px) scale(0.99) rotate(2deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes page-settings-turn {
+  0% {
+    transform: rotate(-70deg) scale(0.92);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
 }
 
 .settings-stage {
