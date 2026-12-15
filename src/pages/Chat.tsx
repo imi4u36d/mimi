@@ -549,13 +549,13 @@ export function ChatPage() {
           // 共用同一条中线（否则会被轨道挤偏半个滚动条）。
           "chat-scroll flex-1 overflow-y-scroll",
           isEmpty
-            ? "flex min-h-[150px] flex-col items-center pb-5 pt-4"
+            ? "flex min-h-[150px] flex-col items-center justify-end pb-3 pt-4"
             : "min-h-0",
         )}
       >
         {isEmpty ? (
           // 与空态输入框同宽，左右边缘对齐。
-          <div className="composer-column composer-column-compact my-auto">
+          <div className="composer-column composer-column-compact">
             <Welcome threadId={activeThreadId} />
           </div>
         ) : (
