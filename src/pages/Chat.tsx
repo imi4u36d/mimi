@@ -534,7 +534,12 @@ export function ChatPage() {
             <Icon name="clock" size={14} />
           </button>
         </div>
-        {isEmpty ? <WelcomeWash /> : null}
+        {isEmpty ? (
+          <>
+            <WelcomeWash />
+            <div className="welcome-grain" aria-hidden="true" />
+          </>
+        ) : null}
       <div
         ref={scrollRef}
         onScroll={onScroll}
@@ -865,7 +870,14 @@ function WelcomeWash() {
       <div className="welcome-wash-sheet welcome-wash-a">
         <svg viewBox="0 0 800 500" preserveAspectRatio="none">
           <defs>
-            <filter id="welcome-wash-filter-a" x="-30%" y="-30%" width="160%" height="160%">
+            <filter
+              id="welcome-wash-filter-a"
+              x="-30%"
+              y="-30%"
+              width="160%"
+              height="160%"
+              colorInterpolationFilters="sRGB"
+            >
               <feTurbulence type="fractalNoise" baseFrequency="0.005 0.009" numOctaves="2" seed="11" result="noise" />
               <feDisplacementMap in="SourceGraphic" in2="noise" scale="145" xChannelSelector="R" yChannelSelector="G" result="warp" />
               <feGaussianBlur in="warp" stdDeviation="30" />
@@ -883,7 +895,14 @@ function WelcomeWash() {
       <div className="welcome-wash-sheet welcome-wash-b">
         <svg viewBox="0 0 800 500" preserveAspectRatio="none">
           <defs>
-            <filter id="welcome-wash-filter-b" x="-30%" y="-30%" width="160%" height="160%">
+            <filter
+              id="welcome-wash-filter-b"
+              x="-30%"
+              y="-30%"
+              width="160%"
+              height="160%"
+              colorInterpolationFilters="sRGB"
+            >
               <feTurbulence type="fractalNoise" baseFrequency="0.006 0.010" numOctaves="2" seed="47" result="noise" />
               <feDisplacementMap in="SourceGraphic" in2="noise" scale="150" xChannelSelector="R" yChannelSelector="G" result="warp" />
               <feGaussianBlur in="warp" stdDeviation="34" />

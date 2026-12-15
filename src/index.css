@@ -313,7 +313,7 @@ textarea {
 @keyframes breathe {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.45;
     transform: scale(0.92);
   }
   50% {
@@ -357,7 +357,7 @@ textarea {
   0%,
   100% {
     transform: scaleY(0.32);
-    opacity: 0.55;
+    opacity: 0.45;
   }
   50% {
     transform: scaleY(1);
@@ -919,6 +919,33 @@ html.glass-repaint .glass-scrim-soft {
   }
 }
 
+.welcome-grain {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  width: min(920px, 88%);
+  height: min(580px, 72%);
+  z-index: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background-image: url("./assets/wash-noise.png");
+  background-size: 64px 64px;
+  mix-blend-mode: overlay;
+  opacity: 0.45;
+  -webkit-mask-image: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    #000 25%,
+    rgba(0, 0, 0, 0.7) 58%,
+    transparent 88%
+  );
+  mask-image: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    #000 25%,
+    rgba(0, 0, 0, 0.7) 58%,
+    transparent 88%
+  );
+}
+
 .welcome-wash-sheet {
   position: absolute;
   inset: 0;
@@ -928,12 +955,12 @@ html.glass-repaint .glass-scrim-soft {
 
 .welcome-wash-a {
   opacity: 0.95;
-  animation: welcome-wash-flow-a 27s ease-in-out infinite;
+  animation: welcome-wash-flow-a 9s ease-in-out infinite;
 }
 
 .welcome-wash-b {
   opacity: 0.78;
-  animation: welcome-wash-flow-b 37s ease-in-out -8s infinite;
+  animation: welcome-wash-flow-b 12s ease-in-out -3s infinite;
 }
 
 .welcome-wash-sheet svg {
@@ -983,32 +1010,32 @@ html.glass-repaint .glass-scrim-soft {
 @keyframes welcome-wash-flow-a {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    transform: translate3d(0, 0, 0) rotate(-2.5deg) skewX(-3deg) scale(1.06, 0.92);
   }
   25% {
-    transform: translate3d(2.2%, -1.6%, 0) rotate(2deg) scale(1.04);
+    transform: translate3d(3.2%, -2%, 0) rotate(3.2deg) skewX(4deg) scale(0.91, 1.13);
   }
   50% {
-    transform: translate3d(-2%, 2.2%, 0) rotate(-1.8deg) scale(0.98);
+    transform: translate3d(-2.8%, 2.4%, 0) rotate(-1.8deg) skewX(-4.5deg) scale(1.13, 0.89);
   }
   75% {
-    transform: translate3d(-1.2%, -1.8%, 0) rotate(1.2deg) scale(1.03);
+    transform: translate3d(-1.6%, -2.4%, 0) rotate(3.4deg) skewX(2.5deg) scale(0.95, 1.07);
   }
 }
 
 @keyframes welcome-wash-flow-b {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1.02);
+    transform: translate3d(0, 0, 0) rotate(2.5deg) skewY(2.5deg) scale(0.94, 1.09);
   }
   30% {
-    transform: translate3d(-2.6%, 1.8%, 0) rotate(-2.2deg) scale(1.07);
+    transform: translate3d(-3.2%, 2.4%, 0) rotate(-3.5deg) skewY(-4deg) scale(1.13, 0.89);
   }
   60% {
-    transform: translate3d(2.6%, -1.8%, 0) rotate(1.8deg) scale(0.99);
+    transform: translate3d(2.8%, -2%, 0) rotate(2deg) skewY(4.5deg) scale(0.89, 1.15);
   }
   80% {
-    transform: translate3d(1.6%, 1.8%, 0) rotate(-1.2deg) scale(1.04);
+    transform: translate3d(2%, 2.4%, 0) rotate(-2.5deg) skewY(-2.5deg) scale(1.07, 0.94);
   }
 }
 
@@ -1155,7 +1182,7 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .composer-shell {
-  background: var(--surface);
+  background: color-mix(in oklab, var(--surface) 68%, transparent);
   border: 1px solid var(--line);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.025),
