@@ -244,6 +244,15 @@ impl ChatStore {
             if thread.id.is_empty() {
                 thread.id = uuid::Uuid::new_v4().to_string();
             }
+            if thread.title.trim().is_empty() {
+                let first = thread
+                    .messages
+                    .iter()
+                    .find(|message| message.role == "user")
+                    .map(|message| message.content.as_str())
+                    .unwrap_or("");
+                thread.title = fallback_title(first);
+            }
             for message in &mut thread.messages {
                 if message.id.is_empty() {
                     message.id = uuid::Uuid::new_v4().to_string();
@@ -358,7 +367,7 @@ impl ChatStore {
         }
         let thread = ChatThread {
             id: uuid::Uuid::new_v4().to_string(),
-            title: "新对话".into(),
+            title: String::new(),
             updated_at: now_seconds(),
             workspace_id,
             ..ChatThread::default()
@@ -407,10 +416,6 @@ impl ChatStore {
         {
             thread.messages.push(message.clone());
             thread.updated_at = now_seconds();
-            if thread.title == "新对话" && message.role == "user" && !message.content.is_empty()
-            {
-                thread.title = auto_title(&message.content);
-            }
         }
         state.conversation.push(message.clone());
         let conversation = state.conversation.clone();
@@ -478,6 +483,28 @@ impl ChatStore {
         self.persist_threads(&threads);
         self.persist_conversation(&conversation);
         self.persist_active();
+    }
+
+    /// Store a title produced after the first turn. Only fills a blank title:
+    /// a rename made while generation was in flight must never be overwritten.
+    pub fn set_generated_title(&self, id: &str, title: &str) -> Option<String> {
+        let title = title.trim();
+        if title.is_empty() {
+            return None;
+        }
+        let mut state = self.state.lock();
+        let stored = {
+            let thread = state.threads.iter_mut().find(|thread| thread.id == id)?;
+            if !thread.title.trim().is_empty() {
+                return None;
+            }
+            thread.title = title.chars().take(60).collect();
+            thread.title.clone()
+        };
+        let threads = state.threads.clone();
+        drop(state);
+        self.persist_threads(&threads);
+        Some(stored)
     }
 
     pub fn rename_thread(&self, id: &str, title: &str) {
@@ -614,8 +641,6 @@ impl ChatStore {
             .and_then(|thread| thread.persona_id.clone())
     }
 
-    /// `append` may replace the placeholder title with an auto title, so a
-    /// caller that cloned the thread earlier has to re-read it.
     pub fn thread_title(&self, thread_id: &str) -> Option<String> {
         self.state
             .lock()
@@ -658,16 +683,171 @@ impl ChatStore {
     }
 }
 
-fn auto_title(content: &str) -> String {
-    let first = content.lines().next().unwrap_or(content).trim();
-    let mut title: String = first.chars().take(28).collect();
-    if first.chars().count() > 28 {
+/// Last-resort title when the model cannot summarize (offline engine, image
+/// turn without text). Still collapses the message to one short line so a
+/// blank thread never shows raw multi-line input.
+pub(crate) fn fallback_title(content: &str) -> String {
+    let first = content
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("");
+    let trimmed = first.trim().trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | '“' | '”' | '‘' | '’' | '「' | '」' | '《' | '》'
+        )
+    });
+    let mut title: String = trimmed.chars().take(18).collect();
+    if trimmed.chars().count() > 18 {
         title.push('…');
     }
     if title.is_empty() {
         "新对话".into()
     } else {
         title
+    }
+}
+
+/// Normalize a model-generated title: one line, no wrapper quotes or trailing
+/// punctuation, bounded to a pill-friendly length.
+pub(crate) fn clean_title(raw: &str) -> String {
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    let mut text = line
+        .trim_matches(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '"' | '\''
+                        | '“'
+                        | '”'
+                        | '‘'
+                        | '’'
+                        | '「'
+                        | '」'
+                        | '《'
+                        | '》'
+                        | '*'
+                        | '#'
+                        | '`'
+                )
+        })
+        .to_string();
+    for prefix in ["标题：", "标题:", "Title:", "Title："] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            text = rest.trim().to_string();
+        }
+    }
+    let text = text.trim_end_matches(|c: char| {
+        matches!(
+            c,
+            '。' | '.'
+                | '！'
+                | '!'
+                | '？'
+                | '?'
+                | '，'
+                | ','
+                | '；'
+                | ';'
+                | '：'
+                | ':'
+                | '、'
+                | ' '
+        )
+    });
+    let trimmed = text
+        .trim_matches(|c: char| {
+            matches!(
+                c,
+                '"' | '\'' | '“' | '”' | '‘' | '’' | '「' | '」' | '《' | '》' | '*' | '#' | '`'
+            )
+        })
+        .trim();
+    let mut title: String = trimmed.chars().take(24).collect();
+    if trimmed.chars().count() > 24 {
+        title.push('…');
+    }
+    title
+}
+
+/// Ask the active chat model for a short topic title after the first turn.
+/// Runs after the reply finishes so it never competes with streaming tokens.
+pub(crate) async fn generate_thread_title(
+    state: &Arc<crate::state::AppState>,
+    engine: &str,
+    model: &str,
+    user_text: &str,
+    reply_text: &str,
+) -> Option<String> {
+    let user = user_text.trim();
+    let reply = reply_text.trim();
+    if user.is_empty() && reply.is_empty() {
+        return None;
+    }
+    let clip = |text: &str| -> String { text.chars().take(600).collect() };
+    let mut content = String::new();
+    if !user.is_empty() {
+        content.push_str(&format!("用户消息：\n{}\n", clip(user)));
+    }
+    if !reply.is_empty() {
+        content.push_str(&format!("\n助手回复：\n{}\n", clip(reply)));
+    }
+    let view = state
+        .runtime
+        .prepare_model(state, engine, model)
+        .await
+        .ok()?;
+    let port = view.port?;
+    let body = json!({
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "请为这段对话生成一个简短、具体的标题。使用与用户消息相同的语言，不超过 14 个汉字或 6 个英文单词。只输出标题本身，不要引号、标点、前缀或任何解释。"
+            },
+            {"role": "user", "content": content}
+        ],
+        "stream": false,
+        "temperature": 0.2,
+        "max_tokens": 64,
+        "reasoning_effort": "none",
+    });
+    let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
+    let response = state
+        .http
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(Duration::from_secs(45))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let text = response.text().await.ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let raw = value
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|rows| rows.first())
+        .and_then(|choice| {
+            choice
+                .get("message")
+                .and_then(|message| message.get("content"))
+                .and_then(Value::as_str)
+                .or_else(|| choice.get("text").and_then(Value::as_str))
+        })
+        .unwrap_or("");
+    let title = clean_title(raw);
+    if title.is_empty() {
+        None
+    } else {
+        Some(title)
     }
 }
 
@@ -2072,6 +2252,50 @@ mod tests {
         assert_eq!(second.workspace_id.as_deref(), Some("/tmp/workspace"));
         assert_eq!(store.snapshot().threads.len(), 1);
         let _ = std::fs::remove_dir_all(&paths.support);
+    }
+
+    #[test]
+    fn a_new_thread_starts_without_a_placeholder_title() {
+        let paths = temp_paths();
+        let store = ChatStore::load(&paths);
+        let blank = store.new_thread(None);
+        assert_eq!(blank.title, "");
+        assert_eq!(store.thread_title(&blank.id).as_deref(), Some(""));
+        let _ = std::fs::remove_dir_all(&paths.support);
+    }
+
+    #[test]
+    fn a_generated_title_only_fills_a_blank_title() {
+        let paths = temp_paths();
+        let store = ChatStore::load(&paths);
+        let thread = store.new_thread(None);
+        store.append(
+            &thread.id,
+            ChatMessage::user("帮我看看这个报错".into(), None, Vec::new()),
+        );
+        assert_eq!(store.thread_title(&thread.id).as_deref(), Some(""));
+        assert_eq!(
+            store
+                .set_generated_title(&thread.id, "排查报错原因")
+                .as_deref(),
+            Some("排查报错原因")
+        );
+        assert_eq!(store.set_generated_title(&thread.id, "覆盖标题"), None);
+        assert_eq!(
+            store.thread_title(&thread.id).as_deref(),
+            Some("排查报错原因")
+        );
+        let _ = std::fs::remove_dir_all(&paths.support);
+    }
+
+    #[test]
+    fn generated_titles_drop_wrappers_and_trailing_punctuation() {
+        assert_eq!(clean_title("「排查报错原因。」"), "排查报错原因");
+        assert_eq!(clean_title("标题：**整理对话历史**\n说明"), "整理对话历史");
+        assert_eq!(clean_title("Title: \"Fix build error\""), "Fix build error");
+        assert_eq!(clean_title(""), "");
+        let long = "长".repeat(30);
+        assert_eq!(clean_title(&long), format!("{}…", "长".repeat(24)));
     }
 
     #[test]

@@ -768,6 +768,7 @@ pub async fn send_chat_impl(
         return Err("消息是空的".into());
     }
     let mut thread = state.chat.ensure_thread(workspace_id);
+    let first_turn = thread.messages.is_empty();
     if thread.messages.is_empty() {
         let resolved = match persona_override {
             Some(explicit) => explicit
@@ -794,6 +795,8 @@ pub async fn send_chat_impl(
     }
     let voice_replies = thread.voice_replies;
     let user = ChatMessage::user(text, Some(model.clone()), images.unwrap_or_default());
+    let title_user = user.content.clone();
+    let title_has_images = !user.user_image_paths.is_empty();
     let assistant = ChatMessage::assistant(model.clone());
     state.chat.append(&thread.id, user.clone());
     state.chat.append(&thread.id, assistant.clone());
@@ -842,6 +845,7 @@ pub async fn send_chat_impl(
         })
         .await;
         let mut message = assistant_for_task;
+        let mut title_reply = String::new();
         match outcome {
             Ok(outcome) => {
                 message.content = outcome.content;
@@ -943,6 +947,7 @@ pub async fn send_chat_impl(
                         }),
                     );
                 }
+                title_reply = message.content.clone();
                 task_state.chat.replace(&thread_id, message.clone());
                 task_state.emit(
                     "chat://done",
@@ -991,6 +996,38 @@ pub async fn send_chat_impl(
         // Keep the token registered through speech synthesis so 停止 can abort
         // a long voice render as well as the text stream.
         task_state.chat.forget_cancel(&turn_for_task);
+        // First turn only: summarize the exchanged messages into a short title
+        // after the reply finishes, so the summarizer never competes with the
+        // streaming answer for the local model.
+        if first_turn {
+            let title_state = task_state.clone();
+            let title_engine = engine_for_task.clone();
+            let title_model = model_for_task.clone();
+            let title_thread = thread_id.clone();
+            tauri::async_runtime::spawn(async move {
+                let generated = crate::chat::generate_thread_title(
+                    &title_state,
+                    &title_engine,
+                    &title_model,
+                    &title_user,
+                    &title_reply,
+                )
+                .await;
+                let title = generated.unwrap_or_else(|| {
+                    if title_user.trim().is_empty() && title_has_images {
+                        "图片对话".into()
+                    } else {
+                        crate::chat::fallback_title(&title_user)
+                    }
+                });
+                if let Some(stored) = title_state.chat.set_generated_title(&title_thread, &title) {
+                    title_state.emit(
+                        "chat://thread-title",
+                        json!({"threadId": title_thread, "title": stored}),
+                    );
+                }
+            });
+        }
         // No full snapshot here: `chat://start` and `chat://done` already carry
         // every field this turn changed (title, message, thread order), and the
         // whole history is megabytes once conversations pile up.
@@ -1020,6 +1057,7 @@ pub async fn generate_video(
         return Err("描述是空的".into());
     }
     let thread = state.chat.ensure_thread(workspace_id);
+    let first_turn = thread.messages.is_empty();
     let user = ChatMessage::user(
         prompt.clone(),
         Some(model.clone()),
@@ -1029,6 +1067,15 @@ pub async fn generate_video(
     assistant.streaming = true;
     state.chat.append(&thread.id, user.clone());
     state.chat.append(&thread.id, assistant.clone());
+    if first_turn {
+        let title = crate::chat::fallback_title(&user.content);
+        if let Some(stored) = state.chat.set_generated_title(&thread.id, &title) {
+            state.emit(
+                "chat://thread-title",
+                json!({"threadId": thread.id, "title": stored}),
+            );
+        }
+    }
     let title = state
         .chat
         .thread_title(&thread.id)
