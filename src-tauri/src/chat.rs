@@ -2,7 +2,7 @@
 // Copyright (c) 2026 wangzhuo
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -163,6 +163,63 @@ struct ChatState {
     cancellations: HashMap<String, CancellationToken>,
 }
 
+/// Folders whose files a message points at by absolute path.
+const MEDIA_DIRS: [&str; 5] = [
+    "images",
+    "videos",
+    "audio",
+    "pasted-images",
+    "identity-images",
+];
+
+/// Generated media is stored absolute. When the support directory is renamed
+/// (flashCat → MIMI) or the home directory moves, history keeps the old root,
+/// so thumbnails, viewers and 「显示文件」 point at files that are no longer
+/// there. Rebase only when the same relative file exists under the current
+/// support dir, so attachments living outside it stay untouched.
+fn rebase_media_path(path: &mut String, support: &Path) {
+    if path.is_empty() || Path::new(path.as_str()).is_file() {
+        return;
+    }
+    let cuts: Vec<usize> = path.match_indices('/').map(|(index, _)| index).collect();
+    for index in cuts {
+        let tail = &path[index + 1..];
+        let Some(directory) = tail.split('/').next() else {
+            continue;
+        };
+        if !MEDIA_DIRS.contains(&directory) {
+            continue;
+        }
+        let candidate = support.join(tail);
+        if candidate.is_file() {
+            *path = candidate.display().to_string();
+            return;
+        }
+    }
+}
+
+fn rebase_message_media(message: &mut ChatMessage, support: &Path) {
+    for path in &mut message.user_image_paths {
+        rebase_media_path(path, support);
+    }
+    for path in &mut message.image_paths {
+        rebase_media_path(path, support);
+    }
+    for path in &mut message.speech_paths {
+        rebase_media_path(path, support);
+    }
+    for path in [
+        &mut message.image_path,
+        &mut message.video_path,
+        &mut message.speech_path,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        rebase_media_path(path, support);
+    }
+}
+
 pub struct ChatStore {
     state: Mutex<ChatState>,
     history_path: PathBuf,
@@ -195,6 +252,7 @@ impl ChatStore {
                     message.streaming = false;
                     message.interrupted = true;
                 }
+                rebase_message_media(message, &paths.support);
             }
         }
         threads.sort_by(|left, right| {
@@ -221,7 +279,7 @@ impl ChatStore {
         {
             active = None;
         }
-        let conversation = active
+        let mut conversation = active
             .as_ref()
             .and_then(|id| threads.iter().find(|thread| &thread.id == id))
             .map(|thread| thread.messages.clone())
@@ -231,6 +289,9 @@ impl ChatStore {
                     .and_then(|text| serde_json::from_str::<Vec<ChatMessage>>(&text).ok())
             })
             .unwrap_or_default();
+        for message in &mut conversation {
+            rebase_message_media(message, &paths.support);
+        }
         Self {
             state: Mutex::new(ChatState {
                 threads,
@@ -778,6 +839,26 @@ impl Drop for RoundMeterGuard {
     }
 }
 
+/// Pull text-protocol calls out of one round's answer and replace the answer
+/// with the text that may be shown. Returns the raw answer for replay when
+/// calls were found. Wire-format leftovers are dropped whether or not a call
+/// was found: an echoed `<tool_response>` or a faked uTools reference is not
+/// part of the answer.
+fn apply_text_protocol(
+    round_content: &mut String,
+    round_calls: &mut Vec<ToolCall>,
+) -> Option<String> {
+    let parsed = crate::text_tools::parse(round_content);
+    if parsed.calls.is_empty() {
+        *round_content = parsed.visible;
+        return None;
+    }
+    let raw = std::mem::take(round_content);
+    *round_calls = parsed.calls;
+    *round_content = parsed.visible;
+    Some(raw)
+}
+
 pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, String> {
     let state = request.state;
     let messages = state.chat.thread_messages(request.thread_id);
@@ -1217,11 +1298,8 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         let mut raw_text_calls = false;
         let mut raw_content = String::new();
         if !interrupted && tools_enabled && round_calls.is_empty() {
-            let parsed = crate::text_tools::parse(&round_content);
-            if !parsed.calls.is_empty() {
-                raw_content = std::mem::take(&mut round_content);
-                round_calls = parsed.calls;
-                round_content = parsed.visible;
+            if let Some(raw) = apply_text_protocol(&mut round_content, &mut round_calls) {
+                raw_content = raw;
                 raw_text_calls = true;
             }
         }
@@ -2018,6 +2096,38 @@ mod tests {
     }
 
     #[test]
+    fn load_moves_media_paths_under_the_current_support_dir() {
+        let paths = temp_paths();
+        let images = paths.support.join("images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::write(images.join("kept.png"), b"png").unwrap();
+        let legacy = "/Users/someone/Library/Application Support/flashCat/images/kept.png";
+        let mut message = ChatMessage::assistant("m".into());
+        message.image_paths = vec![legacy.into(), "/tmp/outside.png".into()];
+        message.image_path = Some(legacy.into());
+        message.user_image_paths = vec![legacy.into()];
+        let mut thread = ChatThread {
+            id: "saved".into(),
+            title: "旧图".into(),
+            updated_at: now_seconds(),
+            ..ChatThread::default()
+        };
+        thread.messages.push(message);
+        write_json(&paths.history_file(), &[thread]).unwrap();
+        let store = ChatStore::load(&paths);
+        let snapshot = store.snapshot();
+        let message = &snapshot.threads[0].messages[0];
+        let expected = images.join("kept.png").display().to_string();
+        assert_eq!(
+            message.image_paths,
+            vec![expected.clone(), "/tmp/outside.png".into()]
+        );
+        assert_eq!(message.image_path.as_deref(), Some(expected.as_str()));
+        assert_eq!(message.user_image_paths, vec![expected]);
+        let _ = std::fs::remove_dir_all(&paths.support);
+    }
+
+    #[test]
     fn load_drops_blank_threads_left_by_older_builds() {
         let paths = temp_paths();
         let mut full = ChatThread {
@@ -2206,5 +2316,44 @@ mod tests {
         let ctx = current_time_context();
         assert!(ctx.contains("【当前时间基准】"));
         assert!(ctx.contains("UTC"));
+    }
+
+    #[test]
+    fn text_round_leftovers_are_stripped_even_without_a_call() {
+        let mut content =
+            "西安事变和平解决是标准考点。\n[utools:tools_result_33c44704482e4476]".to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert!(raw.is_none());
+        assert!(calls.is_empty());
+        assert_eq!(content, "西安事变和平解决是标准考点。");
+    }
+
+    #[test]
+    fn text_round_echoed_tool_response_is_not_visible() {
+        let mut content = "查完了。\n<tool_response>\n{\"ok\":true}\n</tool_response>".to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert!(raw.is_none());
+        assert!(calls.is_empty());
+        assert_eq!(content, "查完了。");
+    }
+
+    #[test]
+    fn text_round_calls_keep_the_raw_answer_for_replay() {
+        let text = "先看看\n<tool_call>{\"name\":\"fs.list\",\"arguments\":{\"path\":\".\"}}</tool_call>\n再回答";
+        let mut content = text.to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert_eq!(raw.as_deref(), Some(text));
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "fs.list");
+        assert_eq!(content, "先看看\n\n再回答");
     }
 }
