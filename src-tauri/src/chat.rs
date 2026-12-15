@@ -839,6 +839,26 @@ impl Drop for RoundMeterGuard {
     }
 }
 
+/// Pull text-protocol calls out of one round's answer and replace the answer
+/// with the text that may be shown. Returns the raw answer for replay when
+/// calls were found. Wire-format leftovers are dropped whether or not a call
+/// was found: an echoed `<tool_response>` or a faked uTools reference is not
+/// part of the answer.
+fn apply_text_protocol(
+    round_content: &mut String,
+    round_calls: &mut Vec<ToolCall>,
+) -> Option<String> {
+    let parsed = crate::text_tools::parse(round_content);
+    if parsed.calls.is_empty() {
+        *round_content = parsed.visible;
+        return None;
+    }
+    let raw = std::mem::take(round_content);
+    *round_calls = parsed.calls;
+    *round_content = parsed.visible;
+    Some(raw)
+}
+
 pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, String> {
     let state = request.state;
     let messages = state.chat.thread_messages(request.thread_id);
@@ -1278,11 +1298,8 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         let mut raw_text_calls = false;
         let mut raw_content = String::new();
         if !interrupted && tools_enabled && round_calls.is_empty() {
-            let parsed = crate::text_tools::parse(&round_content);
-            if !parsed.calls.is_empty() {
-                raw_content = std::mem::take(&mut round_content);
-                round_calls = parsed.calls;
-                round_content = parsed.visible;
+            if let Some(raw) = apply_text_protocol(&mut round_content, &mut round_calls) {
+                raw_content = raw;
                 raw_text_calls = true;
             }
         }
@@ -2299,5 +2316,44 @@ mod tests {
         let ctx = current_time_context();
         assert!(ctx.contains("【当前时间基准】"));
         assert!(ctx.contains("UTC"));
+    }
+
+    #[test]
+    fn text_round_leftovers_are_stripped_even_without_a_call() {
+        let mut content =
+            "西安事变和平解决是标准考点。\n[utools:tools_result_33c44704482e4476]".to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert!(raw.is_none());
+        assert!(calls.is_empty());
+        assert_eq!(content, "西安事变和平解决是标准考点。");
+    }
+
+    #[test]
+    fn text_round_echoed_tool_response_is_not_visible() {
+        let mut content = "查完了。\n<tool_response>\n{\"ok\":true}\n</tool_response>".to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert!(raw.is_none());
+        assert!(calls.is_empty());
+        assert_eq!(content, "查完了。");
+    }
+
+    #[test]
+    fn text_round_calls_keep_the_raw_answer_for_replay() {
+        let text = "先看看\n<tool_call>{\"name\":\"fs.list\",\"arguments\":{\"path\":\".\"}}</tool_call>\n再回答";
+        let mut content = text.to_string();
+        let mut calls = Vec::new();
+
+        let raw = apply_text_protocol(&mut content, &mut calls);
+
+        assert_eq!(raw.as_deref(), Some(text));
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "fs.list");
+        assert_eq!(content, "先看看\n\n再回答");
     }
 }

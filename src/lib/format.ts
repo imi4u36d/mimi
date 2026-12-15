@@ -282,10 +282,11 @@ export function stateLabel(state: string): string {
   }
 }
 
-/// Hide text-protocol tool calls while a round is still streaming, and in
-/// messages persisted before the parser learned a dialect. The backend strips
-/// them from new messages after the round, but until then (or for old history)
-/// the raw `<tool_call>…</tool_call>` would otherwise sit in the transcript.
+/// Hide text-protocol tool calls (and result references leaked from the model's
+/// pretraining data) while a round is still streaming, and in messages
+/// persisted before the parser learned a dialect. The backend strips them from
+/// new messages after the round, but until then (or for old history) the raw
+/// `<tool_call>…</tool_call>` would otherwise sit in the transcript.
 export function maskToolMarkup(text: string): string {
   let out = text;
   // Complete Hermes/Qwen blocks.
@@ -300,6 +301,12 @@ export function maskToolMarkup(text: string): string {
   out = out.replace(/<tool_response>[\s\S]*?<\/tool_response>/g, "");
   const response = out.indexOf("<tool_response>");
   if (response >= 0) out = out.slice(0, response);
+  // Qwen4 sometimes appends a result reference from its pretraining data:
+  // `[utools:tools_result_<hex>]`. It is not a call this app can make.
+  out = out.replace(/\[utools:tools_result_[0-9a-f]+\]/gi, "");
+  // The unfinished tail of that reference while it is still streaming, or
+  // when the reply was cut off before the closing `]`.
+  out = out.replace(/\[utools:tools_result_[0-9a-f]*$/i, "");
   // Complete ```tool fences, then an unfinished one.
   out = out.replace(/```tool(?:_call)?[^\n]*\n[\s\S]*?```/g, "");
   const fence = out.lastIndexOf("```tool");
@@ -332,4 +339,5 @@ const TOOL_MARKERS = [
   "[TOOL_CALLS]",
   "<|python_tag|>",
   "<|message_model|>",
+  "[utools:tools_result_",
 ];
