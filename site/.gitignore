@@ -1,7 +1,0 @@
-.DS_Store
-.playwright-cli/
-output/
-
-shots/
-node_modules/
-dist/
