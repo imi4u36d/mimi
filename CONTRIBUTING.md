@@ -93,8 +93,10 @@ docs(architecture): 记录 pack 索引契约
 一个提交只做一件事。格式化、重命名这类大 diff 单独提交，方便 `git blame --ignore-rev`
 跳过。
 
-改动一律走分支 + PR，不直接提交到 `main`。AI 助手与自动化代理的额外约束见
-[AGENTS.md](AGENTS.md)。
+任何新需求、修复或优化都必须先 `git fetch origin`，从最新的 `origin/main` 开分支
+（`feat/<slug>`、`fix/<slug>`、`chore/<slug>`、`docs/<slug>`），在分支上完成修改
+与提交后再推送开 PR；不得直接修改 `main` 分支（工作区、提交或推送均不允许）。
+AI 助手与自动化代理的额外约束见 [AGENTS.md](AGENTS.md)。
 
 ## 版本
 

@@ -5,12 +5,10 @@
 
 ## 铁律：改动只走 PR
 
-**任何代码、配置、文档修改都不得直接提交到 `main`。** 包括本地 `main`：
-不允许在 `main` 上 `git commit`，也不允许 `git push origin main`。
+**任何新需求、修复或优化都必须从最新的 `origin/main` 新建分支完成，不允许直接修改 `main` 分支。** 包括本地 `main`：不允许直接改工作区、在 `main` 上 `git commit`，也不允许 `git push origin main`。
 
-流程固定为：分支 → 提交 → 推送 → PR → 等 CI 全绿 → 由维护者合并。
+流程固定为：`git fetch origin` → 从 `origin/main` 分支 → 提交 → 推送 → PR → 等 CI 全绿 → 由维护者合并。
 
-唯一例外：用户在本轮对话中明确要求直接落到 `main`（需要原话，不接受推断）。
 调查、阅读、运行检查不产生提交，不受此限。
 
 ## 标准流程
@@ -56,7 +54,7 @@ gh pr checks --watch                       # 必须全绿
 
 ## 禁止
 
-- 在 `main` 上提交或推送；`git push --force` 到任何共享分支。
+- 直接修改 `main` 分支（工作区改动、提交或推送）；`git push --force` 到任何共享分支。
 - `gh pr merge --admin`、跳过 review、自己把自己的 PR 合进 `main`（除非被授权）。
 - 为通过 CI 而修改工作流、放宽 lint/测试、删除失败的用例。
 - 把密钥、`src-tauri/target/`、`dist/`、`node_modules/` 等产物提交进分支。
