@@ -4,12 +4,6 @@ export default {
   // format.ts
   justNow: "刚刚",
   noModel: "未选择模型",
-  lateNight: "夜深了",
-  goodMorning: "早上好",
-  forenoon: "上午好",
-  noon: "中午好",
-  afternoon: "下午好",
-  evening: "晚上好",
   stateStopped: "已停止",
   stateStarting: "启动中",
   stateLoading: "加载模型",

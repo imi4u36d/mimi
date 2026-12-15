@@ -217,17 +217,6 @@ export function variantFromModel(model: string | null | undefined): string | nul
   return index >= 0 ? model.slice(index + 1) : null;
 }
 
-export function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 5) return i18n.t("app.lateNight");
-  if (hour < 9) return i18n.t("app.goodMorning");
-  if (hour < 12) return i18n.t("app.forenoon");
-  if (hour < 14) return i18n.t("app.noon");
-  if (hour < 18) return i18n.t("app.afternoon");
-  if (hour < 22) return i18n.t("app.evening");
-  return i18n.t("app.lateNight");
-}
-
 export function dateKey(seconds: number): string {
   const date = new Date(seconds * 1000);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
