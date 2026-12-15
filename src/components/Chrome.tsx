@@ -206,7 +206,7 @@ export function Topbar() {
               "group flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[var(--ease-spring)] tactile",
               page === "settings"
                 ? "border-accent-line bg-accent-soft text-accent shadow-[0_1px_6px_-2px_var(--accent-glow)]"
-                : "border-line/80 bg-well/70 text-ink2 shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] hover:border-line-strong hover:bg-surface hover:text-ink hover:shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:bg-raised dark:hover:text-ink",
+                : "border-transparent bg-transparent text-ink2 hover:bg-ink/[0.045] hover:text-ink dark:hover:bg-white/[0.06]",
             )}
           >
             <Icon
@@ -242,7 +242,7 @@ function PageSwitch({
     <div
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]"
+      className="flex h-[30px] shrink-0 items-center gap-0.5"
     >
       {options.map((option) => {
         const active = page === option.id;
@@ -254,10 +254,10 @@ function PageSwitch({
             aria-selected={active}
             onClick={() => onChange(option.id)}
             className={cx(
-              "flex h-[25px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow] duration-150",
+              "flex h-[27px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color] duration-150",
               active
-                ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-raised dark:text-ink dark:shadow-[0_1px_3px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
-                : "text-ink3 hover:text-ink2",
+                ? "bg-accent-soft text-accent"
+                : "text-ink3 hover:bg-ink/[0.04] hover:text-ink2 dark:hover:bg-white/[0.05]",
             )}
           >
             <Icon

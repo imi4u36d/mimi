@@ -1535,15 +1535,15 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .topbar-cluster {
-  background: color-mix(in oklab, var(--well) 90%, transparent);
-  border: 1px solid rgba(0, 0, 0, 0.065);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.085);
+  box-shadow: none;
 }
 
 .dark .topbar-cluster {
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: none;
 }
 
 .settings-stage {
