@@ -1546,6 +1546,20 @@ html.glass-repaint .glass-scrim-soft {
   box-shadow: none;
 }
 
+.page-switch-thumb {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
+  transition:
+    transform 340ms var(--ease-spring),
+    width 340ms var(--ease-spring),
+    height 340ms var(--ease-spring);
+  will-change: transform;
+}
+
+.dark .page-switch-thumb {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
 .settings-stage {
   background-color: #f6f6f7;
   background-image: radial-gradient(

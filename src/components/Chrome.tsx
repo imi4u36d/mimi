@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
@@ -195,37 +201,15 @@ export function Topbar() {
           </div>
 
           <PageSwitch page={page} onChange={setPage} />
-
-          <button
-            type="button"
-            title={t("common.settingsTooltip")}
-            aria-label={t("common.settings")}
-            aria-pressed={page === "settings"}
-            onClick={() => setPage("settings")}
-            className={cx(
-              "group flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[var(--ease-spring)] tactile",
-              page === "settings"
-                ? "border-accent-line bg-accent-soft text-accent shadow-[0_1px_6px_-2px_var(--accent-glow)]"
-                : "border-transparent bg-transparent text-ink2 hover:bg-ink/[0.045] hover:text-ink dark:hover:bg-white/[0.06]",
-            )}
-          >
-            <Icon
-              name="settings"
-              size={14.5}
-              className={cx(
-                "transition-transform duration-300 ease-[var(--ease-spring)]",
-                page === "settings" ? "rotate-45" : "group-hover:rotate-30",
-              )}
-            />
-          </button>
         </div>
       </header>
     </>
   );
 }
 
-/// 顶栏右侧的页面切换：只有概览与对话两页。设置不参与切换——它的按钮在这组
-/// 切换的右边，始终是最靠右的一枚。
+/// 顶栏右侧的页面切换：概览、对话、设置同属一组，样式完全一致。选中指示
+/// 是一枚在按钮下方滑动的暖色药丸（测量按钮实际位置后 transform 平移），
+/// 切换页面时指示块带着弹簧缓动滑过去，而不是原地换底色。
 function PageSwitch({
   page,
   onChange,
@@ -234,37 +218,90 @@ function PageSwitch({
   onChange: (page: PageId) => void;
 }) {
   const { t } = useTranslation();
-  const options: Array<{ id: PageId; label: string; icon: IconName }> = [
+  const options: Array<{ id: PageId; label: string; icon: IconName; title?: string }> = [
     { id: "overview", label: t("common.overview"), icon: "overview" },
     { id: "chat", label: t("common.chat"), icon: "chat" },
+    {
+      id: "settings",
+      label: t("common.settings"),
+      icon: "settings",
+      title: t("common.settingsTooltip"),
+    },
   ];
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const buttonsRef = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
+  const [thumb, setThumb] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const group = groupRef.current;
+      const button = buttonsRef.current[page];
+      if (!group || !button) return;
+      const groupBox = group.getBoundingClientRect();
+      const buttonBox = button.getBoundingClientRect();
+      setThumb({
+        x: buttonBox.left - groupBox.left,
+        y: buttonBox.top - groupBox.top,
+        w: buttonBox.width,
+        h: buttonBox.height,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (groupRef.current) observer.observe(groupRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [page, t]);
+
   return (
     <div
+      ref={groupRef}
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="flex h-[30px] shrink-0 items-center gap-0.5"
+      className="topbar-cluster relative flex h-[30px] shrink-0 items-center rounded-full p-[2px]"
     >
+      {thumb ? (
+        <span
+          aria-hidden="true"
+          className="page-switch-thumb absolute left-0 top-0 rounded-full"
+          style={{
+            width: thumb.w,
+            height: thumb.h,
+            transform: `translate(${thumb.x}px, ${thumb.y}px)`,
+          }}
+        />
+      ) : null}
       {options.map((option) => {
         const active = page === option.id;
         return (
           <button
             key={option.id}
+            ref={(node) => {
+              buttonsRef.current[option.id] = node;
+            }}
             type="button"
             role="tab"
             aria-selected={active}
+            title={option.title}
             onClick={() => onChange(option.id)}
             className={cx(
-              "flex h-[27px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-[background-color,color] duration-150",
-              active
-                ? "bg-accent-soft text-accent"
-                : "text-ink3 hover:bg-ink/[0.04] hover:text-ink2 dark:hover:bg-white/[0.05]",
+              "relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors duration-200",
+              active ? "text-accent" : "text-ink3 hover:text-ink2",
             )}
           >
             <Icon
               name={option.icon}
               size={12.5}
               className={cx(
-                "shrink-0 transition-colors",
+                "shrink-0 transition-colors duration-200",
                 active ? "text-accent" : "opacity-75",
               )}
             />
