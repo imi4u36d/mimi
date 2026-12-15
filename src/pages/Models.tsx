@@ -1001,9 +1001,10 @@ function ModelSettingsModal({
   const model = target?.model ?? null;
   const isOmlx = engine?.id === "omlx";
   // oMLX keeps these settings behind its admin API, so a stopped engine has no
-  // store to read. Say that plainly instead of showing a connection error.
+  // store to read. Say that plainly instead of showing a connection error. The
+  // other engines store them in engines.json, which is readable while stopped.
   const omlxIdle =
-    Boolean(engine) &&
+    isOmlx &&
     engine?.runtime.state !== "ready" &&
     engine?.runtime.state !== "starting" &&
     engine?.runtime.state !== "loading";
@@ -1208,9 +1209,7 @@ function ModelSettingsModal({
         {omlxIdle ? (
           <SettingsNote>
             {t("models.omlxIdleNote", {
-              where: isOmlx
-                ? t("models.omlxIdleWhereOmlx")
-                : t("models.omlxIdleWhereEngines"),
+              where: t("models.omlxIdleWhereOmlx"),
             })}
           </SettingsNote>
         ) : loading ? (

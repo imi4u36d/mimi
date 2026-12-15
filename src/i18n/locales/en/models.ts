@@ -105,7 +105,6 @@ export default {
   resetDefaults: "Restore defaults",
   omlxIdleNote: "This engine has no runtime, so its model settings cannot be read. Start it and reopen this dialog — the values will not be lost; they are {{where}}.",
   omlxIdleWhereOmlx: "stored in oMLX's own settings store",
-  omlxIdleWhereEngines: "stored in engines.json",
   loadingSettings: "Loading model settings…",
   omlxSettingsNote: "These values are stored in oMLX's own settings, and the same values are visible in oMLX's UI. Leave blank to follow the default; a model reload may be required after saving.",
   basicSettings: "Basic settings",
