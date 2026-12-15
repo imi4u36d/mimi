@@ -113,6 +113,7 @@ impl AppState {
         let personas = crate::personas::PersonaStore::load(&paths);
         let voices = crate::voices::VoiceStore::load(&paths);
         let workspaces = WorkspaceStore::load(&paths);
+        let upstream = crate::upstream::UpstreamChecker::new(&paths);
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(15))
             .build()
@@ -141,7 +142,7 @@ impl AppState {
             personas,
             voices,
             workspaces,
-            upstream: crate::upstream::UpstreamChecker::new(),
+            upstream,
             tray: parking_lot::Mutex::new(None),
             started_at: now_seconds(),
         });
