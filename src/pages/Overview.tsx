@@ -1166,7 +1166,6 @@ export function OverviewPage() {
                 days={sevenDays}
                 engineName={engine?.name ?? null}
                 engineVersion={runtime?.version ?? null}
-                port={running ? (runtime?.port ?? null) : null}
                 cpuCores={hardware.cpuCores}
                 totalMemory={hardware.memoryBytes}
               />
@@ -1883,21 +1882,17 @@ function ActivityAndEnvCard({
   days,
   engineName,
   engineVersion,
-  port,
   cpuCores,
   totalMemory,
 }: {
   days: DayActivityPoint[];
   engineName: string | null;
   engineVersion: string | null;
-  port: number | null;
   cpuCores: number;
   totalMemory: number;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const [copiedPort, setCopiedPort] = useState(false);
 
   const maxTokens = useMemo(() => {
     let peak = 0;
@@ -2017,39 +2012,6 @@ function ActivityAndEnvCard({
           <span className="num text-ink2">
             {t("overview.cpuMemory", { cores: cpuCores, memory: gb(totalMemory) })}
           </span>
-        </div>
-
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px]">
-          <span className="text-ink3">{t("overview.enginePort")}</span>
-          {port ? (
-            <button
-              type="button"
-              onClick={() => {
-                void copyText(`127.0.0.1:${port}`).then((ok) => {
-                  if (ok) {
-                    setCopiedPort(true);
-                    toast("success", t("overview.portCopied"));
-                    window.setTimeout(() => setCopiedPort(false), 1400);
-                  }
-                });
-              }}
-              className="group inline-flex items-center gap-1.5 rounded-[6px] bg-well/70 px-2 py-0.5 font-mono text-[11.5px] font-medium text-ink transition-colors hover:bg-well dark:bg-white/[0.05] dark:hover:bg-white/[0.09] tactile"
-              title={t("overview.copyPortHint")}
-            >
-              <span className="num">127.0.0.1:{port}</span>
-              <Icon
-                name={copiedPort ? "check" : "copy"}
-                size={10.5}
-                className={cx(
-                  copiedPort
-                    ? "text-good opacity-100"
-                    : "text-ink3 opacity-50 group-hover:opacity-100",
-                )}
-              />
-            </button>
-          ) : (
-            <span className="text-ink3/60">—</span>
-          )}
         </div>
       </div>
     </div>

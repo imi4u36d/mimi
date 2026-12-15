@@ -84,9 +84,6 @@ export default {
   noEngineConfigured: "No engine configured",
   hardware: "Hardware",
   cpuMemory: "{{cores}} cores · {{memory}}",
-  enginePort: "Engine port",
-  portCopied: "Engine port copied",
-  copyPortHint: "Click to copy the engine port",
   // Snippets modal
   snippetTitle: "Gateway snippets",
   copy: "Copy",
