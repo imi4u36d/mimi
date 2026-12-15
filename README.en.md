@@ -141,6 +141,16 @@ Credentials come from `.../MIMI/control.json`; `MIMI_CONTROL_URL` and `MIMI_CONT
 
 **Expose it to other machines?** The app only listens on `127.0.0.1`. Add a reverse proxy yourself; do not expose the port publicly.
 
+## Official Mascot
+
+<img src="docs/assets/mascot/mimi-chibi.jpg" width="120" align="right" alt="Mimi Mascot" />
+
+**Mimi (咪咪娘)** is MIMI's official catgirl mascot guarding `127.0.0.1:9000` — cream-to-peach hair with a glowing golden lightning hairpin, cozy and slightly tsundere, yet fiercely protective of your local weights and privacy.
+
+She is bundled as a built-in persona preset (`咪咪娘`) in the app. See [docs/mascot.md](docs/mascot.md) for the key visual, character turnaround sheet, expression sheet, design spec, and system prompt.
+
+<br clear="right" />
+
 ## Development
 
 ```bash
