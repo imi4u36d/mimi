@@ -52,13 +52,19 @@ pub fn parse(text: &str) -> ParsedText {
     // echo of it is never part of the visible answer.
     ranges.extend(response_blocks(text));
 
-    // 4. Inkling 2 frame: <|message_model|>NAME<|content_invoke_tool_json|>{…}
+    // 4. A faked uTools result reference such as
+    // `[utools:tools_result_33c44704482e4476]`. It points at a result from
+    // another product's transcript; this app never produced that call, and the
+    // reference is not prose either.
+    ranges.extend(utools_references(text));
+
+    // 5. Inkling 2 frame: <|message_model|>NAME<|content_invoke_tool_json|>{…}
     if let Some((start, end, call)) = inkling(text) {
         calls.push(call);
         ranges.push((start, end));
     }
 
-    // 5. Mistral / Llama trailing markers.
+    // 6. Mistral / Llama trailing markers.
     for marker in ["[TOOL_CALLS]", "<|python_tag|>"] {
         if let Some(index) = text.find(marker) {
             let tail = &text[index + marker.len()..];
@@ -112,6 +118,16 @@ fn blocks(text: &str) -> Vec<(usize, usize, String)> {
     }
     found.sort_by_key(|(start, _, _)| *start);
     found
+}
+
+fn utools_references(text: &str) -> Vec<(usize, usize)> {
+    let Ok(regex) = regex::Regex::new(r"(?i)\[utools:tools_result_[0-9a-f]+\]") else {
+        return Vec::new();
+    };
+    regex
+        .find_iter(text)
+        .map(|found| (found.start(), found.end()))
+        .collect()
 }
 
 fn calls_from_inner(inner: &str) -> Vec<ToolCall> {
@@ -368,6 +384,22 @@ mod tests {
         let parsed = parse(text);
         assert!(parsed.calls.is_empty());
         assert_eq!(parsed.visible, "查完了。");
+    }
+
+    #[test]
+    fn utools_result_reference_is_stripped_without_becoming_a_call() {
+        let text =
+            "西安事变和平解决标志着十年内战基本结束。\n[utools:tools_result_33c44704482e4476]";
+        let parsed = parse(text);
+        assert!(parsed.calls.is_empty());
+        assert_eq!(parsed.visible, "西安事变和平解决标志着十年内战基本结束。");
+    }
+
+    #[test]
+    fn utools_result_reference_is_stripped_inside_prose() {
+        let parsed = parse("答案是 B[utools:tools_result_deadbeef]，不是 A。");
+        assert!(parsed.calls.is_empty());
+        assert_eq!(parsed.visible, "答案是 B，不是 A。");
     }
 
     #[test]
