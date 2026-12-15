@@ -2208,11 +2208,11 @@ function Composer({
             <button
               type="button"
               onClick={onStop}
-              className="relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-bad transition-colors hover:bg-[color-mix(in_oklab,var(--bad)_18%,transparent)] tactile"
+              title={t("chat.stopGenerating")}
               aria-label={t("chat.stopGenerating")}
+              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)] hover:bg-accent-fill hover:text-on-accent active:scale-95"
             >
-              <PulseDot color="var(--bad)" size={30} className="pointer-events-none absolute inset-0 opacity-15" />
-              <Icon name="stop" size={11} className="relative" />
+              <span aria-hidden="true" className="h-[9px] w-[9px] rounded-[2.5px] bg-current" />
             </button>
           ) : (
             <button
