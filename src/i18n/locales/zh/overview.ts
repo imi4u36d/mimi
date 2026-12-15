@@ -84,9 +84,6 @@ export default {
   noEngineConfigured: "未配置引擎",
   hardware: "本机硬件",
   cpuMemory: "{{cores}} 核 · {{memory}}",
-  enginePort: "引擎端口",
-  portCopied: "引擎端口已复制",
-  copyPortHint: "点击复制引擎端口",
   // Snippets modal
   snippetTitle: "网关调用片段",
   copy: "复制",
