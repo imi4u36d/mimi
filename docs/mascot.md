@@ -36,7 +36,7 @@
 
 ## 视觉设计规范（画师 & 二创指南）
 
-角色视觉基因继承自应用图标（[`128x128@2x.png`](../src-tauri/icons/128x128@2x.png)）与主题色系统（[`src/index.css`](../src/index.css)），呈现「奶油白 × 蜜桃暖橘 × 闪电亮金」的温暖极客萌感。
+角色视觉基因继承自初代应用图标（已完整存档于 [`assets/icons/legacy-v1/`](assets/icons/legacy-v1/README.md)）与主题色系统（[`src/index.css`](../src/index.css)），呈现「奶油白 × 蜜桃暖橘 × 闪电亮金」的温暖极客萌感；当前应用图标（[`128x128@2x.png`](../src-tauri/icons/128x128@2x.png)）也已正式更新为「咪咪娘」可爱大头贴。
 
 ### 1. 官方品牌色板
 
