@@ -554,7 +554,12 @@ export function ChatPage() {
             <Icon name="clock" size={14} />
           </button>
         </div>
-        {isEmpty ? <WelcomeWash /> : null}
+        {isEmpty ? (
+          <>
+            <div className="welcome-aura" aria-hidden="true" />
+            <div className="welcome-grain" aria-hidden="true" />
+          </>
+        ) : null}
       <div
         ref={scrollRef}
         onScroll={onScroll}
@@ -564,13 +569,13 @@ export function ChatPage() {
           // 共用同一条中线（否则会被轨道挤偏半个滚动条）。
           "chat-scroll flex-1 overflow-y-scroll",
           isEmpty
-            ? "flex min-h-[150px] flex-col items-center pb-5 pt-4"
+            ? "flex min-h-[150px] flex-col items-center justify-end pb-3 pt-4"
             : "min-h-0",
         )}
       >
         {isEmpty ? (
           // 与空态输入框同宽，左右边缘对齐。
-          <div className="composer-column composer-column-compact my-auto">
+          <div className="composer-column composer-column-compact">
             <Welcome threadId={activeThreadId} />
           </div>
         ) : (
@@ -877,48 +882,6 @@ function pickWelcomeIndex(): number {
   }
   lastWelcomeIndex = index;
   return index;
-}
-
-function WelcomeWash() {
-  return (
-    <div className="welcome-wash" aria-hidden="true">
-      <div className="welcome-wash-sheet welcome-wash-a">
-        <svg viewBox="0 0 800 500" preserveAspectRatio="none">
-          <defs>
-            <filter id="welcome-wash-filter-a" x="-30%" y="-30%" width="160%" height="160%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.005 0.009" numOctaves="2" seed="11" result="noise" />
-              <feDisplacementMap in="SourceGraphic" in2="noise" scale="145" xChannelSelector="R" yChannelSelector="G" result="warp" />
-              <feGaussianBlur in="warp" stdDeviation="30" />
-            </filter>
-          </defs>
-          <g filter="url(#welcome-wash-filter-a)">
-            <ellipse className="welcome-pigment-main" cx="400" cy="255" rx="270" ry="140" />
-            <ellipse className="welcome-pigment-main" cx="255" cy="230" rx="180" ry="100" />
-            <ellipse className="welcome-pigment-light" cx="545" cy="270" rx="185" ry="100" />
-            <ellipse className="welcome-pigment-light" cx="405" cy="160" rx="165" ry="82" />
-            <ellipse className="welcome-pigment-main" cx="330" cy="345" rx="150" ry="72" />
-          </g>
-        </svg>
-      </div>
-      <div className="welcome-wash-sheet welcome-wash-b">
-        <svg viewBox="0 0 800 500" preserveAspectRatio="none">
-          <defs>
-            <filter id="welcome-wash-filter-b" x="-30%" y="-30%" width="160%" height="160%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.006 0.010" numOctaves="2" seed="47" result="noise" />
-              <feDisplacementMap in="SourceGraphic" in2="noise" scale="150" xChannelSelector="R" yChannelSelector="G" result="warp" />
-              <feGaussianBlur in="warp" stdDeviation="34" />
-            </filter>
-          </defs>
-          <g filter="url(#welcome-wash-filter-b)">
-            <ellipse className="welcome-pigment-deep" cx="500" cy="270" rx="200" ry="100" />
-            <ellipse className="welcome-pigment-main" cx="310" cy="250" rx="175" ry="92" />
-            <ellipse className="welcome-pigment-light" cx="480" cy="180" rx="160" ry="78" />
-            <ellipse className="welcome-pigment-deep" cx="360" cy="350" rx="140" ry="66" />
-          </g>
-        </svg>
-      </div>
-    </div>
-  );
 }
 
 function Welcome({ threadId }: { threadId: string | null }) {
