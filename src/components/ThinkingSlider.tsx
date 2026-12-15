@@ -15,7 +15,6 @@ import { cx } from "../lib/format";
 import {
   THINKING_LEVELS,
   THINKING_MAX_INDEX,
-  sampleThinkingVisual,
   thinkingLevelFromIndex,
   thinkingLevelFromSettings,
   thinkingLevelIndex,
@@ -25,26 +24,7 @@ import type { Settings } from "../lib/types";
 import { Icon } from "./Icon";
 import { MenuDivider, Popover, useClickOutside, useOverlayEscape } from "./ui";
 
-const EDGE_PAD = 8;
-
-function useIsDark(): boolean {
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined"
-      ? document.documentElement.classList.contains("dark")
-      : false,
-  );
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains("dark"));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-
-  return isDark;
-}
+const EDGE_PAD = 7;
 
 export function ThinkingSlider({
   mode,
@@ -61,7 +41,6 @@ export function ThinkingSlider({
   onOpenParams: () => void;
 }) {
   const { t } = useTranslation();
-  const isDark = useIsDark();
   const [open, setOpen] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
@@ -90,7 +69,6 @@ export function ThinkingSlider({
   );
   const displayMeta = THINKING_LEVELS[displayIndex];
   const pct = (visualPos / THINKING_MAX_INDEX) * 100;
-  const visual = sampleThinkingVisual(visualPos, isDark);
 
   const posFromClientX = (clientX: number): number => {
     const el = trackRef.current;
@@ -166,19 +144,21 @@ export function ThinkingSlider({
         aria-haspopup="dialog"
         title={t("chat.thinkingLevelTitle", { label: committedMeta.label, detail: committedMeta.detail })}
         className={cx(
-          "inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-150 tactile",
+          "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium transition-colors duration-150 tactile",
           open
-            ? "bg-raised shadow-[var(--shadow-control)] dark:bg-[color-mix(in_oklab,var(--ink)_11%,transparent)] dark:shadow-none"
-            : "composer-tray-btn",
-          committedMeta.id === "off"
-            ? "text-ink3 hover:text-ink2"
-            : "text-ink2 hover:text-ink",
+            ? "bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]"
+            : "hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)]",
+          open
+            ? "text-ink"
+            : committedMeta.id === "off"
+              ? "text-ink3 hover:text-ink"
+              : "text-ink2 hover:text-ink",
         )}
       >
         <Icon
           name="spark"
           size={11.5}
-          className={committedMeta.id === "off" ? "opacity-55" : undefined}
+          className={committedMeta.id === "off" ? "opacity-55" : "text-accent"}
         />
         <span>{triggerLabel}</span>
       </button>
@@ -186,35 +166,13 @@ export function ThinkingSlider({
       <Popover
         open={open}
         direction="up"
-        className="absolute bottom-[calc(100%+12px)] right-0 z-40 w-[276px] rounded-[14px] p-3.5"
+        className="absolute bottom-[calc(100%+8px)] right-0 z-40 w-[240px] rounded-[12px] p-3"
       >
-        {/* 顶部标题与实时档位提示 */}
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink2">
-            <span
-              className={cx(
-                "h-2 w-2 shrink-0 rounded-full",
-                dragging ? "transition-none" : "transition-colors duration-150",
-              )}
-              style={{
-                backgroundColor: visual.dotColor,
-                boxShadow: visual.isActive ? `0 0 8px ${visual.dotColor}` : undefined,
-              }}
-            />
-            {t("chat.thinkingLevel")}
-          </span>
-          <span className="flex items-baseline gap-1.5 truncate">
-            <span
-              className="text-[12px] font-semibold"
-              style={{ color: visual.inkColor }}
-            >
-              {displayMeta.label}
-            </span>
-            <span className="text-[11px] text-ink3">{displayMeta.detail}</span>
-          </span>
+        <div className="mb-2 flex items-center justify-between px-0.5">
+          <span className="text-[11.5px] text-ink3">{t("chat.thinkingLevel")}</span>
+          <span className="text-[11.5px] font-medium text-ink">{displayMeta.label}</span>
         </div>
 
-        {/* 横向可拖动彩色进度框 */}
         <div
           ref={trackRef}
           role="slider"
@@ -230,72 +188,35 @@ export function ThinkingSlider({
           onPointerCancel={clearDrag}
           onLostPointerCapture={clearDrag}
           onKeyDown={onKeyDown}
-          className={cx(
-            "relative flex h-[34px] w-full cursor-ew-resize select-none items-center overflow-hidden rounded-[10px] border bg-well/85 outline-none touch-none",
-            dragging
-              ? "transition-none"
-              : "transition-[border-color,box-shadow] duration-200 ease-[var(--ease-spring)]",
-            "focus-visible:ring-1 focus-visible:ring-accent/35",
-          )}
-          style={{
-            borderColor: visual.borderColor,
-            boxShadow: visual.glowShadow,
-          }}
+          className="relative flex h-[24px] w-full cursor-ew-resize touch-none select-none items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/25"
         >
-          {/* 连续光谱渐变填充 */}
           <div
             aria-hidden="true"
-            className={cx(
-              "pointer-events-none absolute inset-y-0 left-0 overflow-hidden",
-              dragging
-                ? "transition-none"
-                : "transition-[width] duration-200 ease-[var(--ease-spring)]",
-            )}
-            style={{
-              width: `${pct}%`,
-              background: visual.fillGradient,
-              boxShadow: visual.isActive
-                ? `inset 0 1px 0 rgba(255, 255, 255, ${isDark ? "0.18" : "0.68"})`
-                : undefined,
-            }}
+            className="relative h-[6px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_9%,transparent)]"
           >
-            {displayIndex >= 3 ? (
-              <span className="animate-progress-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-            ) : null}
-          </div>
-
-          {/* 档位微点刻度 */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            {[25, 50, 75].map((mark) => (
-              <span
-                key={mark}
-                className="absolute top-1/2 h-[3px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink3/25"
-                style={{ left: `${mark}%` }}
-              />
-            ))}
-          </div>
-
-          {/* 前沿亮条滑块 */}
-          {visualPos > 0.02 || dragging ? (
-            <span
-              aria-hidden="true"
+            <div
               className={cx(
-                "pointer-events-none absolute top-1/2 h-[16px] w-[3.5px] -translate-y-1/2 rounded-full",
+                "h-full rounded-full bg-accent-fill",
                 dragging
                   ? "transition-none"
-                  : "transition-[left] duration-200 ease-[var(--ease-spring)]",
+                  : "transition-[width] duration-150 ease-[var(--ease-spring-out)]",
               )}
-              style={{
-                left: `clamp(3px, calc(${pct}% - 2px), calc(100% - 7px))`,
-                backgroundColor: visual.handleColor,
-                boxShadow: "0 1px 4px rgba(0, 0, 0, 0.22)",
-              }}
+              style={{ width: `${pct}%` }}
             />
-          ) : null}
+          </div>
+          <span
+            aria-hidden="true"
+            className={cx(
+              "pointer-events-none absolute top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-line-strong bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.16)]",
+              dragging
+                ? "transition-none"
+                : "transition-[left] duration-150 ease-[var(--ease-spring-out)]",
+            )}
+            style={{ left: `clamp(${EDGE_PAD}px, ${pct}%, calc(100% - ${EDGE_PAD}px))` }}
+          />
         </div>
 
-        {/* 5档刻度文字，可点击直达 */}
-        <div className="mt-2 grid grid-cols-5 gap-0.5">
+        <div className="mt-1.5 grid grid-cols-5 gap-0.5">
           {THINKING_LEVELS.map((item, idx) => {
             const active = item.index === displayIndex;
             return (
@@ -310,9 +231,8 @@ export function ThinkingSlider({
                     : idx === THINKING_LEVELS.length - 1
                       ? "text-right"
                       : "text-center",
-                  active ? "font-semibold" : "text-ink3 hover:text-ink",
+                  active ? "font-medium text-accent" : "text-ink3 hover:text-ink",
                 )}
-                style={active ? { color: visual.inkColor } : undefined}
               >
                 {item.label}
               </button>
@@ -320,7 +240,6 @@ export function ThinkingSlider({
           })}
         </div>
 
-        {/* 生成参数入口 */}
         <div className="mt-2">
           <MenuDivider />
           <button
@@ -329,7 +248,7 @@ export function ThinkingSlider({
               setOpen(false);
               onOpenParams();
             }}
-            className="mt-1 flex h-[28px] w-full items-center justify-between rounded-[7px] px-2 text-[11.5px] text-ink2 transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink"
+            className="mt-1 flex h-[28px] w-full items-center justify-between rounded-[7px] px-1.5 text-[11.5px] text-ink2 transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink"
           >
             <span className="flex items-center gap-1.5">
               <Icon name="sliders" size={12} className="text-ink3" />

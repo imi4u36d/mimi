@@ -1009,52 +1009,37 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .composer-shell {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.11);
+  background: var(--surface);
+  border: 1px solid var(--line);
   box-shadow:
-    0 2px 6px rgba(0, 0, 0, 0.035),
-    0 12px 30px -12px rgba(0, 0, 0, 0.10);
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 10px 28px -20px rgba(0, 0, 0, 0.18);
   transition:
-    border-color 180ms var(--ease-spring),
-    box-shadow 200ms var(--ease-spring),
-    background 200ms var(--ease-spring);
+    border-color 160ms var(--ease-spring),
+    box-shadow 160ms var(--ease-spring);
 }
 
 .composer-shell:hover {
-  border-color: rgba(0, 0, 0, 0.18);
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.045),
-    0 14px 32px -12px rgba(0, 0, 0, 0.13);
+  border-color: var(--line-strong);
 }
 
 .composer-shell:focus-within {
-  background: #ffffff;
-  border-color: var(--accent-line);
+  border-color: color-mix(in oklab, var(--ink) 22%, transparent);
   box-shadow:
-    0 0 0 3px var(--accent-soft),
-    0 6px 20px -8px rgba(0, 0, 0, 0.10);
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 12px 30px -20px rgba(0, 0, 0, 0.22);
 }
 
 .dark .composer-shell {
-  background: #202022;
-  border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 4px 16px rgba(0, 0, 0, 0.35),
-    0 14px 34px -14px rgba(0, 0, 0, 0.55);
-}
-
-.dark .composer-shell:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 12px 30px -20px rgba(0, 0, 0, 0.62);
 }
 
 .dark .composer-shell:focus-within {
-  background: #202022;
-  border-color: var(--accent-line);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 3px var(--accent-soft),
-    0 8px 24px -10px rgba(0, 0, 0, 0.5);
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 14px 34px -20px rgba(0, 0, 0, 0.72);
 }
 
 .tactile-trough {
@@ -1106,29 +1091,6 @@ html.glass-repaint .glass-scrim-soft {
 .dark .icon-tile {
   background: transparent;
   border: none;
-  box-shadow: none;
-}
-
-/* 模型与思考档位收纳胶囊：轻量微凹底托，在日夜间都保持清晰分组感。 */
-.composer-tray {
-  background: color-mix(in oklab, var(--ink) 3.5%, transparent);
-  border: 1px solid var(--line);
-  box-shadow: none;
-}
-
-.dark .composer-tray {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  box-shadow: none;
-}
-
-.composer-tray-btn:hover {
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-.dark .composer-tray-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
   box-shadow: none;
 }
 
