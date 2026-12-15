@@ -151,7 +151,7 @@ make install  # build and install into /Applications
 make test     # frontend typecheck + Rust unit tests
 ```
 
-The app layer is Tauri 2: `src/` is the React + TypeScript + Tailwind UI, `src-tauri/` is the Rust core (engines, models, chat, gateway, control API). The website lives in `site/`; see [docs/architecture.md](docs/architecture.md) for layout and security boundaries, [docs/release.md](docs/release.md) for the release flow and [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
+The app layer is Tauri 2: `src/` is the React + TypeScript + Tailwind UI, `src-tauri/` is the Rust core (engines, models, chat, gateway, control API). See [docs/architecture.md](docs/architecture.md) for layout and security boundaries, [docs/release.md](docs/release.md) for the release flow and [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
 
 ## License
 

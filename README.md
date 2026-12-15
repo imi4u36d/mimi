@@ -153,7 +153,7 @@ make install  # 构建并安装到 /Applications
 make test     # 前端类型检查 + Rust 单元测试
 ```
 
-应用层是 Tauri 2：`src/` 是 React + TypeScript + Tailwind 界面，`src-tauri/` 是 Rust 核心（引擎、模型、对话、网关与控制接口）。官网在 `site/`；目录、数据流与安全边界见 [docs/architecture.md](docs/architecture.md)，发版流程见 [docs/release.md](docs/release.md)，开发约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+应用层是 Tauri 2：`src/` 是 React + TypeScript + Tailwind 界面，`src-tauri/` 是 Rust 核心（引擎、模型、对话、网关与控制接口）。目录、数据流与安全边界见 [docs/architecture.md](docs/architecture.md)，发版流程见 [docs/release.md](docs/release.md)，开发约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 许可
 
