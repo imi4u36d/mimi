@@ -4,12 +4,6 @@ export default {
   // format.ts
   justNow: "Just now",
   noModel: "No model selected",
-  lateNight: "It's late at night",
-  goodMorning: "Good morning",
-  forenoon: "Good morning",
-  noon: "Good afternoon",
-  afternoon: "Good afternoon",
-  evening: "Good evening",
   stateStopped: "Stopped",
   stateStarting: "Starting",
   stateLoading: "Loading model",

@@ -51,7 +51,7 @@ import {
 } from "../components/ui";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { basicModel, copyText, duration, greeting, maskToolMarkup, shortModel, stateLabel } from "../lib/format";
+import { basicModel, copyText, duration, maskToolMarkup, shortModel, stateLabel } from "../lib/format";
 import type {
   ChatMessage,
   EngineView,
@@ -491,12 +491,7 @@ export function ChatPage() {
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
       />
-      <div
-        className={cx(
-          "relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas chat-stage-bg",
-          isEmpty && "chat-stage-bg-empty",
-        )}
-      >
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas chat-stage-bg">
         {/* 页内页头：标题居中；新建与历史合成左侧一组悬浮按钮组：共用一层玻璃
             外壳，中间发丝线分隔两格，整组绝对定位，滚动消息时仍留在页头。 */}
         <div
@@ -541,6 +536,7 @@ export function ChatPage() {
             <Icon name="clock" size={14} />
           </button>
         </div>
+        {isEmpty ? <WelcomeWash /> : null}
       <div
         ref={scrollRef}
         onScroll={onScroll}
@@ -557,7 +553,7 @@ export function ChatPage() {
         {isEmpty ? (
           // 与空态输入框同宽，左右边缘对齐。
           <div className="composer-column composer-column-compact my-auto">
-            <Welcome />
+            <Welcome threadId={activeThreadId} />
           </div>
         ) : (
           <div className="chat-column pb-6 pt-14">
@@ -844,24 +840,114 @@ function JumpToBottom({
   );
 }
 
-function Welcome() {
-  const { t } = useTranslation();
+const WELCOME_QUESTIONS = [
+  "chat.welcomeQuestion1",
+  "chat.welcomeQuestion2",
+  "chat.welcomeQuestion3",
+  "chat.welcomeQuestion4",
+  "chat.welcomeQuestion5",
+] as const;
+
+let lastWelcomeIndex = -1;
+
+/// 每次进入空对话换一句，且不和上一次重复。
+function pickWelcomeIndex(): number {
+  const count = WELCOME_QUESTIONS.length;
+  let index = Math.floor(Math.random() * count);
+  if (index === lastWelcomeIndex) {
+    index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  }
+  lastWelcomeIndex = index;
+  return index;
+}
+
+function WelcomeWash() {
   return (
-    <div className="flex flex-col items-center py-4">
-      <div className="stagger-rise relative mb-4 flex items-center justify-center" style={{ "--stagger": 0 } as CSSProperties}>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute h-16 w-16 rounded-full opacity-45 blur-xl"
-          style={{ background: "radial-gradient(circle, var(--accent-soft), transparent 70%)" }}
-        />
-        <AppMark size={48} className="animate-float-slow relative" />
+    <div className="welcome-wash" aria-hidden="true">
+      <div className="welcome-wash-sheet welcome-wash-a">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="none">
+          <defs>
+            <filter id="welcome-wash-filter-a" x="-30%" y="-30%" width="160%" height="160%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.005 0.009" numOctaves="2" seed="11" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="145" xChannelSelector="R" yChannelSelector="G" result="warp" />
+              <feGaussianBlur in="warp" stdDeviation="30" />
+            </filter>
+          </defs>
+          <g filter="url(#welcome-wash-filter-a)">
+            <ellipse className="welcome-pigment-main" cx="400" cy="255" rx="270" ry="140" />
+            <ellipse className="welcome-pigment-main" cx="255" cy="230" rx="180" ry="100" />
+            <ellipse className="welcome-pigment-light" cx="545" cy="270" rx="185" ry="100" />
+            <ellipse className="welcome-pigment-light" cx="405" cy="160" rx="165" ry="82" />
+            <ellipse className="welcome-pigment-main" cx="330" cy="345" rx="150" ry="72" />
+          </g>
+        </svg>
       </div>
-      <h2
-        className="stagger-rise text-center text-[26px] font-semibold tracking-[-0.03em] text-ink"
-        style={{ "--stagger": 1 } as CSSProperties}
-      >
-        {greeting()}{t("chat.welcomeQuestion")}
-      </h2>
+      <div className="welcome-wash-sheet welcome-wash-b">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="none">
+          <defs>
+            <filter id="welcome-wash-filter-b" x="-30%" y="-30%" width="160%" height="160%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.006 0.010" numOctaves="2" seed="47" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="150" xChannelSelector="R" yChannelSelector="G" result="warp" />
+              <feGaussianBlur in="warp" stdDeviation="34" />
+            </filter>
+          </defs>
+          <g filter="url(#welcome-wash-filter-b)">
+            <ellipse className="welcome-pigment-deep" cx="500" cy="270" rx="200" ry="100" />
+            <ellipse className="welcome-pigment-main" cx="310" cy="250" rx="175" ry="92" />
+            <ellipse className="welcome-pigment-light" cx="480" cy="180" rx="160" ry="78" />
+            <ellipse className="welcome-pigment-deep" cx="360" cy="350" rx="140" ry="66" />
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function Welcome({ threadId }: { threadId: string | null }) {
+  const { t } = useTranslation();
+  const [welcome, setWelcome] = useState(() => ({ index: pickWelcomeIndex(), replay: 0 }));
+  const lastThreadRef = useRef<string | null>(threadId);
+
+  useEffect(() => {
+    if (lastThreadRef.current === threadId) return;
+    // 首次自动补草稿会话时线程 id 会从 null 变成实际值，不算切换对话，不重播。
+    const switched = lastThreadRef.current !== null;
+    lastThreadRef.current = threadId;
+    if (!switched) return;
+    setWelcome((current) => ({
+      index: pickWelcomeIndex(),
+      replay: current.replay + 1,
+    }));
+  }, [threadId]);
+
+  const phrase = t(WELCOME_QUESTIONS[welcome.index]);
+  const chars = Array.from(phrase);
+  const stagger =
+    chars.length > 1
+      ? Math.min(34, Math.max(16, Math.round(500 / (chars.length - 1))))
+      : 34;
+
+  return (
+    <div className="relative z-[1] flex flex-col items-center py-4">
+      <div className="welcome-phrase-wrap">
+        <h2
+          key={welcome.replay}
+          className="welcome-phrase"
+          style={{ "--stagger": `${stagger}ms` } as CSSProperties}
+          aria-label={phrase}
+        >
+          {chars.map((char, index) => (
+            <span
+              key={index}
+              className="welcome-char"
+              style={{ "--i": index } as CSSProperties}
+              aria-hidden="true"
+            >
+              {char}
+            </span>
+          ))}
+        </h2>
+      </div>
     </div>
   );
 }
