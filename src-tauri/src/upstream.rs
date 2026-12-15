@@ -12,6 +12,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::engine::descriptor::{catalog, EngineDescriptor};
 use crate::logs::now_seconds;
 use crate::paths::Paths;
 use crate::state::AppState;
@@ -62,6 +64,10 @@ pub struct UpstreamChecker {
     cache: Mutex<BTreeMap<String, CacheEntry>>,
     client: reqwest::Client,
     cache_path: PathBuf,
+    /// Guards against multiple background revalidations racing each other.
+    refreshing: AtomicBool,
+    /// Serializes network refreshes; background and forced checks share it.
+    refresh_lock: tokio::sync::Mutex<()>,
 }
 
 impl UpstreamChecker {
@@ -80,6 +86,8 @@ impl UpstreamChecker {
             cache: Mutex::new(cache),
             client,
             cache_path,
+            refreshing: AtomicBool::new(false),
+            refresh_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -104,17 +112,54 @@ impl UpstreamChecker {
     /// One GitHub probe per engine. A successful answer is cached for six hours;
     /// a failed probe keeps the previous answer so a transient 403 does not make
     /// a known update disappear.
+    ///
+    /// With `force = false`, a cached release is returned immediately even when
+    /// stale; stale or missing engine entries are refreshed in the background
+    /// and announced via `upstream://changed`. A cold cache still waits for the
+    /// first response because there is nothing useful to show yet.
     pub async fn check_all(&self, state: &Arc<AppState>, force: bool) -> Vec<UpstreamStatus> {
+        if !force {
+            let now = now_seconds();
+            let cache = self.cache.lock().clone();
+            let (rows, stale) =
+                cached_statuses_from(&cache, now, |engine| installed_versions(state, &engine.id));
+            if !rows.is_empty() {
+                if stale {
+                    self.spawn_refresh(state);
+                }
+                return rows;
+            }
+        }
+        self.refresh_all(state).await
+    }
+
+    async fn refresh_all(&self, state: &Arc<AppState>) -> Vec<UpstreamStatus> {
+        let _guard = self.refresh_lock.lock().await;
         // Four engines checking in parallel keeps an offline network from
         // turning one page visit into four consecutive 20-second timeouts.
-        let checks = crate::engine::descriptor::catalog()
+        let checks = catalog()
             .into_iter()
-            .map(|engine| async move { self.check_one(state, &engine, force).await });
+            .map(|engine| async move { self.check_one(state, &engine, true).await });
         futures_util::future::join_all(checks)
             .await
             .into_iter()
             .flatten()
             .collect()
+    }
+
+    fn spawn_refresh(&self, state: &Arc<AppState>) {
+        if self.refreshing.swap(true, AtomicOrdering::AcqRel) {
+            return;
+        }
+        let state = Arc::clone(state);
+        tokio::spawn(async move {
+            let rows = state.upstream.refresh_all(&state).await;
+            state
+                .upstream
+                .refreshing
+                .store(false, AtomicOrdering::Release);
+            state.emit("upstream://changed", rows);
+        });
     }
 
     async fn check_one(
@@ -123,17 +168,14 @@ impl UpstreamChecker {
         engine: &crate::engine::descriptor::EngineDescriptor,
         force: bool,
     ) -> Option<UpstreamStatus> {
-        let repository = engine
-            .upstream_repository
-            .clone()
-            .unwrap_or_else(|| engine.id.clone());
+        let repository = repository_for(engine);
         let installed = installed_versions(state, &engine.id);
         let now = now_seconds();
 
         if !force {
             let cached = self.cache.lock().get(&repository).cloned();
             if let Some(cached) = cached {
-                if cached.release.is_some() && now - cached.checked_at < CACHE_SECONDS {
+                if cache_entry_fresh(&cached, now) {
                     return Some(status_for(
                         engine,
                         &repository,
@@ -345,6 +387,52 @@ impl UpstreamChecker {
             .await
             .map_err(|error| format!("GitHub API 响应解析失败：{error}"))
     }
+}
+
+fn repository_for(engine: &EngineDescriptor) -> String {
+    engine
+        .upstream_repository
+        .clone()
+        .unwrap_or_else(|| engine.id.clone())
+}
+
+fn cache_entry_fresh(entry: &CacheEntry, now: f64) -> bool {
+    entry.release.is_some() && now - entry.checked_at < CACHE_SECONDS
+}
+
+/// Builds the rows served immediately from cache, plus whether any catalog
+/// engine is missing or stale and therefore needs a background revalidation.
+fn cached_statuses_from(
+    cache: &BTreeMap<String, CacheEntry>,
+    now: f64,
+    mut installed_for: impl FnMut(&EngineDescriptor) -> Vec<String>,
+) -> (Vec<UpstreamStatus>, bool) {
+    let mut rows = Vec::new();
+    let mut stale = false;
+    for engine in catalog() {
+        let repository = repository_for(&engine);
+        let Some(entry) = cache.get(&repository) else {
+            stale = true;
+            continue;
+        };
+        let Some(release) = entry.release.clone() else {
+            stale = true;
+            continue;
+        };
+        if !cache_entry_fresh(entry, now) {
+            stale = true;
+        }
+        rows.push(status_for(
+            &engine,
+            &repository,
+            installed_for(&engine),
+            Some(release),
+            entry.error.clone(),
+            entry.checked_at,
+            true,
+        ));
+    }
+    (rows, stale)
 }
 
 fn installed_versions(state: &AppState, engine: &str) -> Vec<String> {
@@ -761,6 +849,63 @@ mod tests {
         assert_eq!(release.version, "1.4.10");
         server.await.unwrap();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cached_rows_are_served_while_stale_refresh_runs_in_background() {
+        let catalog = crate::engine::descriptor::catalog();
+        let first = catalog[0].clone();
+        let release = UpstreamRelease {
+            version: "1.4.10".into(),
+            tag: "v1.4.10".into(),
+            page_url: "https://example.com/1.4.10".into(),
+            ..UpstreamRelease::default()
+        };
+        let entry = CacheEntry {
+            release: Some(release.clone()),
+            checked_at: 100.0,
+            error: None,
+        };
+
+        let mut fresh = BTreeMap::new();
+        for engine in &catalog {
+            fresh.insert(repository_for(engine), entry.clone());
+        }
+        let now = 100.0 + CACHE_SECONDS - 1.0;
+        let (rows, stale) = cached_statuses_from(&fresh, now, |engine| {
+            if engine.id == first.id {
+                vec!["1.4.9".into()]
+            } else {
+                Vec::new()
+            }
+        });
+        assert_eq!(rows.len(), catalog.len());
+        assert!(!stale);
+        assert!(rows.iter().all(|row| row.cached));
+        let first_row = rows
+            .iter()
+            .find(|row| row.engine == first.id)
+            .expect("cached row");
+        assert_eq!(first_row.status, "update");
+        assert_eq!(
+            first_row.latest.as_ref().map(|row| row.version.as_str()),
+            Some("1.4.10")
+        );
+
+        let now = 100.0 + CACHE_SECONDS + 1.0;
+        let (rows, stale) = cached_statuses_from(&fresh, now, |_| Vec::new());
+        assert_eq!(rows.len(), catalog.len());
+        assert!(stale);
+        assert_eq!(
+            rows[0].latest.as_ref().map(|row| row.version.as_str()),
+            Some("1.4.10")
+        );
+
+        let mut partial = BTreeMap::new();
+        partial.insert(repository_for(&first), entry);
+        let (rows, stale) = cached_statuses_from(&partial, 100.0, |_| Vec::new());
+        assert_eq!(rows.len(), 1);
+        assert!(stale);
     }
 
     #[test]
