@@ -105,7 +105,6 @@ export default {
   resetDefaults: "恢复默认",
   omlxIdleNote: "这个引擎没有运行时，读不到它的模型设置。启动之后再打开这里，值不会丢——它们{{where}}。",
   omlxIdleWhereOmlx: "存在 oMLX 自己的设置库里",
-  omlxIdleWhereEngines: "存在 engines.json 里",
   loadingSettings: "正在读取模型设置…",
   omlxSettingsNote: "这些值存在 oMLX 自己的设置里，在 oMLX 界面里能看到同样的值。留空表示跟随默认； 保存后可能需要重新加载模型。",
   basicSettings: "基本设置",
