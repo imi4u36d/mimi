@@ -2,7 +2,7 @@
 // Copyright (c) 2026 wangzhuo
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -163,6 +163,63 @@ struct ChatState {
     cancellations: HashMap<String, CancellationToken>,
 }
 
+/// Folders whose files a message points at by absolute path.
+const MEDIA_DIRS: [&str; 5] = [
+    "images",
+    "videos",
+    "audio",
+    "pasted-images",
+    "identity-images",
+];
+
+/// Generated media is stored absolute. When the support directory is renamed
+/// (flashCat → MIMI) or the home directory moves, history keeps the old root,
+/// so thumbnails, viewers and 「显示文件」 point at files that are no longer
+/// there. Rebase only when the same relative file exists under the current
+/// support dir, so attachments living outside it stay untouched.
+fn rebase_media_path(path: &mut String, support: &Path) {
+    if path.is_empty() || Path::new(path.as_str()).is_file() {
+        return;
+    }
+    let cuts: Vec<usize> = path.match_indices('/').map(|(index, _)| index).collect();
+    for index in cuts {
+        let tail = &path[index + 1..];
+        let Some(directory) = tail.split('/').next() else {
+            continue;
+        };
+        if !MEDIA_DIRS.contains(&directory) {
+            continue;
+        }
+        let candidate = support.join(tail);
+        if candidate.is_file() {
+            *path = candidate.display().to_string();
+            return;
+        }
+    }
+}
+
+fn rebase_message_media(message: &mut ChatMessage, support: &Path) {
+    for path in &mut message.user_image_paths {
+        rebase_media_path(path, support);
+    }
+    for path in &mut message.image_paths {
+        rebase_media_path(path, support);
+    }
+    for path in &mut message.speech_paths {
+        rebase_media_path(path, support);
+    }
+    for path in [
+        &mut message.image_path,
+        &mut message.video_path,
+        &mut message.speech_path,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        rebase_media_path(path, support);
+    }
+}
+
 pub struct ChatStore {
     state: Mutex<ChatState>,
     history_path: PathBuf,
@@ -195,6 +252,7 @@ impl ChatStore {
                     message.streaming = false;
                     message.interrupted = true;
                 }
+                rebase_message_media(message, &paths.support);
             }
         }
         threads.sort_by(|left, right| {
@@ -221,7 +279,7 @@ impl ChatStore {
         {
             active = None;
         }
-        let conversation = active
+        let mut conversation = active
             .as_ref()
             .and_then(|id| threads.iter().find(|thread| &thread.id == id))
             .map(|thread| thread.messages.clone())
@@ -231,6 +289,9 @@ impl ChatStore {
                     .and_then(|text| serde_json::from_str::<Vec<ChatMessage>>(&text).ok())
             })
             .unwrap_or_default();
+        for message in &mut conversation {
+            rebase_message_media(message, &paths.support);
+        }
         Self {
             state: Mutex::new(ChatState {
                 threads,
@@ -2014,6 +2075,38 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, saved.id);
         assert_eq!(rows[0].title, "改过的标题");
+        let _ = std::fs::remove_dir_all(&paths.support);
+    }
+
+    #[test]
+    fn load_moves_media_paths_under_the_current_support_dir() {
+        let paths = temp_paths();
+        let images = paths.support.join("images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::write(images.join("kept.png"), b"png").unwrap();
+        let legacy = "/Users/someone/Library/Application Support/flashCat/images/kept.png";
+        let mut message = ChatMessage::assistant("m".into());
+        message.image_paths = vec![legacy.into(), "/tmp/outside.png".into()];
+        message.image_path = Some(legacy.into());
+        message.user_image_paths = vec![legacy.into()];
+        let mut thread = ChatThread {
+            id: "saved".into(),
+            title: "旧图".into(),
+            updated_at: now_seconds(),
+            ..ChatThread::default()
+        };
+        thread.messages.push(message);
+        write_json(&paths.history_file(), &[thread]).unwrap();
+        let store = ChatStore::load(&paths);
+        let snapshot = store.snapshot();
+        let message = &snapshot.threads[0].messages[0];
+        let expected = images.join("kept.png").display().to_string();
+        assert_eq!(
+            message.image_paths,
+            vec![expected.clone(), "/tmp/outside.png".into()]
+        );
+        assert_eq!(message.image_path.as_deref(), Some(expected.as_str()));
+        assert_eq!(message.user_image_paths, vec![expected]);
         let _ = std::fs::remove_dir_all(&paths.support);
     }
 

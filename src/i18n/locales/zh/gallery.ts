@@ -7,7 +7,8 @@ export default {
   imageCount: "{{count}} 张图片",
   videoCount: "{{count}} 段视频",
   refresh: "刷新",
-  openSupportDir: "打开支持目录",
+  openImageDir: "打开图片目录",
+  openVideoDir: "打开视频目录",
   // Empty state
   emptyImages: "还没有生成的图片",
   emptyVideos: "还没有生成的视频",
