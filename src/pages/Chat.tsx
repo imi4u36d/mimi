@@ -168,6 +168,26 @@ export function ChatPage() {
     target: Persona | null;
     selectOnCreate: boolean;
   }>({ open: false, target: null, selectOnCreate: false });
+  // 对话页切走后仍常驻以复用已渲染的 DOM；挂在 body 上的弹层与历史面板
+  // 需要手动复位，维持原来「离开即关闭」的语义。
+  useEffect(() => {
+    let prev = useApp.getState().page;
+    return useApp.subscribe((state) => {
+      if (state.page === prev) return;
+      const leftChat = prev === "chat" && state.page !== "chat";
+      prev = state.page;
+      if (!leftChat) return;
+      setHistoryOpen(false);
+      setPickerOpen(false);
+      setParamsOpen(false);
+      setSwitchPrompt(null);
+      setPersonaEditor((current) =>
+        current.open
+          ? { open: false, target: null, selectOnCreate: false }
+          : current,
+      );
+    });
+  }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -1011,7 +1031,11 @@ const AssistantMessage = memo(function AssistantMessage({
   stickRef: RefObject<boolean>;
 }) {
   const { t } = useTranslation();
-  const stream = useApp((state) => state.streaming[turnId]);
+  // 离开对话页时不再逐分片订阅流式正文：隐藏页既不重渲染，也不会让
+  // 流式 Markdown 与打字机动画在后台持续占用主线程；切回来时直接取当前流。
+  const stream = useApp((state) =>
+    state.page === "chat" ? state.streaming[turnId] : undefined,
+  );
   // Also mask persisted messages: a round whose wire text slipped past the
   // backend parser (an unclosed `<tool_call>`, an echoed `tool_response`) must
   // not stay visible in history.
@@ -1838,6 +1862,16 @@ function Composer({
   const { t } = useTranslation();
   const [personaOpen, setPersonaOpen] = useState(false);
   const assistantIdentity = useApp((state) => state.snapshot?.settings.assistantIdentity);
+  // 对话页常驻后，键盘快捷键切走页面也要收起人格弹层。
+  useEffect(() => {
+    let prev = useApp.getState().page;
+    return useApp.subscribe((state) => {
+      if (state.page === prev) return;
+      const leftChat = prev === "chat" && state.page !== "chat";
+      prev = state.page;
+      if (leftChat) setPersonaOpen(false);
+    });
+  }, []);
   const closePersona = useCallback(() => setPersonaOpen(false), []);
   const personaRef = useClickOutside<HTMLDivElement>(closePersona);
   const canSend = (value.trim().length > 0 || images.length > 0) && !sending;

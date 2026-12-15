@@ -85,6 +85,15 @@ export function ChatHistoryPanel({
   // Escape 关面板；菜单或弹窗在栈顶时先由它们消费按键，面板保持不动。
   useOverlayEscape(open, onClose);
 
+  // 面板随对话页常驻后，收起面板时顺手关掉挂在 body 上的菜单与改名/删除
+  // 弹窗；否则快捷键切走页面后弹层会留在新页面之上。
+  useEffect(() => {
+    if (open) return;
+    setMenu(null);
+    setRenameTarget(null);
+    setDeleteTarget(null);
+  }, [open]);
+
   const closeMenu = useCallback(() => setMenu(null), []);
   useOverlayEscape(Boolean(menu), closeMenu);
 

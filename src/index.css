@@ -581,6 +581,54 @@ textarea {
   animation: page-enter 180ms ease-out both;
 }
 
+/* ——— 页面切换：常驻页层 + 独立遮罩淡出 ——— */
+/* 非当前页保留在 DOM 中但隐藏且暂停动画：切回对话页无需重建消息。
+   不用 display/visibility 彻底藏掉：渲染器会丢弃已栅格化的空态水彩
+   滤镜，切回来时再算一遍（实测单帧 33ms）；保留一层几乎为零的
+   opacity（0.001 合成后低于 1/255）并停掉动画，既看不见也能复用已画
+   好的内容。隐藏层仍参与布局，切回来不用重新排版。 */
+.page-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.001;
+  pointer-events: none;
+}
+
+.page-layer[data-active="true"] {
+  z-index: 1;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.page-layer[data-active="false"] *,
+.page-layer[data-active="false"] *::before,
+.page-layer[data-active="false"] *::after {
+  animation-play-state: paused !important;
+}
+
+/* 页面淡入由一层纯色遮罩完成：整页 opacity 动画会把整棵页面连同
+   SVG 滤镜和 backdrop-filter 一起卷进合成层的逐帧绘制；遮罩只是一层
+   纯色 opacity，走合成器，页面本身不参与动画。 */
+.page-switch-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--canvas);
+  opacity: 0;
+  animation: page-veil-out 180ms ease-out both;
+}
+
+@keyframes page-veil-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .animate-modal-in {
   animation: modal-in 240ms var(--ease-spring-out) both;
 }
@@ -740,6 +788,7 @@ textarea {
   .animate-message-in,
   .animate-fade-in,
   .animate-page-enter,
+  .page-switch-veil,
   .animate-modal-in,
   .animate-modal-out,
   .animate-backdrop-in,

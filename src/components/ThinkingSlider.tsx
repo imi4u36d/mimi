@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { cx } from "../lib/format";
+import { useApp } from "../store";
 import {
   THINKING_LEVELS,
   THINKING_MAX_INDEX,
@@ -55,6 +56,16 @@ export function ThinkingSlider({
       setDragPos(null);
     }
   }, [open]);
+  // 对话页常驻后，键盘快捷键切走页面也要收起思考档位弹层。
+  useEffect(() => {
+    let prev = useApp.getState().page;
+    return useApp.subscribe((state) => {
+      if (state.page === prev) return;
+      const leftChat = prev === "chat" && state.page !== "chat";
+      prev = state.page;
+      if (leftChat) setOpen(false);
+    });
+  }, []);
   useOverlayEscape(open, closePopover);
 
   const committedLevel = thinkingLevelFromSettings(mode, effort);
