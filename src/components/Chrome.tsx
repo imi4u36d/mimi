@@ -442,21 +442,23 @@ function StatusGlyph({
       aria-label={t("common.statusAria", { name, state: stateText, action: actionText })}
       title={t("common.statusTitle", { name, state: stateText, action: actionText })}
       className={cx(
-        "flex h-[26px] shrink-0 items-center rounded-full transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
+        "flex h-[26px] shrink-0 items-center rounded-full transition-colors duration-[250ms] ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
         hoverTone,
         tone,
       )}
     >
-      {/* 名字在图标左边展开，按钮因此向左生长，图标本身位置不变。 */}
+      {/* 名字在图标左边展开，按钮因此向左生长，图标本身位置不变。
+          用 grid 的 0fr/1fr 过渡而不是 max-width：展开时长按名字实际宽度
+          均匀走完，不会因为 max-width 远大于实际宽度而前几帧就冲到位。 */}
       <span
         className={cx(
-          "flex items-center overflow-hidden whitespace-nowrap text-[11.5px] font-medium transition-[max-width,opacity,padding] duration-300 ease-[var(--ease-spring)]",
+          "grid items-center overflow-hidden whitespace-nowrap text-[11.5px] font-medium transition-[grid-template-columns,opacity,padding] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]",
           hover
-            ? "max-w-[180px] pl-2 pr-0.5 opacity-100"
-            : "max-w-0 px-0 opacity-0",
+            ? "grid-cols-[1fr] pl-2 pr-0.5 opacity-100"
+            : "grid-cols-[0fr] px-0 opacity-0",
         )}
       >
-        {name}
+        <span className="min-w-0 overflow-hidden">{name}</span>
       </span>
       <span className="grid h-[26px] w-[26px] shrink-0 place-items-center">
         {phase === "starting" ? (
