@@ -1138,13 +1138,11 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   setPage: (page) => {
-    const { snapshot, page: current } = get();
+    const { page: current } = get();
     if (current === page) return;
+    // 只切 page，不顺手重建 snapshot.settings：订阅 settings 的常驻页面
+    // 不该因为翻页而重渲染。lastPage 落盘前在去抖回调里读取最新 settings 补上。
     set({ page });
-    if (!snapshot) return;
-    // 本地立即更新，保证设置页看到的是当前页；落盘去抖，连点菜单不再触发一串写盘。
-    const settings = { ...snapshot.settings, lastPage: page };
-    set({ snapshot: { ...snapshot, settings } });
     if (lastPageTimer !== null) window.clearTimeout(lastPageTimer);
     lastPageTimer = window.setTimeout(() => {
       lastPageTimer = null;
