@@ -1,14 +1,21 @@
 name: Engine packs
 
 # The app installs runtime packs, not upstream engine builds. This workflow is
-# the missing "build" half of the update chain: every 20 minutes it asks each
-# upstream for its latest stable release, builds only the versions that are not
-# in the published index yet, and republishes the index.
+# the missing "build" half of the update chain: on a timer, after every push
+# to main, and on demand it asks each upstream for its latest stable release,
+# builds only the versions that are not in the published index yet, and
+# republishes the index.
+#
+# The push trigger is a safety net: GitHub's scheduler can delay a */20 cron
+# by many hours (observed ~14h on this repository), so a merge should not wait
+# for the timer to notice a newly published upstream release.
 #
 # It runs on macOS arm64 because oMLX/MTPLX compile native kernels; Splash and
 # MLX-Serve mostly repack upstream artifacts, but they still need a macOS host.
 # Public repositories use standard GitHub-hosted runners without extra charge.
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "*/20 * * * *"
   workflow_dispatch:
