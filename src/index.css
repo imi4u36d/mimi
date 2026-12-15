@@ -1536,28 +1536,24 @@ html.glass-repaint .glass-scrim-soft {
 
 .topbar-cluster {
   background: transparent;
-  border: 1px solid rgba(0, 0, 0, 0.085);
+  border: none;
   box-shadow: none;
 }
 
 .dark .topbar-cluster {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: none;
   box-shadow: none;
 }
 
 .page-switch-thumb {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
+  box-shadow: none;
   transition:
     transform 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
     width 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
     height 520ms cubic-bezier(0.3, 1.06, 0.4, 1);
   will-change: transform;
-}
-
-.dark .page-switch-thumb {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 34%, transparent);
 }
 
 /* ——— 页面按钮图标动效：悬停与选中切换各有轻量回弹 ——— */
