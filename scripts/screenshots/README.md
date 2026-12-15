@@ -1,6 +1,6 @@
 # 代码渲染截图
 
-把应用界面从真实代码渲染成图片，供 README、flashXLab 站点与发布材料使用；
+把应用界面从真实代码渲染成图片，供 README 与发布材料使用；
 不再手动 `screencapture` 窗口。
 
 ```bash
@@ -17,6 +17,5 @@ node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
 | `fixtures.mjs` | 演示数据：AppSnapshot / 吞吐，字段形状同 `src/lib/types.ts` |
 
 界面改版后：页面读到 fixtures 没有的字段时补 `fixtures.mjs`；mock 桥报
-`unhandled command` 时补路由。出图后把夜间模式图（`*-dark.png`）改名
-overview / chat / settings 拷到 `site/shots/app/`，在 `site/` 里
-`npm run assets` 转 webp。发布流程见仓库根 `docs/release.md`。
+`unhandled command` 时补路由。出图写入 `shots/app/`，供 README 与发布材料使用。
+发布流程见仓库根 `docs/release.md`。
