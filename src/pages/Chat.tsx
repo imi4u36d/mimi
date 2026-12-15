@@ -1249,7 +1249,6 @@ function ReasoningRow({
             open && "rotate-90",
           )}
         />
-        <Icon name="spark" size={11.5} className="shrink-0 text-accent" />
         {live && !open ? (
           <span className="shimmer-label shrink-0 text-[12.5px] font-medium">{t("chat.thinkingNow")}</span>
         ) : (
