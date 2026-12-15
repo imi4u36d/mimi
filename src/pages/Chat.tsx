@@ -2219,15 +2219,29 @@ function Composer({
               type="button"
               onClick={onSend}
               disabled={!canSend}
-              className={cx(
-                "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)]",
-                canSend
-                  ? "bg-accent-fill text-on-accent hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--ink))] active:scale-95"
-                  : "bg-transparent text-ink3/45",
-              )}
+              className="group relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[transform] duration-150 ease-[var(--ease-spring)] enabled:active:[transform:scale(0.95)]"
               aria-label={t("chat.send")}
             >
-              <Icon name="arrowUp" size={14.5} strokeWidth={2.2} />
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "absolute inset-0 rounded-full bg-accent-fill transition-[transform,opacity,box-shadow,background-color]",
+                  canSend
+                    ? "[transform:scale(1)] opacity-100 shadow-[0_2px_8px_-2px_var(--accent-glow)] duration-[300ms] ease-[var(--ease-spring-snappy)] group-hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--ink))]"
+                    : "[transform:scale(0.55)] opacity-0 shadow-none duration-[160ms] ease-[var(--ease-exit)]",
+                )}
+              />
+              <Icon
+                name="arrowUp"
+                size={14.5}
+                strokeWidth={2.2}
+                className={cx(
+                  "relative transition-[color,transform] ease-[var(--ease-spring)]",
+                  canSend
+                    ? "[transform:translateY(0)_scale(1)] text-on-accent duration-[240ms]"
+                    : "[transform:translateY(1px)_scale(0.92)] text-ink3/45 duration-[160ms]",
+                )}
+              />
             </button>
           )}
         </div>
