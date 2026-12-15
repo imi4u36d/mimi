@@ -650,7 +650,7 @@ export function ChatPage() {
         ) : null}
 
         <div className={cx("composer-column", isEmpty && "composer-column-compact")}>
-          <div className="relative">
+          <div className="composer-frame relative">
             <Composer
               value={draft}
               onChange={setDraft}
