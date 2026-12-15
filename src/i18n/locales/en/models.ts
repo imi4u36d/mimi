@@ -11,20 +11,17 @@ export default {
   selectModel: "Select model",
 
   // Capability labels & filters
+  capAll: "All capabilities",
   capChat: "Chat",
   capVision: "Vision",
   capImage: "Drawing",
   capVideo: "Video",
   capSpeech: "Speech",
 
-  // Models page header
-  pageTitle: "Models",
-  engineCount: "{{count}} engines",
-  localModelCount: "{{count}} local models",
+  // Models page toolbar
   downloadCenter: "Download center",
   modelHub: "Model hub",
   refresh: "Refresh",
-  openSupportDir: "Open support directory",
   notInstalled: "Not installed",
 
   // Empty states
