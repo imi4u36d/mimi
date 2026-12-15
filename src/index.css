@@ -953,7 +953,7 @@ html.glass-repaint .glass-scrim-soft {
   --aura-deep: color-mix(in oklab, var(--accent) 82%, #000000);
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 50%;
   width: min(1180px, 94%);
   height: min(780px, 92%);
   z-index: 0;
@@ -1018,7 +1018,7 @@ html.glass-repaint .glass-scrim-soft {
 .welcome-grain {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 50%;
   width: min(1180px, 94%);
   height: min(780px, 92%);
   z-index: 0;
@@ -1204,7 +1204,7 @@ html.glass-repaint .glass-scrim-soft {
 }
 
 .chat-stage-spacer-active {
-  flex-grow: 0.72;
+  flex-grow: 1;
 }
 
 /* ——— 输入框字粒层 ——— */
