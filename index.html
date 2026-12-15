@@ -33,7 +33,9 @@
         window.addEventListener("unhandledrejection", function (event) {
           var reason = event.reason;
           var detail = (reason && (reason.stack || reason.message)) || String(reason);
-          show(detail);
+          // Only before the UI exists is a rejection a boot failure. After that it
+          // is one call site that forgot a catch: report it, keep the app alive.
+          if (!window.__mimiMounted) show(detail);
           try {
             window.__TAURI_INTERNALS__ &&
               window.__TAURI_INTERNALS__.invoke("log_js", { message: "rejection: " + detail });

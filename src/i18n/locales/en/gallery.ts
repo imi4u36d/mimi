@@ -7,7 +7,8 @@ export default {
   imageCount: "{{count}} images",
   videoCount: "{{count}} videos",
   refresh: "Refresh",
-  openSupportDir: "Open support directory",
+  openImageDir: "Open images folder",
+  openVideoDir: "Open videos folder",
   // Empty state
   emptyImages: "No generated images yet",
   emptyVideos: "No generated videos yet",

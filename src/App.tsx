@@ -18,6 +18,12 @@ import { ChatPage } from "./pages/Chat";
 import { OverviewPage } from "./pages/Overview";
 import { SettingsPage } from "./pages/Settings";
 
+declare global {
+  interface Window {
+    __mimiMounted?: boolean;
+  }
+}
+
 export default function App() {
   const init = useApp((state) => state.init);
   const loading = useApp((state) => state.loading);
@@ -30,6 +36,12 @@ export default function App() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  // The boot script in index.html only replaces the page with its error view
+  // while React has not mounted; tell it the UI is alive now.
+  useEffect(() => {
+    window.__mimiMounted = true;
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("reduce-motion", reduceMotion);
