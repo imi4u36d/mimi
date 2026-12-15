@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
@@ -100,27 +100,55 @@ export function EnginesPage() {
       Boolean(upstreamNewer(engine, upstream[engine.id])),
   ).length;
 
-  const loadPackIndex = async (force = false) => {
-    try {
-      setPackIndex(await api.packIndex(force));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
+  // 同一屏上的入口（进页、打开安装弹窗、重新检查）共用一次在途请求，
+  // 避免缓存未命中时同时发多遍网络请求。
+  const packIndexRun = useRef<{
+    promise: Promise<PackIndexView | null>;
+  } | null>(null);
+  const upstreamRun = useRef<{
+    promise: Promise<UpstreamStatus[] | null>;
+  } | null>(null);
+
+  const loadPackIndex = (force = false): Promise<PackIndexView | null> => {
+    if (packIndexRun.current) return packIndexRun.current.promise;
+    const promise = (async () => {
+      try {
+        const next = await api.packIndex(force);
+        setPackIndex(next);
+        return next;
+      } catch (error) {
+        toast("error", errorMessage(error));
+        return null;
+      } finally {
+        packIndexRun.current = null;
+      }
+    })();
+    packIndexRun.current = { promise };
+    return promise;
   };
 
-  const loadUpstream = async (force = false) => {
-    try {
-      const rows = await api.checkUpstream(force);
-      setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
+  const loadUpstream = (force = false): Promise<UpstreamStatus[] | null> => {
+    if (upstreamRun.current) return upstreamRun.current.promise;
+    const promise = (async () => {
+      try {
+        const rows = await api.checkUpstream(force);
+        setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
+        return rows;
+      } catch (error) {
+        toast("error", errorMessage(error));
+        return null;
+      } finally {
+        upstreamRun.current = null;
+      }
+    })();
+    upstreamRun.current = { promise };
+    return promise;
   };
 
-  /// 更新入口在运行时面板里；打开时拉一次在线索引，刚发布的版本不用等 6 小时缓存。
+  /// 进页时已经先读缓存再后台刷新，打开安装面板只复用现有结果，不再重复走网络。
   const openInstall = (engine: EngineView) => {
     setInstallTarget(engine);
-    void loadPackIndex(true);
+    void loadPackIndex(false);
     void loadUpstream();
   };
 
@@ -130,11 +158,18 @@ export function EnginesPage() {
   };
 
   useEffect(() => {
-    // The index is a few KB; refresh it on entry so a just-published runtime
-    // shows its update badge instead of waiting out the six-hour cache.
-    void loadPackIndex(true);
+    let disposed = false;
+    // 先用磁盘缓存把更新徽标和安装列表画出来；只有命中新鲜缓存时才在后台
+    // 强制刷新，刚发布的 runtime 仍不用等六小时 TTL，也不会在冷启动时连发两次请求。
+    void (async () => {
+      const cached = await loadPackIndex(false);
+      if (!disposed && cached?.cached) void loadPackIndex(true);
+    })();
     void loadUpstream();
     void api.packTasks().then(setPackTasks).catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
   }, []);
 
   useEffect(() => {

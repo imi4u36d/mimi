@@ -67,6 +67,9 @@ pub struct PackIndexView {
     pub updated_at: u64,
     pub available: bool,
     pub error: Option<String>,
+    /// True when a fresh local cache answered without attempting the network;
+    /// the UI can show it immediately and refresh in the background.
+    pub cached: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -170,6 +173,7 @@ impl PackInstaller {
                     updated_at: loaded.generated_at,
                     available,
                     error,
+                    cached: loaded.cached,
                 }
             }
             Err(error) => PackIndexView {
@@ -180,6 +184,7 @@ impl PackInstaller {
                 updated_at: 0,
                 available: false,
                 error: Some(error),
+                cached: false,
             },
         }
     }
@@ -399,6 +404,8 @@ struct LoadedIndex {
     sources: Vec<String>,
     note: Option<String>,
     generated_at: u64,
+    /// See `PackIndexView::cached`.
+    cached: bool,
 }
 
 struct FetchedIndex {
@@ -499,6 +506,9 @@ async fn load_remote_index(support: &Path, force: bool) -> Result<LoadedIndex, S
                 "{}；刷新失败，继续使用缓存",
                 failure_note(&failures)
             ));
+            // This call already tried the network and failed; do not ask the
+            // caller to immediately force another attempt.
+            loaded.cached = false;
             return Ok(loaded);
         }
         return Err(failure_note(&failures));
@@ -575,6 +585,7 @@ fn merge_indexes(mut fetched: Vec<FetchedIndex>, failures: &[(&str, String)]) ->
         sources,
         note: (!failures.is_empty()).then(|| failure_note(failures)),
         generated_at,
+        cached: false,
     }
 }
 
@@ -643,6 +654,7 @@ fn read_cached_index(cache: &Path, sources_cache: &Path, max_age: Duration) -> O
         loaded.sources = sources;
     }
     loaded.source = format!("{}（缓存）", loaded.source);
+    loaded.cached = true;
     Some(loaded)
 }
 
@@ -690,6 +702,7 @@ fn parse_index(text: &str, base: Option<String>, source: String) -> Result<Loade
         sources,
         note: None,
         generated_at: index.generated_at,
+        cached: false,
     })
 }
 
@@ -1201,6 +1214,28 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("网页而不是 JSON"), "{error}");
+    }
+
+    #[test]
+    fn cached_remote_index_is_marked_for_stale_while_revalidate() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-pack-cache-{}", uuid::Uuid::new_v4()));
+        let cache = dir.join("pack-index.remote.json");
+        let sources = dir.join("pack-index.remote.sources");
+        let loaded = parse_index(
+            r#"{"schemaVersion":1,"generatedAt":10,"engines":{"splash":[
+                {"version":"1.7.5","url":"a.tar.gz","sha256":"aa","bytes":1}
+            ]}}"#,
+            Some("https://packs.example.com".into()),
+            "https://packs.example.com/pack-index.json".into(),
+        )
+        .unwrap();
+        assert!(!loaded.cached);
+        write_cached_index(&cache, &sources, &loaded);
+        let read = read_cached_index(&cache, &sources, Duration::from_secs(60)).unwrap();
+        assert!(read.cached);
+        assert!(read.source.contains("缓存"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
