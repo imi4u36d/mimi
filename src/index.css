@@ -765,8 +765,9 @@ textarea {
   .shimmer-label,
   .progress-drift,
   .overview-aura-live,
-  .welcome-wash,
-  .welcome-wash-sheet,
+  .welcome-aura,
+  .welcome-aura::before,
+  .welcome-aura::after,
   .welcome-char {
     animation: none !important;
   }
@@ -895,43 +896,86 @@ html.glass-repaint .glass-scrim-soft {
   background-image: none;
 }
 
-/* ——— 空态问候：水彩浸染 + 逐字入场 ——— */
-.welcome-wash {
+/* ——— 空态问候：轻量极光呼吸 + 逐字入场 ——— */
+.welcome-aura {
+  --aura-core: var(--accent);
+  --aura-light: color-mix(in oklab, var(--accent) 62%, #ffffff);
+  --aura-deep: color-mix(in oklab, var(--accent) 82%, #000000);
   position: absolute;
   left: 50%;
-  top: 36%;
-  width: min(920px, 88%);
-  height: min(580px, 72%);
+  top: 46%;
+  width: min(1180px, 94%);
+  height: min(780px, 92%);
   z-index: 0;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  animation: welcome-wash-breathe 3.8s ease-in-out infinite;
+  will-change: transform;
+  animation: welcome-aura-breathe 7.5s ease-in-out infinite;
+}
+
+@supports (color: oklch(from red l c h)) {
+  .welcome-aura {
+    --aura-light: oklch(from var(--accent) calc(l + 0.08) calc(c * 0.85) calc(h + 24));
+    --aura-deep: oklch(from var(--accent) calc(l - 0.04) calc(c * 1.05) calc(h - 22));
+  }
+}
+
+.welcome-aura::before,
+.welcome-aura::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   will-change: transform;
 }
 
-@keyframes welcome-wash-breathe {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(0.95);
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.07);
-  }
+.welcome-aura::before {
+  background:
+    radial-gradient(
+      ellipse 40% 38% at 50% 50%,
+      color-mix(in oklab, var(--aura-core) 40%, transparent) 0%,
+      color-mix(in oklab, var(--aura-core) 20%, transparent) 36%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 30% 34% at 37% 55%,
+      color-mix(in oklab, var(--aura-light) 26%, transparent) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 28% 32% at 63% 43%,
+      color-mix(in oklab, var(--aura-deep) 26%, transparent) 0%,
+      transparent 72%
+    );
+  animation: welcome-aura-drift-a 11s ease-in-out infinite;
+}
+
+.welcome-aura::after {
+  background:
+    radial-gradient(
+      ellipse 34% 32% at 55% 47%,
+      color-mix(in oklab, var(--aura-deep) 24%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 24% 28% at 42% 42%,
+      color-mix(in oklab, var(--aura-light) 18%, transparent) 0%,
+      transparent 74%
+    );
+  animation: welcome-aura-drift-b 15s ease-in-out -4s infinite;
 }
 
 .welcome-grain {
   position: absolute;
   left: 50%;
-  top: 36%;
-  width: min(920px, 88%);
-  height: min(580px, 72%);
+  top: 46%;
+  width: min(1180px, 94%);
+  height: min(780px, 92%);
   z-index: 0;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  background-image: url("./assets/wash-noise.png");
+  background-image: url("./assets/wash-noise-light.png");
   background-size: 64px 64px;
-  mix-blend-mode: overlay;
-  opacity: 0.45;
   -webkit-mask-image: radial-gradient(
     ellipse 50% 50% at 50% 50%,
     #000 25%,
@@ -946,96 +990,37 @@ html.glass-repaint .glass-scrim-soft {
   );
 }
 
-.welcome-wash-sheet {
-  position: absolute;
-  inset: 0;
-  transform-origin: 50% 50%;
-  will-change: transform;
+.dark .welcome-grain {
+  background-image: url("./assets/wash-noise-dark.png");
 }
 
-.welcome-wash-a {
-  opacity: 0.95;
-  animation: welcome-wash-flow-a 9s ease-in-out infinite;
-}
-
-.welcome-wash-b {
-  opacity: 0.78;
-  animation: welcome-wash-flow-b 12s ease-in-out -3s infinite;
-}
-
-.welcome-wash-sheet svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.welcome-pigment-main {
-  fill: var(--accent);
-  fill-opacity: 0.11;
-}
-
-.welcome-pigment-light {
-  fill: color-mix(in oklab, var(--accent) 58%, #ffffff);
-  fill-opacity: 0.13;
-}
-
-.welcome-pigment-deep {
-  fill: color-mix(in oklab, var(--accent) 82%, #000000);
-  fill-opacity: 0.1;
-}
-
-@supports (fill: oklch(from red l c h)) {
-  .welcome-pigment-light {
-    fill: oklch(from var(--accent) calc(l + 0.1) calc(c * 0.8) calc(h + 22));
-  }
-
-  .welcome-pigment-deep {
-    fill: oklch(from var(--accent) calc(l - 0.05) calc(c * 0.9) calc(h - 20));
-  }
-}
-
-.dark .welcome-pigment-main {
-  fill-opacity: 0.12;
-}
-
-.dark .welcome-pigment-light {
-  fill-opacity: 0.08;
-}
-
-.dark .welcome-pigment-deep {
-  fill-opacity: 0.07;
-}
-
-@keyframes welcome-wash-flow-a {
+@keyframes welcome-aura-breathe {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(-2.5deg) skewX(-3deg) scale(1.06, 0.92);
-  }
-  25% {
-    transform: translate3d(3.2%, -2%, 0) rotate(3.2deg) skewX(4deg) scale(0.91, 1.13);
+    transform: translate(-50%, -50%) scale(0.96);
   }
   50% {
-    transform: translate3d(-2.8%, 2.4%, 0) rotate(-1.8deg) skewX(-4.5deg) scale(1.13, 0.89);
-  }
-  75% {
-    transform: translate3d(-1.6%, -2.4%, 0) rotate(3.4deg) skewX(2.5deg) scale(0.95, 1.07);
+    transform: translate(-50%, -50%) scale(1.05);
   }
 }
 
-@keyframes welcome-wash-flow-b {
+@keyframes welcome-aura-drift-a {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(2.5deg) skewY(2.5deg) scale(0.94, 1.09);
+    transform: translate3d(-2%, 1%, 0) rotate(-4deg) scale(1.02, 0.96);
   }
-  30% {
-    transform: translate3d(-3.2%, 2.4%, 0) rotate(-3.5deg) skewY(-4deg) scale(1.13, 0.89);
+  50% {
+    transform: translate3d(2%, -2%, 0) rotate(4deg) scale(0.96, 1.06);
   }
-  60% {
-    transform: translate3d(2.8%, -2%, 0) rotate(2deg) skewY(4.5deg) scale(0.89, 1.15);
+}
+
+@keyframes welcome-aura-drift-b {
+  0%,
+  100% {
+    transform: translate3d(1.5%, -1%, 0) rotate(3deg) scale(1.04, 0.98);
   }
-  80% {
-    transform: translate3d(2%, 2.4%, 0) rotate(-2.5deg) skewY(-2.5deg) scale(1.07, 0.94);
+  50% {
+    transform: translate3d(-1.5%, 2%, 0) rotate(-3deg) scale(0.97, 1.03);
   }
 }
 
