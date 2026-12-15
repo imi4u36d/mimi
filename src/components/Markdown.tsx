@@ -204,7 +204,7 @@ function isReducedMotion(): boolean {
  * - 挂载时以当前长度起步，切回进行中的对话不会重头播放；
  * - 积压越长推进越快（约 75ms 时间常数），同时保证代理对与 Markdown 重复定界符不半截撕裂。
  */
-function useSmoothStream(target: string): string {
+function useSmoothStream(target: string, streaming: boolean): string {
   const reduced = isReducedMotion();
   const [displayedLength, setDisplayedLength] = useState(target.length);
   const displayedRef = useRef(target.length);
@@ -216,7 +216,7 @@ function useSmoothStream(target: string): string {
   targetRef.current = target;
 
   useEffect(() => {
-    if (reduced) {
+    if (!streaming || reduced) {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -300,7 +300,7 @@ function useSmoothStream(target: string): string {
     };
 
     rafRef.current = window.requestAnimationFrame(stepFrame);
-  }, [target, reduced]);
+  }, [target, reduced, streaming]);
 
   useEffect(() => {
     return () => {
@@ -311,7 +311,7 @@ function useSmoothStream(target: string): string {
     };
   }, []);
 
-  if (reduced) return target;
+  if (!streaming || reduced) return target;
   return displayedLength >= target.length ? target : target.slice(0, displayedLength);
 }
 
@@ -332,22 +332,36 @@ function renderMarkdown(text: string): ReactNode {
   );
 }
 
-function StreamingMarkdown({
+/// 历史长正文按块渲染的下限。流式正文本来就按块渲染，完成的瞬间只要外层组件不变，
+/// 块列表与文本都能原样复用；这条下限只决定从未流式过的长消息是否也拆块。
+const BLOCK_RENDER_MIN_CHARS = 8_000;
+
+/// 引用式链接定义与脚注定义依赖整篇文档的上下文：按块解析会把定义留在自己那一块，
+/// 落到结果上就是链接/脚注不再解析。这类正文一律整段解析（它们也极少出现在长回答里）。
+const DOCUMENT_CONTEXT = /(^|\n) {0,3}\[[^\]]+\]:/;
+
+/**
+ * 流式与已完成消息共用同一棵块树。流式结束只把外层 `md-streaming` 类去掉，
+ * `MarkdownBlock` 的 props 与 key 都没变，memo 命中、DOM 原地复用，不再整段重解析。
+ */
+function MarkdownBlocks({
   text,
+  streaming,
   onRender,
 }: {
   text: string;
+  streaming: boolean;
   onRender?: () => void;
 }) {
-  const visibleText = useSmoothStream(text);
+  const visibleText = useSmoothStream(text, streaming);
   const blocks = useMemo(() => splitMarkdownBlocks(visibleText), [visibleText]);
 
   useLayoutEffect(() => {
-    onRender?.();
-  }, [visibleText, onRender]);
+    if (streaming) onRender?.();
+  }, [visibleText, streaming, onRender]);
 
   return (
-    <div className="md md-streaming">
+    <div className={streaming ? "md md-streaming" : "md"}>
       {blocks.map((block, index) => (
         <MarkdownBlock key={index} text={block} />
       ))}
@@ -364,8 +378,20 @@ export const MarkdownView = memo(function MarkdownView({
   streaming?: boolean;
   onRender?: () => void;
 }) {
-  if (streaming) {
-    return <StreamingMarkdown text={text} onRender={onRender} />;
+  // 一旦在流式态挂载过，完成后继续留在块渲染路径上，确保 React 复用同一棵树；
+  // 只有引用式定义这种依赖整篇上下文的正文才回退到整段渲染。
+  const streamedRef = useRef(streaming);
+  if (streaming) streamedRef.current = true;
+  const documentContext = DOCUMENT_CONTEXT.test(text);
+
+  if (streaming || (streamedRef.current && !documentContext)) {
+    return (
+      <MarkdownBlocks text={text} streaming={streaming} onRender={onRender} />
+    );
+  }
+
+  if (text.length >= BLOCK_RENDER_MIN_CHARS && !documentContext) {
+    return <MarkdownBlocks text={text} streaming={false} />;
   }
 
   let body = markdownCache.get(text);

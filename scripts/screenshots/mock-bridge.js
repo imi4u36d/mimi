@@ -50,6 +50,7 @@
       updatedAt: Math.floor(Date.now() / 1000),
       available: false,
       error: null,
+      cached: false,
     }),
     check_upstream_updates: () => [],
     repo_installs: () => [],

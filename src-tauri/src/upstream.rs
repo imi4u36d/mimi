@@ -11,6 +11,7 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::logs::now_seconds;
+use crate::paths::Paths;
 use crate::state::AppState;
 
 const CACHE_SECONDS: f64 = 6.0 * 3600.0;
@@ -49,7 +51,7 @@ pub struct UpstreamStatus {
     pub cached: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct CacheEntry {
     release: Option<UpstreamRelease>,
     checked_at: f64,
@@ -59,24 +61,43 @@ struct CacheEntry {
 pub struct UpstreamChecker {
     cache: Mutex<BTreeMap<String, CacheEntry>>,
     client: reqwest::Client,
-}
-
-impl Default for UpstreamChecker {
-    fn default() -> Self {
-        Self::new()
-    }
+    cache_path: PathBuf,
 }
 
 impl UpstreamChecker {
-    pub fn new() -> Self {
+    pub fn new(paths: &Paths) -> Self {
+        let cache_path = paths.upstream_cache_file();
+        let cache = std::fs::read_to_string(&cache_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, CacheEntry>>(&text).ok())
+            .unwrap_or_default();
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            cache: Mutex::new(BTreeMap::new()),
+            cache: Mutex::new(cache),
             client,
+            cache_path,
+        }
+    }
+
+    fn save_cache(&self, cache: &BTreeMap<String, CacheEntry>) {
+        let Ok(text) = serde_json::to_string(cache) else {
+            return;
+        };
+        if let Some(parent) = self.cache_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let temporary = self
+            .cache_path
+            .with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
+        if std::fs::write(&temporary, text).is_err() {
+            return;
+        }
+        if std::fs::rename(&temporary, &self.cache_path).is_err() {
+            let _ = std::fs::remove_file(&temporary);
         }
     }
 
@@ -128,14 +149,18 @@ impl UpstreamChecker {
 
         match self.fetch(&repository).await {
             Ok(release) => {
-                self.cache.lock().insert(
-                    repository.clone(),
-                    CacheEntry {
-                        release: Some(release.clone()),
-                        checked_at: now,
-                        error: None,
-                    },
-                );
+                {
+                    let mut cache = self.cache.lock();
+                    cache.insert(
+                        repository.clone(),
+                        CacheEntry {
+                            release: Some(release.clone()),
+                            checked_at: now,
+                            error: None,
+                        },
+                    );
+                    self.save_cache(&cache);
+                }
                 Some(status_for(
                     engine,
                     &repository,
@@ -717,7 +742,14 @@ mod tests {
                 socket.write_all(response.as_bytes()).await.unwrap();
             }
         });
-        let checker = UpstreamChecker::new();
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-upstream-test-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let checker = UpstreamChecker::new(&paths);
         let release = checker
             .fetch_with_bases(
                 "acme/engine",
@@ -728,5 +760,49 @@ mod tests {
             .unwrap();
         assert_eq!(release.version, "1.4.10");
         server.await.unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cache_survives_restart_without_losing_release() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-upstream-cache-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let release = UpstreamRelease {
+            version: "1.4.10".into(),
+            tag: "v1.4.10".into(),
+            page_url: "https://example.com/1.4.10".into(),
+            ..UpstreamRelease::default()
+        };
+        {
+            let checker = UpstreamChecker::new(&paths);
+            let mut cache = checker.cache.lock();
+            cache.insert(
+                "acme/engine".into(),
+                CacheEntry {
+                    release: Some(release),
+                    checked_at: 123.0,
+                    error: None,
+                },
+            );
+            checker.save_cache(&cache);
+        }
+        let checker = UpstreamChecker::new(&paths);
+        let cache = checker.cache.lock();
+        let entry = cache.get("acme/engine").expect("cache entry");
+        assert_eq!(
+            entry
+                .release
+                .as_ref()
+                .map(|release| release.version.as_str()),
+            Some("1.4.10")
+        );
+        assert_eq!(entry.checked_at, 123.0);
+        drop(cache);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
