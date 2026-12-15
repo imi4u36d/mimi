@@ -92,6 +92,7 @@ interface Payloads {
     assistant: ChatMessage;
   };
   "chat://phase": { threadId: string; turnId: string; phase: string };
+  "chat://thread-title": { threadId: string; title: string };
   "chat://threads": ChatSnapshot;
   "chat://speech": {
     threadId: string;
@@ -764,10 +765,7 @@ export const useApp = create<AppStore>((set, get) => ({
           : [
               {
                 id: payload.threadId,
-                title:
-                  payload.title ||
-                  payload.user.content.trim().slice(0, 28) ||
-                  i18n.t("app.newChat"),
+                title: payload.title ?? "",
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: payload.workspaceId ?? null,
@@ -950,6 +948,23 @@ export const useApp = create<AppStore>((set, get) => ({
             [payload.turnId]: {
               ...current,
               speech: [...current.speech, { path: payload.path, note: payload.note }],
+            },
+          },
+        });
+      }),
+      on<Payloads["chat://thread-title"]>("chat://thread-title", (payload) => {
+        const { snapshot } = get();
+        if (!snapshot) return;
+        set({
+          snapshot: {
+            ...snapshot,
+            chat: {
+              ...snapshot.chat,
+              threads: snapshot.chat.threads.map((thread) =>
+                thread.id === payload.threadId && !thread.title.trim()
+                  ? { ...thread, title: payload.title }
+                  : thread,
+              ),
             },
           },
         });
@@ -1311,7 +1326,7 @@ export const useApp = create<AppStore>((set, get) => ({
           : [
               {
                 id: receipt.threadId,
-                title: receipt.user.content.slice(0, 28) || i18n.t("app.newChat"),
+                title: "",
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: receipt.workspaceId ?? workspaceId ?? null,
@@ -1398,7 +1413,7 @@ export const useApp = create<AppStore>((set, get) => ({
           : [
               {
                 id: receipt.threadId,
-                title: receipt.user.content.slice(0, 28) || i18n.t("app.newChat"),
+                title: "",
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: receipt.workspaceId ?? workspaceId ?? null,

@@ -478,10 +478,8 @@ export function ChatPage() {
   const workspaceName = activeThread?.workspaceId
     ? workspaces.find((workspace) => workspace.path === activeThread.workspaceId)?.name ?? null
     : null;
-  const firstUser = conversation.find((message) => message.role === "user");
-  // 还没有标题的新对话不显示占位标题，页头留空。
-  const threadTitle =
-    activeThread?.title?.trim() || firstUser?.content.trim().slice(0, 32) || "";
+  // 标题只在首轮对话结束后由模型生成；会话开始前页头留空。
+  const threadTitle = activeThread?.title?.trim() || "";
 
   return (
     // 历史面板贴着对话区左缘展开，和对话内容并排而不是盖在上面：

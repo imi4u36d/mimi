@@ -366,7 +366,7 @@ function ThreadRow({
         type="button"
         onClick={onOpen}
         onContextMenu={(event) => onMenu(event, true)}
-        title={thread.title || t("chat.newChat")}
+        title={thread.title || "…"}
         className={cx(
           "flex h-[31px] w-full items-center gap-1.5 rounded-[8px] pl-2.5 pr-2 text-left text-[12.5px] transition-colors duration-150 tactile",
           active
@@ -380,7 +380,7 @@ function ThreadRow({
         {thread.pinnedAt ? (
           <Icon name="pin" size={10} className="shrink-0 text-ink3" />
         ) : null}
-        <span className="truncate">{thread.title || t("chat.newChat")}</span>
+        <span className="truncate">{thread.title || "…"}</span>
         {streaming ? (
           <span
             className="breathing-dot h-[6px] w-[6px] shrink-0 rounded-full bg-accent"
