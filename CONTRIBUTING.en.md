@@ -104,6 +104,11 @@ Types: `feat` / `fix` / `refactor` / `perf` / `test` / `docs` / `chore` / `build
 One commit does one thing. Large mechanical diffs such as formatting or renames go
 in their own commit so `git blame --ignore-rev` can skip them.
 
+Every new feature, fix, or optimization must start from a fresh branch off the
+latest `origin/main` (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`).
+Do all work and commits on that branch, then push and open a PR. Never modify
+`main` directly — no working-tree edits, commits, or pushes.
+
 ## Version
 
 `VERSION` is the only source of truth. Do not hardcode a version in any script —
