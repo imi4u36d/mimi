@@ -6,7 +6,16 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../components/Icon";
-import { Button, Empty, IconButton, LocalImage, Modal, Segmented, cx } from "../components/ui";
+import {
+  Button,
+  Empty,
+  IconButton,
+  LocalImage,
+  Modal,
+  PanelToolbar,
+  Segmented,
+  cx,
+} from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { shortModel } from "../lib/format";
 import { useApp } from "../store";
@@ -107,7 +116,33 @@ export function GalleryPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-[1180px] space-y-4 px-1 pb-8 pt-0.5">
-        <div className="settings-card flex items-center justify-between gap-3 rounded-[14px] px-4 py-2.5">
+        <PanelToolbar
+          actions={
+            <>
+              <span className="num font-mono text-[11.5px] font-medium text-ink3">
+                {t(tab === "image" ? "gallery.imageCount" : "gallery.videoCount", {
+                  count: visible.length,
+                })}
+              </span>
+              <IconButton
+                size="iconSm"
+                variant="ghost"
+                icon="refresh"
+                label={t("gallery.refresh")}
+                onClick={() => void refresh()}
+              />
+              <IconButton
+                size="iconSm"
+                variant="ghost"
+                icon="folder"
+                label={t("gallery.openSupportDir")}
+                onClick={() => {
+                  if (supportDir) void api.revealPath(supportDir);
+                }}
+              />
+            </>
+          }
+        >
           <Segmented
             value={tab}
             onChange={setTab}
@@ -116,28 +151,7 @@ export function GalleryPage() {
               { value: "video", label: t("gallery.tabVideos") },
             ]}
           />
-          <div className="flex items-center gap-2">
-            <span className="num font-mono text-[11.5px] font-medium text-ink3">
-              {t(tab === "image" ? "gallery.imageCount" : "gallery.videoCount", { count: visible.length })}
-            </span>
-            <IconButton
-              size="iconSm"
-              variant="ghost"
-              icon="refresh"
-              label={t("gallery.refresh")}
-              onClick={() => void refresh()}
-            />
-            <IconButton
-              size="iconSm"
-              variant="ghost"
-              icon="folder"
-              label={t("gallery.openSupportDir")}
-              onClick={() => {
-                if (supportDir) void api.revealPath(supportDir);
-              }}
-            />
-          </div>
-        </div>
+        </PanelToolbar>
 
         {visible.length === 0 ? (
           <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-[14px] animate-fade-up">

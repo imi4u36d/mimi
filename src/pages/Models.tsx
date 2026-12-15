@@ -27,6 +27,7 @@ import {
   MenuDivider,
   MenuItem,
   Modal,
+  PanelToolbar,
   Pill,
   Progress,
   SearchInput,
@@ -67,7 +68,6 @@ const CAPABILITY_LABELS: Record<string, string> = {
 };
 
 const CAPABILITY_FILTERS = [
-  { id: "all", labelKey: "models.all" },
   { id: "chat", labelKey: "models.capChat" },
   { id: "vision", labelKey: "models.capVision" },
   { id: "image", labelKey: "models.capImage" },
@@ -93,7 +93,6 @@ function capabilityNames(model: ModelRow): string[] {
 export function ModelsPage() {
   const { t } = useTranslation();
   const engines = useApp((state) => state.snapshot?.engines) ?? [];
-  const supportDir = useApp((state) => state.snapshot?.supportDir);
   const downloads = useApp((state) => state.snapshot?.downloads) ?? [];
   const selectedEngineId = useApp((state) => state.selectedEngine);
   const selectEngine = useApp((state) => state.selectEngine);
@@ -193,10 +192,6 @@ export function ModelsPage() {
     (task) => task.state === "downloading" || task.state === "pending",
   );
   const totalModels = installed.reduce((count, engine) => count + engine.models.length, 0);
-  const totalBytes = installed.reduce(
-    (sum, engine) => sum + engine.models.reduce((bytesSum, model) => bytesSum + model.bytes, 0),
-    0,
-  );
 
   const useModel = async (engine: EngineView, model: ModelRow) => {
     // Image models are a drawing capability, not chat weights: using one only
@@ -298,78 +293,40 @@ export function ModelsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
-        {/* Masthead & Scope */}
-        <section className="settings-card rounded-[14px] px-5 pt-4 pb-0">
-          <header className="shrink-0 border-b border-line/70 pb-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3.5">
-                <span
-                  className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px]"
-                  style={{
-                    color: "var(--accent)",
-                    background: "color-mix(in oklab, var(--accent) 11%, transparent)",
-                  }}
-                >
-                  <Icon name="models" size={20} />
-                </span>
-                <div className="min-w-0">
-                  <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
-                    {t("models.pageTitle")}
-                  </h1>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
-                    <span className="num">
-                      {t("models.engineCount", { count: installed.length })}
-                    </span>
-                    <span className="text-ink3/50">·</span>
-                    <span className="num">{t("models.localModelCount", { count: totalModels })}</span>
-                    <span className="text-ink3/50">·</span>
-                    <span className="font-mono">{bytes(totalBytes)}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
-                {downloads.length ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={wholeDownloading ? undefined : "download"}
-                    onClick={() => setDownloadsOpen(true)}
-                  >
-                    {wholeDownloading ? <Spinner size={11} /> : null}
-                    {t("models.downloadCenter")}
-                    {activeTasks.length ? ` ${activeTasks.length}` : ""}
-                  </Button>
-                ) : null}
+        <PanelToolbar
+          actions={
+            <>
+              {downloads.length ? (
                 <Button
-                  size="sm"
-                  variant="primary"
-                  icon="download"
-                  onClick={() => setHubOpen(true)}
+                  size="xs"
+                  variant="secondary"
+                  icon={wholeDownloading ? undefined : "download"}
+                  onClick={() => setDownloadsOpen(true)}
                 >
-                  {t("models.modelHub")}
+                  {wholeDownloading ? <Spinner size={11} /> : null}
+                  {t("models.downloadCenter")}
+                  {activeTasks.length ? ` ${activeTasks.length}` : ""}
                 </Button>
-                <IconButton
-                  size="sm"
-                  variant="secondary"
-                  icon="refresh"
-                  label={t("models.refresh")}
-                  onClick={() => void refresh()}
-                />
-                <IconButton
-                  size="sm"
-                  variant="secondary"
-                  icon="folder"
-                  label={t("models.openSupportDir")}
-                  onClick={() => {
-                    if (supportDir) void api.revealPath(supportDir);
-                  }}
-                />
-              </div>
-            </div>
-          </header>
-
-          {/* Scope */}
-          <nav className="flex shrink-0 flex-wrap items-center gap-0.5">
+              ) : null}
+              <Button
+                size="xs"
+                variant="primary"
+                icon="download"
+                onClick={() => setHubOpen(true)}
+              >
+                {t("models.modelHub")}
+              </Button>
+              <IconButton
+                size="iconSm"
+                variant="ghost"
+                icon="refresh"
+                label={t("models.refresh")}
+                onClick={() => void refresh()}
+              />
+            </>
+          }
+        >
+          <nav className="flex min-w-0 flex-wrap items-center gap-1">
             <ScopeButton
               active={scope === "all"}
               label={t("models.all")}
@@ -397,7 +354,7 @@ export function ModelsPage() {
               );
             })}
           </nav>
-        </section>
+        </PanelToolbar>
 
         {installed.length === 0 ? (
           <Empty
@@ -422,27 +379,25 @@ export function ModelsPage() {
                 placeholder={t("models.searchModels")}
                 containerClassName="w-[200px]"
               />
-              <div className="flex flex-wrap items-center gap-1">
-                {CAPABILITY_FILTERS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setCapability(item.id)}
-                    className={cx(
-                      "inline-flex h-[24px] items-center rounded-full px-2.5 text-[11px] transition-colors duration-150",
-                      capability === item.id
-                        ? "tactile-keycap font-medium text-ink"
-                        : "text-ink3 hover:text-ink2",
-                    )}
-                  >
-                    {t(item.labelKey)}
-                  </button>
-                ))}
-              </div>
-              <span className="ml-auto num font-mono text-[11px] text-ink3">
-                {filteredPairs.length}
-                {filteredPairs.length === totalModels && scope === "all" ? "" : ` / ${totalModels}`}
-              </span>
+              <Select
+                size="sm"
+                icon="filter"
+                value={capability}
+                onChange={setCapability}
+                className="w-[124px]"
+                options={[
+                  { value: "all", label: t("models.capAll") },
+                  ...CAPABILITY_FILTERS.map((item) => ({
+                    value: item.id,
+                    label: t(item.labelKey),
+                  })),
+                ]}
+              />
+              {filteredPairs.length !== pairs.length ? (
+                <span className="ml-auto num font-mono text-[11px] text-ink3">
+                  {filteredPairs.length} / {pairs.length}
+                </span>
+              ) : null}
             </div>
 
             {/* Library */}
@@ -688,8 +643,8 @@ function ScopeButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "relative inline-flex h-[38px] items-center gap-2 px-2.5 text-[12px] transition-colors duration-150",
-        active ? "font-semibold text-ink" : "text-ink2 hover:text-ink",
+        "inline-flex h-[24px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] transition-colors duration-150",
+        active ? "tactile-keycap font-medium text-ink" : "text-ink2 hover:text-ink",
         disabled && "cursor-default opacity-40 hover:text-ink2",
       )}
     >
@@ -713,9 +668,6 @@ function ScopeButton({
           style={{ backgroundColor: "var(--good)" }}
           title={t("models.engineRunning")}
         />
-      ) : null}
-      {active ? (
-        <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-accent" />
       ) : null}
     </button>
   );
