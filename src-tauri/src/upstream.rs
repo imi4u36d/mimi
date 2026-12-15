@@ -11,6 +11,8 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +21,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::engine::descriptor::{catalog, EngineDescriptor};
 use crate::logs::now_seconds;
+use crate::paths::Paths;
 use crate::state::AppState;
 
 const CACHE_SECONDS: f64 = 6.0 * 3600.0;
@@ -49,7 +53,7 @@ pub struct UpstreamStatus {
     pub cached: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct CacheEntry {
     release: Option<UpstreamRelease>,
     checked_at: f64,
@@ -59,41 +63,103 @@ struct CacheEntry {
 pub struct UpstreamChecker {
     cache: Mutex<BTreeMap<String, CacheEntry>>,
     client: reqwest::Client,
-}
-
-impl Default for UpstreamChecker {
-    fn default() -> Self {
-        Self::new()
-    }
+    cache_path: PathBuf,
+    /// Guards against multiple background revalidations racing each other.
+    refreshing: AtomicBool,
+    /// Serializes network refreshes; background and forced checks share it.
+    refresh_lock: tokio::sync::Mutex<()>,
 }
 
 impl UpstreamChecker {
-    pub fn new() -> Self {
+    pub fn new(paths: &Paths) -> Self {
+        let cache_path = paths.upstream_cache_file();
+        let cache = std::fs::read_to_string(&cache_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, CacheEntry>>(&text).ok())
+            .unwrap_or_default();
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            cache: Mutex::new(BTreeMap::new()),
+            cache: Mutex::new(cache),
             client,
+            cache_path,
+            refreshing: AtomicBool::new(false),
+            refresh_lock: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    fn save_cache(&self, cache: &BTreeMap<String, CacheEntry>) {
+        let Ok(text) = serde_json::to_string(cache) else {
+            return;
+        };
+        if let Some(parent) = self.cache_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let temporary = self
+            .cache_path
+            .with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
+        if std::fs::write(&temporary, text).is_err() {
+            return;
+        }
+        if std::fs::rename(&temporary, &self.cache_path).is_err() {
+            let _ = std::fs::remove_file(&temporary);
         }
     }
 
     /// One GitHub probe per engine. A successful answer is cached for six hours;
     /// a failed probe keeps the previous answer so a transient 403 does not make
     /// a known update disappear.
+    ///
+    /// With `force = false`, a cached release is returned immediately even when
+    /// stale; stale or missing engine entries are refreshed in the background
+    /// and announced via `upstream://changed`. A cold cache still waits for the
+    /// first response because there is nothing useful to show yet.
     pub async fn check_all(&self, state: &Arc<AppState>, force: bool) -> Vec<UpstreamStatus> {
+        if !force {
+            let now = now_seconds();
+            let cache = self.cache.lock().clone();
+            let (rows, stale) =
+                cached_statuses_from(&cache, now, |engine| installed_versions(state, &engine.id));
+            if !rows.is_empty() {
+                if stale {
+                    self.spawn_refresh(state);
+                }
+                return rows;
+            }
+        }
+        self.refresh_all(state).await
+    }
+
+    async fn refresh_all(&self, state: &Arc<AppState>) -> Vec<UpstreamStatus> {
+        let _guard = self.refresh_lock.lock().await;
         // Four engines checking in parallel keeps an offline network from
         // turning one page visit into four consecutive 20-second timeouts.
-        let checks = crate::engine::descriptor::catalog()
+        let checks = catalog()
             .into_iter()
-            .map(|engine| async move { self.check_one(state, &engine, force).await });
+            .map(|engine| async move { self.check_one(state, &engine, true).await });
         futures_util::future::join_all(checks)
             .await
             .into_iter()
             .flatten()
             .collect()
+    }
+
+    fn spawn_refresh(&self, state: &Arc<AppState>) {
+        if self.refreshing.swap(true, AtomicOrdering::AcqRel) {
+            return;
+        }
+        let state = Arc::clone(state);
+        tokio::spawn(async move {
+            let rows = state.upstream.refresh_all(&state).await;
+            state
+                .upstream
+                .refreshing
+                .store(false, AtomicOrdering::Release);
+            state.emit("upstream://changed", rows);
+        });
     }
 
     async fn check_one(
@@ -102,17 +168,14 @@ impl UpstreamChecker {
         engine: &crate::engine::descriptor::EngineDescriptor,
         force: bool,
     ) -> Option<UpstreamStatus> {
-        let repository = engine
-            .upstream_repository
-            .clone()
-            .unwrap_or_else(|| engine.id.clone());
+        let repository = repository_for(engine);
         let installed = installed_versions(state, &engine.id);
         let now = now_seconds();
 
         if !force {
             let cached = self.cache.lock().get(&repository).cloned();
             if let Some(cached) = cached {
-                if cached.release.is_some() && now - cached.checked_at < CACHE_SECONDS {
+                if cache_entry_fresh(&cached, now) {
                     return Some(status_for(
                         engine,
                         &repository,
@@ -128,14 +191,18 @@ impl UpstreamChecker {
 
         match self.fetch(&repository).await {
             Ok(release) => {
-                self.cache.lock().insert(
-                    repository.clone(),
-                    CacheEntry {
-                        release: Some(release.clone()),
-                        checked_at: now,
-                        error: None,
-                    },
-                );
+                {
+                    let mut cache = self.cache.lock();
+                    cache.insert(
+                        repository.clone(),
+                        CacheEntry {
+                            release: Some(release.clone()),
+                            checked_at: now,
+                            error: None,
+                        },
+                    );
+                    self.save_cache(&cache);
+                }
                 Some(status_for(
                     engine,
                     &repository,
@@ -320,6 +387,52 @@ impl UpstreamChecker {
             .await
             .map_err(|error| format!("GitHub API 响应解析失败：{error}"))
     }
+}
+
+fn repository_for(engine: &EngineDescriptor) -> String {
+    engine
+        .upstream_repository
+        .clone()
+        .unwrap_or_else(|| engine.id.clone())
+}
+
+fn cache_entry_fresh(entry: &CacheEntry, now: f64) -> bool {
+    entry.release.is_some() && now - entry.checked_at < CACHE_SECONDS
+}
+
+/// Builds the rows served immediately from cache, plus whether any catalog
+/// engine is missing or stale and therefore needs a background revalidation.
+fn cached_statuses_from(
+    cache: &BTreeMap<String, CacheEntry>,
+    now: f64,
+    mut installed_for: impl FnMut(&EngineDescriptor) -> Vec<String>,
+) -> (Vec<UpstreamStatus>, bool) {
+    let mut rows = Vec::new();
+    let mut stale = false;
+    for engine in catalog() {
+        let repository = repository_for(&engine);
+        let Some(entry) = cache.get(&repository) else {
+            stale = true;
+            continue;
+        };
+        let Some(release) = entry.release.clone() else {
+            stale = true;
+            continue;
+        };
+        if !cache_entry_fresh(entry, now) {
+            stale = true;
+        }
+        rows.push(status_for(
+            &engine,
+            &repository,
+            installed_for(&engine),
+            Some(release),
+            entry.error.clone(),
+            entry.checked_at,
+            true,
+        ));
+    }
+    (rows, stale)
 }
 
 fn installed_versions(state: &AppState, engine: &str) -> Vec<String> {
@@ -717,7 +830,14 @@ mod tests {
                 socket.write_all(response.as_bytes()).await.unwrap();
             }
         });
-        let checker = UpstreamChecker::new();
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-upstream-test-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let checker = UpstreamChecker::new(&paths);
         let release = checker
             .fetch_with_bases(
                 "acme/engine",
@@ -728,5 +848,106 @@ mod tests {
             .unwrap();
         assert_eq!(release.version, "1.4.10");
         server.await.unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cached_rows_are_served_while_stale_refresh_runs_in_background() {
+        let catalog = crate::engine::descriptor::catalog();
+        let first = catalog[0].clone();
+        let release = UpstreamRelease {
+            version: "1.4.10".into(),
+            tag: "v1.4.10".into(),
+            page_url: "https://example.com/1.4.10".into(),
+            ..UpstreamRelease::default()
+        };
+        let entry = CacheEntry {
+            release: Some(release.clone()),
+            checked_at: 100.0,
+            error: None,
+        };
+
+        let mut fresh = BTreeMap::new();
+        for engine in &catalog {
+            fresh.insert(repository_for(engine), entry.clone());
+        }
+        let now = 100.0 + CACHE_SECONDS - 1.0;
+        let (rows, stale) = cached_statuses_from(&fresh, now, |engine| {
+            if engine.id == first.id {
+                vec!["1.4.9".into()]
+            } else {
+                Vec::new()
+            }
+        });
+        assert_eq!(rows.len(), catalog.len());
+        assert!(!stale);
+        assert!(rows.iter().all(|row| row.cached));
+        let first_row = rows
+            .iter()
+            .find(|row| row.engine == first.id)
+            .expect("cached row");
+        assert_eq!(first_row.status, "update");
+        assert_eq!(
+            first_row.latest.as_ref().map(|row| row.version.as_str()),
+            Some("1.4.10")
+        );
+
+        let now = 100.0 + CACHE_SECONDS + 1.0;
+        let (rows, stale) = cached_statuses_from(&fresh, now, |_| Vec::new());
+        assert_eq!(rows.len(), catalog.len());
+        assert!(stale);
+        assert_eq!(
+            rows[0].latest.as_ref().map(|row| row.version.as_str()),
+            Some("1.4.10")
+        );
+
+        let mut partial = BTreeMap::new();
+        partial.insert(repository_for(&first), entry);
+        let (rows, stale) = cached_statuses_from(&partial, 100.0, |_| Vec::new());
+        assert_eq!(rows.len(), 1);
+        assert!(stale);
+    }
+
+    #[test]
+    fn cache_survives_restart_without_losing_release() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-upstream-cache-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let release = UpstreamRelease {
+            version: "1.4.10".into(),
+            tag: "v1.4.10".into(),
+            page_url: "https://example.com/1.4.10".into(),
+            ..UpstreamRelease::default()
+        };
+        {
+            let checker = UpstreamChecker::new(&paths);
+            let mut cache = checker.cache.lock();
+            cache.insert(
+                "acme/engine".into(),
+                CacheEntry {
+                    release: Some(release),
+                    checked_at: 123.0,
+                    error: None,
+                },
+            );
+            checker.save_cache(&cache);
+        }
+        let checker = UpstreamChecker::new(&paths);
+        let cache = checker.cache.lock();
+        let entry = cache.get("acme/engine").expect("cache entry");
+        assert_eq!(
+            entry
+                .release
+                .as_ref()
+                .map(|release| release.version.as_str()),
+            Some("1.4.10")
+        );
+        assert_eq!(entry.checked_at, 123.0);
+        drop(cache);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

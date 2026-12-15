@@ -1,27 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Namespace: engines — English translations of the zh keys.
 export default {
-  // EnginesPage — masthead & summary
-  title: "Engines",
-  subtitle: "Runtimes, processes and local models",
+  // EnginesPage — toolbar & summary
   installedCount: "installed",
   runningCount: "running",
   localModelCount: "local models",
+  updateCount: "{{count}} with updates",
   checkUpdates: "Check updates",
-  modelLibrary: "Model library",
   runtime: "Runtime",
-  noPackInstalled: "No pack installed yet",
-  running: "Running",
-  unitCount: "",
-  imageSuffix: " (image)",
-  noRunningEngines: "No engines running",
   localModels: "Local models",
-  weights: "weights",
-  availableUpdates: "Available updates",
-  unitEngines: "",
-  updatesAvailable: "New runtime or upstream version",
-  allUpToDate: "Up to date",
-  runtimeHint: "Expand an engine row to tune processes and launch arguments",
   // EnginesPage — toasts
   packInstalled: "{{engine}} {{version}} installed",
   installFailed: "Runtime install failed",

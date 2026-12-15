@@ -190,6 +190,36 @@ export function SectionHeader({
   );
 }
 
+/// 设置内页（引擎、模型、画廊）的顶栏：左边一行状态或分区，右边动作。
+/// 页面名已经在左侧导航里，正文不再重复一遍大标题与图标徽章。
+export function PanelToolbar({
+  children,
+  actions,
+  className,
+}: {
+  children?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        "settings-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[14px] px-4 py-2.5",
+        className,
+      )}
+    >
+      {children ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink3">
+          {children}
+        </div>
+      ) : null}
+      {actions ? (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>
+      ) : null}
+    </div>
+  );
+}
+
 type Tone = "neutral" | "accent" | "good" | "bad" | "warn" | "info";
 
 const toneClasses: Record<Tone, string> = {

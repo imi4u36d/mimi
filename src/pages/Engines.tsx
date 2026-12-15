@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
@@ -14,6 +14,7 @@ import {
   MenuDivider,
   MenuItem,
   Modal,
+  PanelToolbar,
   Pill,
   Popover,
   PulseDot,
@@ -100,27 +101,55 @@ export function EnginesPage() {
       Boolean(upstreamNewer(engine, upstream[engine.id])),
   ).length;
 
-  const loadPackIndex = async (force = false) => {
-    try {
-      setPackIndex(await api.packIndex(force));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
+  // 同一屏上的入口（进页、打开安装弹窗、重新检查）共用一次在途请求，
+  // 避免缓存未命中时同时发多遍网络请求。
+  const packIndexRun = useRef<{
+    promise: Promise<PackIndexView | null>;
+  } | null>(null);
+  const upstreamRun = useRef<{
+    promise: Promise<UpstreamStatus[] | null>;
+  } | null>(null);
+
+  const loadPackIndex = (force = false): Promise<PackIndexView | null> => {
+    if (packIndexRun.current) return packIndexRun.current.promise;
+    const promise = (async () => {
+      try {
+        const next = await api.packIndex(force);
+        setPackIndex(next);
+        return next;
+      } catch (error) {
+        toast("error", errorMessage(error));
+        return null;
+      } finally {
+        packIndexRun.current = null;
+      }
+    })();
+    packIndexRun.current = { promise };
+    return promise;
   };
 
-  const loadUpstream = async (force = false) => {
-    try {
-      const rows = await api.checkUpstream(force);
-      setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
+  const loadUpstream = (force = false): Promise<UpstreamStatus[] | null> => {
+    if (upstreamRun.current) return upstreamRun.current.promise;
+    const promise = (async () => {
+      try {
+        const rows = await api.checkUpstream(force);
+        setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
+        return rows;
+      } catch (error) {
+        toast("error", errorMessage(error));
+        return null;
+      } finally {
+        upstreamRun.current = null;
+      }
+    })();
+    upstreamRun.current = { promise };
+    return promise;
   };
 
-  /// 更新入口在运行时面板里；打开时拉一次在线索引，刚发布的版本不用等 6 小时缓存。
+  /// 进页时已经先读缓存再后台刷新，打开安装面板只复用现有结果，不再重复走网络。
   const openInstall = (engine: EngineView) => {
     setInstallTarget(engine);
-    void loadPackIndex(true);
+    void loadPackIndex(false);
     void loadUpstream();
   };
 
@@ -130,11 +159,18 @@ export function EnginesPage() {
   };
 
   useEffect(() => {
-    // The index is a few KB; refresh it on entry so a just-published runtime
-    // shows its update badge instead of waiting out the six-hour cache.
-    void loadPackIndex(true);
+    let disposed = false;
+    // 先用磁盘缓存把更新徽标和安装列表画出来；只有命中新鲜缓存时才在后台
+    // 强制刷新，刚发布的 runtime 仍不用等六小时 TTL，也不会在冷启动时连发两次请求。
+    void (async () => {
+      const cached = await loadPackIndex(false);
+      if (!disposed && cached?.cached) void loadPackIndex(true);
+    })();
     void loadUpstream();
     void api.packTasks().then(setPackTasks).catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -273,110 +309,45 @@ export function EnginesPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-10 pt-0.5">
-        {/* Masthead & Runtime summary */}
-        <section className="settings-card rounded-[14px] px-5 py-4">
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line/70 pb-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span
-                className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px]"
-                style={{
-                  color: "var(--accent)",
-                  background: "color-mix(in oklab, var(--accent) 11%, transparent)",
-                }}
-              >
-                <Icon name="engines" size={20} />
+        <PanelToolbar
+          actions={
+            <Button
+              size="xs"
+              variant="ghost"
+              icon="refresh"
+              loading={checking}
+              onClick={() => void checkAll()}
+            >
+              {t("engines.checkUpdates")}
+            </Button>
+          }
+        >
+          <span>
+            <span className="num">{installed.length}</span> / {engines.length}{" "}
+            {t("engines.installedCount")}
+          </span>
+          <span className="text-ink3/40">·</span>
+          <span>
+            <span className="num">{running.length}</span> {t("engines.runningCount")}
+          </span>
+          <span className="text-ink3/40">·</span>
+          <span>
+            <span className="num">{modelCount}</span> {t("engines.localModelCount")}
+          </span>
+          <span className="text-ink3/40">·</span>
+          <span className="font-mono">{bytes(totalBytes)}</span>
+          {updateCount > 0 ? (
+            <>
+              <span className="text-ink3/40">·</span>
+              <span className="font-medium text-accent">
+                {t("engines.updateCount", { count: updateCount })}
               </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] sm:text-[24px]">
-                    {t("engines.title")}
-                  </h1>
-                  <span className="text-[12px] text-ink3">{t("engines.subtitle")}</span>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink3">
-                  <span>
-                    <span className="num">{installed.length}</span> / {engines.length} {t("engines.installedCount")}
-                  </span>
-                  <span className="text-ink3/50">·</span>
-                  <span>
-                    <span className="num">{running.length}</span> {t("engines.runningCount")}
-                  </span>
-                  <span className="text-ink3/50">·</span>
-                  <span className="num">{modelCount} {t("engines.localModelCount")}</span>
-                  <span className="text-ink3/50">·</span>
-                  <span className="font-mono">{bytes(totalBytes)}</span>
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="refresh"
-                loading={checking}
-                onClick={() => void checkAll()}
-              >
-                {t("engines.checkUpdates")}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="models"
-                onClick={() => openSettingsSection("models")}
-              >
-                {t("engines.modelLibrary")}
-              </Button>
-            </div>
-          </header>
+            </>
+          ) : null}
+        </PanelToolbar>
 
-          <div className="grid grid-cols-2 gap-y-4 pt-3.5 lg:grid-cols-4 lg:gap-y-0 lg:divide-x lg:divide-line/70">
-            <StatCell
-              label={t("engines.runtime")}
-              value={`${installed.length}`}
-              unit={`/ ${engines.length}`}
-              sub={
-                installed.length
-                  ? installed.map((engine) => engine.name).join(" · ")
-                  : t("engines.noPackInstalled")
-              }
-            />
-            <StatCell
-              label={t("engines.running")}
-              value={`${running.length}`}
-              unit={t("engines.unitCount")}
-              live={running.length > 0}
-              sub={
-                running.length
-                  ? running
-                      .map((engine) => (engine.runtime.auxiliary ? `${engine.name}${t("engines.imageSuffix")}` : engine.name))
-                      .join(" · ")
-                  : t("engines.noRunningEngines")
-              }
-            />
-            <StatCell
-              label={t("engines.localModels")}
-              value={`${modelCount}`}
-              unit={t("engines.unitCount")}
-              sub={`${bytes(totalBytes)} ${t("engines.weights")}`}
-            />
-            <StatCell
-              label={t("engines.availableUpdates")}
-              value={`${updateCount}`}
-              unit={t("engines.unitEngines")}
-              live={updateCount > 0}
-              sub={updateCount > 0 ? t("engines.updatesAvailable") : t("engines.allUpToDate")}
-            />
-          </div>
-        </section>
-
-        <section className="settings-card rounded-[14px] px-5 py-4">
-          <div className="mb-2 flex items-baseline gap-2">
-            <h2 className="text-[13px] font-semibold text-ink">{t("engines.runtime")}</h2>
-            <span className="text-[11px] text-ink3">
-              {t("engines.runtimeHint")}
-            </span>
-          </div>
-          <div className="border-t border-line/70">
+        <section className="settings-card rounded-[14px] px-5 py-1">
+          <div>
             {engines.map((engine) => (
               <EngineRow
                 key={engine.id}
@@ -521,40 +492,6 @@ export function EnginesPage() {
   );
 }
 
-function StatCell({
-  label,
-  value,
-  unit,
-  sub,
-  live,
-}: {
-  label: string;
-  value: string;
-  unit: string;
-  sub: string;
-  live?: boolean;
-}) {
-  return (
-    <div className="min-w-0 pl-0 pr-4 even:pl-4 even:pr-0 lg:px-4 lg:first:pl-0 lg:last:pr-0">
-      <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink3">
-        {label}
-        {live ? (
-          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "var(--good)" }} />
-        ) : null}
-      </div>
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <span className="num text-[22px] font-semibold leading-none tracking-[-0.02em] text-ink">
-          {value}
-        </span>
-        <span className="text-[11px] text-ink3">{unit}</span>
-      </div>
-      <div className="mt-1 truncate text-[10.5px] text-ink3" title={sub}>
-        {sub}
-      </div>
-    </div>
-  );
-}
-
 function EngineRow({
   engine,
   defaultEngine,
@@ -615,7 +552,7 @@ function EngineRow({
   };
 
   return (
-    <article className={cx("relative border-b border-line", menuOpen && "z-20")}>
+    <article className={cx("relative border-b border-line last:border-b-0", menuOpen && "z-20")}>
       <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:gap-4">
         <EngineMark
           engine={engine.id}

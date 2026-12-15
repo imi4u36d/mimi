@@ -11,20 +11,17 @@ export default {
   selectModel: "选择模型",
 
   // Capability labels & filters
+  capAll: "全部能力",
   capChat: "对话",
   capVision: "视觉",
   capImage: "画图",
   capVideo: "视频",
   capSpeech: "语音",
 
-  // Models page header
-  pageTitle: "模型",
-  engineCount: "{{count}} 个引擎",
-  localModelCount: "{{count}} 个本地模型",
+  // Models page toolbar
   downloadCenter: "下载中心",
   modelHub: "模型广场",
   refresh: "刷新",
-  openSupportDir: "打开支持目录",
   notInstalled: "未安装",
 
   // Empty states

@@ -1,27 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Namespace: engines — flat key -> string. zh is the source of truth.
 export default {
-  // EnginesPage — masthead & summary
-  title: "引擎",
-  subtitle: "运行时、进程与本地模型",
+  // EnginesPage — toolbar & summary
   installedCount: "已安装",
   runningCount: "个运行中",
   localModelCount: "个本地模型",
+  updateCount: "{{count}} 个有更新",
   checkUpdates: "检查更新",
-  modelLibrary: "模型库",
   runtime: "运行时",
-  noPackInstalled: "还没有安装 pack",
-  running: "运行中",
-  unitCount: "个",
-  imageSuffix: "（图像）",
-  noRunningEngines: "没有引擎在运行",
   localModels: "本地模型",
-  weights: "权重",
-  availableUpdates: "可用更新",
-  unitEngines: "个引擎",
-  updatesAvailable: "运行时或上游有新版",
-  allUpToDate: "已是最新",
-  runtimeHint: "展开引擎行，调整进程与启动参数",
   // EnginesPage — toasts
   packInstalled: "{{engine}} {{version}} 已安装",
   installFailed: "运行时安装失败",

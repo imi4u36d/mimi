@@ -346,6 +346,9 @@ export interface PackIndexView {
   updatedAt: number;
   available: boolean;
   error: string | null;
+  /// True when the remote index was served from a fresh local cache without a
+  /// network attempt, so the caller knows it can refresh in the background.
+  cached: boolean;
 }
 
 export interface PackTaskView {
