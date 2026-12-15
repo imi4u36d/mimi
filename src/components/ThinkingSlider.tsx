@@ -166,13 +166,15 @@ export function ThinkingSlider({
         aria-haspopup="dialog"
         title={t("chat.thinkingLevelTitle", { label: committedMeta.label, detail: committedMeta.detail })}
         className={cx(
-          "inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-150 tactile",
+          "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium transition-colors duration-150 tactile",
           open
-            ? "bg-raised shadow-[var(--shadow-control)] dark:bg-[color-mix(in_oklab,var(--ink)_11%,transparent)] dark:shadow-none"
-            : "composer-tray-btn",
-          committedMeta.id === "off"
-            ? "text-ink3 hover:text-ink2"
-            : "text-ink2 hover:text-ink",
+            ? "bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]"
+            : "hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)]",
+          open
+            ? "text-ink"
+            : committedMeta.id === "off"
+              ? "text-ink3 hover:text-ink"
+              : "text-ink2 hover:text-ink",
         )}
       >
         <Icon

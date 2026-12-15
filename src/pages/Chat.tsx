@@ -1770,10 +1770,10 @@ function Composer({
         if (target.closest("button, input, textarea, [role='slider'], [role='dialog']")) return;
         textareaRef.current?.focus();
       }}
-      className="composer-shell overflow-visible rounded-[20px]"
+      className="composer-shell overflow-visible rounded-[16px]"
     >
       <Collapsible open={Boolean(showBanner)}>
-        <div className="flex items-center gap-2 rounded-t-[20px] border-b border-line/60 bg-[color-mix(in_oklab,var(--ink)_2.8%,transparent)] px-4 py-1.5 text-[11.5px] text-ink2">
+        <div className="flex items-center gap-2 rounded-t-[16px] border-b border-line/60 bg-[color-mix(in_oklab,var(--ink)_2.8%,transparent)] px-4 py-1.5 text-[11.5px] text-ink2">
           {videoMode ? (
             <>
               <Icon name="film" size={12.5} className="shrink-0 text-accent" />
@@ -1877,10 +1877,10 @@ function Composer({
               onClick={onToggleVideoMode}
               title={videoMode ? t("chat.toChatMode") : t("chat.toVideoMode")}
               className={cx(
-                "inline-flex h-[28px] items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
+                "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
                 videoMode
-                  ? "border-accent-line/60 bg-accent-soft text-accent"
-                  : "border-transparent text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_5.5%,transparent)] hover:text-ink2",
+                  ? "bg-accent-soft text-accent"
+                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
               )}
             >
               <Icon name="film" size={12.5} />
@@ -1897,10 +1897,10 @@ function Composer({
                   : t("chat.voiceOffTitle")
               }
               className={cx(
-                "inline-flex h-[28px] items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
+                "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
                 voiceMode
-                  ? "border-accent-line/60 bg-accent-soft text-accent"
-                  : "border-transparent text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_5.5%,transparent)] hover:text-ink2",
+                  ? "bg-accent-soft text-accent"
+                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
               )}
             >
               <Icon name="speaker" size={12.5} />
@@ -1922,10 +1922,10 @@ function Composer({
                   : t("chat.personaSelectTitle")
               }
               className={cx(
-                "inline-flex h-[28px] max-w-[136px] items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
+                "inline-flex h-[30px] max-w-[136px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
                 activePersona
-                  ? "border-accent-line/55 bg-accent-soft/85 text-accent"
-                  : "border-transparent text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_5.5%,transparent)] hover:text-ink2",
+                  ? "bg-accent-soft text-accent"
+                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
               )}
             >
               {activePersona?.identity?.referenceImages?.[0] ? (
@@ -2099,41 +2099,39 @@ function Composer({
 
         </div>
 
-        <div className="ml-auto flex min-w-0 items-center gap-1.5">
-          <div className="composer-tray flex h-[30px] min-w-0 items-center rounded-full p-[2px]">
-            <button
-              type="button"
-              onClick={onPickModel}
-              className="composer-tray-btn flex h-[26px] min-w-0 max-w-[210px] items-center gap-1.5 rounded-full px-2 text-[12px] text-ink2 transition-[background-color,color,box-shadow] duration-150 hover:text-ink tactile"
-              title={model ?? t("chat.pickModel")}
-            >
-              {engine ? (
-                <EngineMark engine={engine.id} accent={engine.accent} size={15} />
-              ) : (
-                <Icon name="models" size={12.5} />
-              )}
-              <span className="truncate font-medium text-ink">{shortModel(model)}</span>
-              <Icon name="chevronDown" size={10} className="shrink-0 text-ink3" />
-            </button>
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onPickModel}
+            className="flex h-[30px] min-w-0 max-w-[210px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] text-ink2 transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink tactile"
+            title={model ?? t("chat.pickModel")}
+          >
+            {engine ? (
+              <EngineMark engine={engine.id} accent={engine.accent} size={15} />
+            ) : (
+              <Icon name="models" size={12.5} />
+            )}
+            <span className="truncate font-medium text-ink">{shortModel(model)}</span>
+            <Icon name="chevronDown" size={10} className="shrink-0 text-ink3" />
+          </button>
 
-            <span aria-hidden="true" className="mx-0.5 h-3 w-px shrink-0 bg-line-strong/55" />
+          <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line" />
 
-            <ThinkingSlider
-              mode={thinkingMode}
-              effort={reasoningEffort}
-              onChange={onThinkingChange}
-              onOpenParams={onOpenParams}
-            />
-          </div>
+          <ThinkingSlider
+            mode={thinkingMode}
+            effort={reasoningEffort}
+            onChange={onThinkingChange}
+            onOpenParams={onOpenParams}
+          />
 
           {streaming ? (
             <button
               type="button"
               onClick={onStop}
-              className="relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--bad)_14%,transparent)] text-bad transition-colors hover:bg-[color-mix(in_oklab,var(--bad)_22%,transparent)] tactile"
+              className="relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-bad transition-colors hover:bg-[color-mix(in_oklab,var(--bad)_18%,transparent)] tactile"
               aria-label={t("chat.stopGenerating")}
             >
-              <PulseDot color="var(--bad)" size={30} className="pointer-events-none absolute inset-0 opacity-20" />
+              <PulseDot color="var(--bad)" size={30} className="pointer-events-none absolute inset-0 opacity-15" />
               <Icon name="stop" size={11} className="relative" />
             </button>
           ) : (
@@ -2142,10 +2140,10 @@ function Composer({
               onClick={onSend}
               disabled={!canSend}
               className={cx(
-                "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,box-shadow,filter] duration-180 ease-[var(--ease-spring)]",
+                "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)]",
                 canSend
-                  ? "btn-primary-tactile text-on-accent hover:scale-[1.05] hover:brightness-105 active:scale-95"
-                  : "bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] text-ink3/55",
+                  ? "bg-accent-fill text-on-accent hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--ink))] active:scale-95"
+                  : "bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] text-ink3/45",
               )}
               aria-label={t("chat.send")}
             >
