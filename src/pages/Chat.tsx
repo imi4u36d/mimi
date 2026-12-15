@@ -567,10 +567,10 @@ export function ChatPage() {
           // 始终预留滚动条轨道：思考展开等导致内容变高时，滚动条只是出现，
           // 不会把整列内容往左挤。左侧补回轨道宽度，内容列才会和下方输入框
           // 共用同一条中线（否则会被轨道挤偏半个滚动条）。
-          "chat-scroll flex-1 overflow-y-scroll",
+          "chat-scroll overflow-y-scroll",
           isEmpty
-            ? "flex min-h-[150px] flex-col items-center justify-end pb-3 pt-4"
-            : "min-h-0",
+            ? "flex flex-auto min-h-0 flex-col items-center justify-end pb-3"
+            : "min-h-0 flex-1",
         )}
       >
         {isEmpty ? (
