@@ -166,12 +166,12 @@ export function Topbar() {
           fullscreen ? "pl-6" : "pl-[84px]",
         )}
       >
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <div className="topbar-cluster flex h-[30px] shrink-0 items-center rounded-full p-[2.5px]">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <div className="topbar-cluster flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
             <span
               aria-hidden="true"
               className={cx(
-                "ml-2 shrink-0 rounded-full",
+                "ml-2.5 shrink-0 rounded-full",
                 showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
                 statusPhase === "running"
                   ? "bg-good breathing-dot"
@@ -266,7 +266,7 @@ function PageSwitch({
       ref={groupRef}
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="topbar-cluster relative flex h-[30px] shrink-0 items-center rounded-full p-[2px]"
+      className="topbar-cluster relative flex h-[32px] shrink-0 items-center rounded-full p-[3px]"
     >
       {thumb ? (
         <span
@@ -295,7 +295,7 @@ function PageSwitch({
             title={option.title}
             onClick={() => onChange(option.id)}
             className={cx(
-              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors duration-200",
+              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
               active ? "text-accent" : "text-ink3 hover:text-ink2",
             )}
           >
@@ -303,7 +303,7 @@ function PageSwitch({
               name={option.icon}
               size={12.5}
               className={cx(
-                "page-tab-icon shrink-0 transition-colors duration-200",
+                "page-tab-icon shrink-0 transition-colors duration-[250ms]",
                 active ? "text-accent" : "opacity-75",
               )}
             />
@@ -334,14 +334,14 @@ function RateReadout({ tps, show }: { tps: number | null; show: boolean }) {
   return (
     <div
       className={cx(
-        "h-[25px] shrink-0 transition-[width,opacity] duration-[300ms] ease-[var(--ease-spring)]",
+        "h-[26px] shrink-0 transition-[width,opacity] duration-[360ms] ease-[var(--ease-spring)]",
         !show && "pointer-events-none opacity-0",
       )}
       style={{ width: show ? width : 0 }}
       aria-hidden={!show}
     >
       <div
-        className="flex h-[25px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
+        className="flex h-[26px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
         title={t("common.decodeRate")}
       >
         {/* 入场只播一次，不跟着每个数值走：读数每秒都在变，key 绑数值会让
@@ -442,7 +442,7 @@ function StatusGlyph({
       aria-label={t("common.statusAria", { name, state: stateText, action: actionText })}
       title={t("common.statusTitle", { name, state: stateText, action: actionText })}
       className={cx(
-        "flex h-[25px] shrink-0 items-center rounded-full transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
+        "flex h-[26px] shrink-0 items-center rounded-full transition-colors duration-150 ease-[var(--ease-spring)] outline-none focus-visible:ring-2 focus-visible:ring-accent/25",
         hoverTone,
         tone,
       )}
@@ -458,7 +458,7 @@ function StatusGlyph({
       >
         {name}
       </span>
-      <span className="grid h-[25px] w-[25px] shrink-0 place-items-center">
+      <span className="grid h-[26px] w-[26px] shrink-0 place-items-center">
         {phase === "starting" ? (
           <Spinner size={12} />
         ) : (

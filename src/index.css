@@ -1550,9 +1550,9 @@ html.glass-repaint .glass-scrim-soft {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
   transition:
-    transform 340ms var(--ease-spring),
-    width 340ms var(--ease-spring),
-    height 340ms var(--ease-spring);
+    transform 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
+    width 520ms cubic-bezier(0.3, 1.06, 0.4, 1),
+    height 520ms cubic-bezier(0.3, 1.06, 0.4, 1);
   will-change: transform;
 }
 
@@ -1564,15 +1564,15 @@ html.glass-repaint .glass-scrim-soft {
 .page-tab-icon {
   transform-origin: center;
   transition:
-    transform 320ms var(--ease-spring),
-    color 200ms ease;
+    transform 440ms cubic-bezier(0.25, 0.9, 0.3, 1),
+    color 240ms ease;
 }
 
 /* 概览：悬停时四格依次弹起，切换选中时逐格回弹 */
 .page-tab[data-icon="overview"] .page-tab-icon > rect {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 320ms var(--ease-spring-snappy);
+  transition: transform 420ms cubic-bezier(0.25, 0.9, 0.3, 1);
   transition-delay: 0ms;
 }
 .page-tab[data-icon="overview"]:hover .page-tab-icon > rect {
@@ -1582,28 +1582,28 @@ html.glass-repaint .glass-scrim-soft {
   transition-delay: 0ms;
 }
 .page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(2) {
-  transition-delay: 35ms;
+  transition-delay: 50ms;
 }
 .page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(3) {
-  transition-delay: 70ms;
+  transition-delay: 100ms;
 }
 .page-tab[data-icon="overview"]:hover .page-tab-icon > rect:nth-of-type(4) {
-  transition-delay: 105ms;
+  transition-delay: 150ms;
 }
 .page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect {
-  animation: page-overview-pop 460ms var(--ease-spring-snappy) backwards;
+  animation: page-overview-pop 640ms cubic-bezier(0.3, 1.1, 0.4, 1) backwards;
 }
 .page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(1) {
   animation-delay: 0ms;
 }
 .page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(2) {
-  animation-delay: 40ms;
+  animation-delay: 55ms;
 }
 .page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(3) {
-  animation-delay: 80ms;
+  animation-delay: 110ms;
 }
 .page-tab[data-icon="overview"][data-active="true"] .page-tab-icon > rect:nth-of-type(4) {
-  animation-delay: 120ms;
+  animation-delay: 165ms;
 }
 
 /* 对话：悬停时气泡轻翘，切换选中时弹跳落定 */
@@ -1611,7 +1611,7 @@ html.glass-repaint .glass-scrim-soft {
   transform: translateY(-1.5px) rotate(-6deg) scale(1.06);
 }
 .page-tab[data-icon="chat"][data-active="true"] .page-tab-icon {
-  animation: page-chat-bounce 500ms var(--ease-spring-snappy);
+  animation: page-chat-bounce 680ms cubic-bezier(0.3, 1.08, 0.4, 1);
 }
 
 /* 设置：悬停时转动一格，切换选中时从回弹角度转正 */
@@ -1619,15 +1619,15 @@ html.glass-repaint .glass-scrim-soft {
   transform: rotate(70deg);
 }
 .page-tab[data-icon="settings"][data-active="true"] .page-tab-icon {
-  animation: page-settings-turn 520ms var(--ease-spring-snappy);
+  animation: page-settings-turn 680ms cubic-bezier(0.3, 1.08, 0.4, 1);
 }
 
 @keyframes page-overview-pop {
   0% {
-    transform: scale(0.7);
+    transform: scale(0.78);
   }
-  60% {
-    transform: scale(1.16);
+  55% {
+    transform: scale(1.12);
   }
   100% {
     transform: scale(1);
@@ -1636,13 +1636,13 @@ html.glass-repaint .glass-scrim-soft {
 
 @keyframes page-chat-bounce {
   0% {
-    transform: translateY(2px) scale(0.86);
+    transform: translateY(1.5px) scale(0.9);
   }
   45% {
-    transform: translateY(-2.2px) scale(1.08) rotate(-7deg);
+    transform: translateY(-1.6px) scale(1.06) rotate(-5deg);
   }
-  72% {
-    transform: translateY(0.6px) scale(0.98) rotate(3deg);
+  75% {
+    transform: translateY(0.4px) scale(0.99) rotate(2deg);
   }
   100% {
     transform: translateY(0) scale(1) rotate(0deg);
@@ -1651,7 +1651,7 @@ html.glass-repaint .glass-scrim-soft {
 
 @keyframes page-settings-turn {
   0% {
-    transform: rotate(-80deg) scale(0.9);
+    transform: rotate(-70deg) scale(0.92);
   }
   100% {
     transform: rotate(0deg) scale(1);
