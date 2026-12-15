@@ -1,13 +1,12 @@
 // 用真实前端代码渲染应用截图：构建产物 `dist/` 原样起静态服务，注入
 // mock-bridge.js 替掉 Tauri 桥，Playwright 按真机窗口尺寸出图。
 //
-//   node scripts/screenshots/render.mjs                 # 全部四张
+//   node scripts/screenshots/render.mjs                 # 全部六张
 //   node scripts/screenshots/render.mjs --only overview,chat
 //   node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
 //
-// 产物写到 `shots/app/<name>.png`（2x，1320×860 视口），与 flashXLab 站点
-// 仓库 `shots/app/` 的输入约定一致；站点侧 `npm run assets` 会裁边转 webp。
-// 界面改版后跑一遍即可重新出图，不再需要 screencapture 真窗口。
+// 产物写到 `shots/app/<name>.png`（2x，1320×860 视口），供 README 与发布材料
+// 使用。界面改版后跑一遍即可重新出图，不再需要 screencapture 真窗口。
 
 import { chromium } from "playwright";
 import http from "node:http";

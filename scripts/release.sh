@@ -140,4 +140,3 @@ else
 fi
 
 printf '\n发版完成：https://github.com/imi4u36d/mimi/releases/tag/%s\n' "$TAG"
-printf '下一步（见 docs/release.md）：flashXLab 站点改 VERSION_FALLBACK / DATE_FALLBACK / ASSET_VERSION，\n界面有改动就重渲染截图，然后经 workbench 发布到 flashxlab.com。\n'

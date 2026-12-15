@@ -1,7 +1,7 @@
 # 发布流程
 
-应用版本的唯一来源是仓库根的 `VERSION`。本文固定从「定版本号」到「网站更新」的
-完整流程，以及 GitHub Release 的固定格式。日常发版只需要一条命令：
+应用版本的唯一来源是仓库根的 `VERSION`。本文固定从「定版本号」到 GitHub Release
+的完整流程，以及 GitHub Release 的固定格式。日常发版只需要一条命令：
 
 ```bash
 ./scripts/release.sh 2.2.0 --summary "一句总结"
@@ -62,55 +62,20 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 与 v2.1.0 起的线上 release 一致；引擎运行时的最低系统版本不写在这里，它随
 `packs` release 走。
 
-### 4. 网站同步（`site/` 目录）
+### 4. README 同步
 
-站点代码在本仓库 `site/` 目录（原独立 flashXLab 仓库已于 2026-12-10 删除，完整历史
-备份在 `~/zhuo/tmp/flashXLab-archive-20261210.bundle`），线上是 <https://flashxlab.com>。每次发版同步三件事：
-
-1. **回退值跟版本**：`src/data.ts` 的 `VERSION_FALLBACK`、`DATE_FALLBACK`、
-   `ASSET_VERSION` 改成新版本。页面版本运行时读 GitHub Releases API，这三个值
-   只在 API 不可达（国内常限流）时生效，但不跟着改，拿不到接口的访客会一直看到旧版本。
-2. **截图**：界面有改动就重渲染（见下节），夜间模式的渲染图
-   （`overview-dark` / `chat-dark` / `settings-dark`）改名为 overview / chat / settings
-   拷进 `site/shots/app/`，
-   在 `site/` 里 `npm run assets` 裁边转 webp；`ASSET_VERSION` 变过之后 nginx 的 7 天资源缓存
-   才会让新图生效。
-3. **发布**：在 `site/` 里 `npm run build` + `npm run qa` 走查后，经 workbench 传到阿里云 ECS
-   （实例、web root、命令与校验清单见 `site/deploy/README.md`）：
-
-   ```bash
-   cd site && COPYFILE_DISABLE=1 tar czf /tmp/flashxlab-site.tar.gz -C dist .
-   workbench upload /tmp/flashxlab-site.tar.gz /tmp/ -i i-uf6246wjhfoc56ne2gls -f
-   workbench exec -i i-uf6246wjhfoc56ne2gls -c '
-     set -e
-     rm -rf /var/www/jiandou-projects-site/*
-     tar xzf /tmp/flashxlab-site.tar.gz -C /var/www/jiandou-projects-site
-     chown -R www-data:www-data /var/www/jiandou-projects-site
-     nginx -t && systemctl reload nginx
-   '
-   ```
-
-   发版前先备份旧 dist（`deploy/README.md` 的「回滚」一节），回滚就是重传上一版。
-
-网站要不要重做看改动大小：文案、截图、版本号跟着版本走即可；信息架构或卖点变化
-时才改版——改版同样走上面 2、3 两步。
-
-### 5. README 同步
-
-`README.md` / `README.en.md` 头图引用 `https://flashxlab.com/assets/overview.webp`，
-站点重发后自动更新，不用改仓库。功能描述有变化时，中英两份 README 在同一次发版里
-一起改。
+功能描述有变化时，中英两份 README 在同一次发版里一起改。
 
 ## 代码渲染截图
 
 不再手动截窗口。前端就是真实代码：`scripts/screenshots/render.mjs` 把 `dist/`
 原样起静态服务，注入 `mock-bridge.js` 替掉 Tauri 桥，Playwright 按真机窗口
-（1320×860，@2x，zh-CN）渲染 overview / overview-dark / chat / settings 四张图，
-写到 `shots/app/`。
+（1320×860，@2x，zh-CN）渲染 overview / overview-dark / chat / chat-dark /
+settings / settings-dark 六张图，写到 `shots/app/`。
 
 ```bash
 npm run build
-node scripts/screenshots/render.mjs                  # 全部四张
+node scripts/screenshots/render.mjs                  # 全部六张
 node scripts/screenshots/render.mjs --only chat,settings
 node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
 ```
@@ -122,10 +87,7 @@ node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
   convertFileSrc / metadata）。未登记的命令会被渲染脚本报出来，按需补路由。
 - 左上角红绿灯是窗口装饰替身（真窗口里由系统绘制），不是应用 UI。
 - 写类命令（`update_settings` 等）在 mock 里一律落空：截图不写盘、不改设置。
-- 出图后把夜间模式图（`*-dark.png`）改名 overview / chat / settings 拷到
-  `site/shots/app/`，在 `site/` 里 `npm run assets` 转 webp。
 
 ## 回滚
 
 - **应用**：GitHub Release 可编辑或删除重建；旧 tag 重新构建即可。
-- **站点**：重传上一版 dist（发版前的备份 tar）。
