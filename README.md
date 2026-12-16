@@ -76,8 +76,11 @@
 | --- | --- |
 | 地址 | `http://127.0.0.1:9000/v1`（端口可在设置中修改） |
 | OpenAI | `POST /v1/chat/completions`（流式） |
+| OpenAI 语音 | `POST /v1/audio/speech`（WAV） |
+| OpenAI 图像 | `POST /v1/images/generations` |
+| OpenAI 视频 | `POST /v1/video/generations`（SSE / MP4） |
 | Claude | `POST /v1/messages`、`POST /v1/messages/count_tokens`（流式） |
-| 模型列表 | `GET /v1/models` |
+| 模型列表 | `GET /v1/models`（含模型 `capabilities`） |
 
 ```bash
 curl http://127.0.0.1:9000/v1/chat/completions \
@@ -89,7 +92,7 @@ curl http://127.0.0.1:9000/v1/chat/completions \
   }'
 ```
 
-Claude SDK 把 Base URL 填 `http://127.0.0.1:9000` 即可。模型名取自 `/v1/models`；网关会确保对应权重已加载，必要时自动拉起引擎。接口只监听本机回环地址，不对外暴露。
+Claude SDK 把 Base URL 填 `http://127.0.0.1:9000` 即可。模型名取自 `/v1/models`；网关会确保对应权重已加载，必要时自动拉起引擎。语音、图像和视频请求也走同一个网关，按模型能力转给对应的 MLX-Serve 辅助进程。语音接口目前返回 `audio/wav`，接受 OpenAI 的 `voice` / `instructions` 字段（VoiceDesign 模型会忽略 `voice`，用指令塑造音色）。接口只监听本机回环地址，不对外暴露。
 
 ## 终端与 MCP
 

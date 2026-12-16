@@ -363,6 +363,72 @@ pub async fn synthesize_now(
         .ok_or_else(|| "语音没有返回文件".to_string())
 }
 
+/// Synthesize a WAV for MIMI's OpenAI-compatible `/v1/audio/speech` gateway.
+/// The endpoint accepts literal input, maps the requested checkpoint to its
+/// variant, and always uses the dedicated TTS helper so speaking never unloads
+/// the chat model.
+#[allow(clippy::too_many_arguments)]
+pub async fn synthesize_for_gateway(
+    state: &Arc<AppState>,
+    model: &ModelRow,
+    text: &str,
+    voice: Option<&str>,
+    instructions: Option<&str>,
+    seed: Option<u64>,
+    cancel: &CancellationToken,
+) -> Result<Vec<u8>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("input 不能为空".into());
+    }
+    let engine = model.engine.clone();
+    let variant = variant(model);
+    let style = instructions
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let voice = voice.map(str::trim).filter(|value| !value.is_empty());
+    let seed = seed.unwrap_or(DEFAULT_SEED);
+    let reference = reference_audio(state);
+    let body = request_body(
+        model,
+        variant,
+        text,
+        style,
+        voice,
+        seed,
+        reference.as_deref(),
+    );
+    let fallback = fallback_body(model, variant, text, style, voice);
+    let meter = state
+        .meter
+        .start(&engine, &model.id, "speech", "gateway", None);
+    let result = match state
+        .runtime
+        .prepare_tts_model(state, &engine, &model.id)
+        .await
+    {
+        Ok(view) => match view.port {
+            Some(port) => {
+                let url = format!("http://127.0.0.1:{port}/v1/audio/speech");
+                request_speech(state, &url, &body, &fallback, cancel).await
+            }
+            None => Err("语音引擎没有可用端口".into()),
+        },
+        Err(error) => Err(format!("准备语音模型失败：{error}")),
+    };
+    match &result {
+        Ok(_) => {
+            let _ = state.meter.finish(&meter, 0, 0, 0, None, None);
+        }
+        Err(error) => {
+            let _ = state
+                .meter
+                .finish(&meter, 0, 0, 0, None, Some(error.clone()));
+        }
+    }
+    result
+}
+
 /// Synthesize a voice preset preview clip for the `voice.preview` tool.
 #[allow(clippy::too_many_arguments)]
 pub async fn synthesize_preview(
@@ -1790,6 +1856,24 @@ mod tests {
         .unwrap();
         assert_eq!(tool["function"]["name"], TOOL_NAME);
         assert_eq!(tool["function"]["parameters"]["required"][0], "text");
+    }
+
+    #[test]
+    fn voice_design_request_body_ignores_builtin_voice() {
+        let model = model("mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit");
+        let body = request_body(
+            &model,
+            variant(&model),
+            "你好",
+            Some("清亮温柔的少女声线"),
+            Some("nova"),
+            7,
+            None,
+        );
+        assert!(body.get("voice").is_none());
+        assert_eq!(body["instructions"], "清亮温柔的少女声线");
+        assert_eq!(body["language"], DEFAULT_LANGUAGE);
+        assert_eq!(body["seed"], 7);
     }
 
     #[test]

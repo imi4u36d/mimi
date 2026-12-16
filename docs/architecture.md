@@ -31,7 +31,7 @@ src-tauri/
     paths.rs    支持目录、日志目录、模型目录、pack 发现
     settings.rs 设置持久化与兼容旧版的偏好迁移
     chat.rs     线程、SSE 解析、思考/工具增量、落盘
-    gateway.rs  OpenAI + Anthropic 双方言网关
+    gateway.rs  OpenAI（对话/语音/图像/视频）+ Anthropic 网关
     control.rs  本机控制接口
     downloads.rs 直接下载、共享下载与 Splash 安装器三种通道
     models.rs   盘上权重、resolved 装配、DFlash2 草稿选项
@@ -52,6 +52,10 @@ scripts/        pack 构建、版本与安装脚本
    前端 store 只更新对应字段（字段级订阅，避免整页重渲染）。
 3. 对话请求走本机网关：网关按请求里的模型名选择或拉起引擎，把 SSE 增量转发给
    前端；思考、工具调用与用量在同一流里解析。
+   语音、图像和视频请求也走同一个网关：`/v1/audio/speech` 由 `mlx-serve#tts`
+   辅助进程合成 WAV，`/v1/images/generations` 转发给图像辅助进程，
+   `/v1/video/generations` 在准备视频模型后透传上游 SSE / MP4；`/v1/models`
+   同时返回每个模型的 `capabilities`。
 4. 引擎是独立进程组。停止时先 SIGTERM，超时再 SIGKILL，并清理 launcher 换 pid
    后残留的监听进程。
 5. 生图是跨引擎的能力：`generate_images` 对任何对话模型开放，调用时在
