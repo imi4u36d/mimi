@@ -76,8 +76,11 @@ The endpoint is available once the app runs. OpenAI and Claude formats share one
 | --- | --- |
 | Address | `http://127.0.0.1:9000/v1` (port configurable) |
 | OpenAI | `POST /v1/chat/completions` (streaming) |
+| OpenAI speech | `POST /v1/audio/speech` (WAV) |
+| OpenAI images | `POST /v1/images/generations` |
+| OpenAI video | `POST /v1/video/generations` (SSE / MP4) |
 | Claude | `POST /v1/messages`, `POST /v1/messages/count_tokens` (streaming) |
-| Models | `GET /v1/models` |
+| Models | `GET /v1/models` (includes model `capabilities`) |
 
 ```bash
 curl http://127.0.0.1:9000/v1/chat/completions \
@@ -89,7 +92,7 @@ curl http://127.0.0.1:9000/v1/chat/completions \
   }'
 ```
 
-Point the Claude SDK at Base URL `http://127.0.0.1:9000`. Model names come from `/v1/models`; the gateway makes sure the weights are loaded and starts the engine if needed. The endpoint only listens on loopback.
+Point the Claude SDK at Base URL `http://127.0.0.1:9000`. Model names come from `/v1/models`; the gateway makes sure the weights are loaded and starts the engine if needed. Speech, image, and video requests use the same gateway and are routed by model capability to the matching MLX-Serve helper process. The speech endpoint currently returns `audio/wav` and accepts OpenAI `voice` and `instructions` fields (VoiceDesign models ignore `voice` and shape timbre from `instructions`). The endpoint only listens on loopback.
 
 ## Terminal and MCP
 

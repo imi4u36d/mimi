@@ -87,6 +87,9 @@ pub fn spawn(state: Arc<AppState>, preferred_port: u16) {
             .route("/v1/models", get(models))
             .route("/v1/models/{id}", get(model))
             .route("/v1/chat/completions", post(openai_chat))
+            .route("/v1/audio/speech", post(openai_speech))
+            .route("/v1/images/generations", post(openai_images))
+            .route("/v1/video/generations", post(openai_video))
             .route("/v1/messages", post(anthropic_messages))
             .route("/v1/messages/count_tokens", post(count_tokens))
             .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
@@ -126,6 +129,9 @@ async fn root() -> Response {
             "endpoints": [
                 "GET /v1/models",
                 "POST /v1/chat/completions",
+                "POST /v1/audio/speech",
+                "POST /v1/images/generations",
+                "POST /v1/video/generations",
                 "POST /v1/messages",
                 "POST /v1/messages/count_tokens"
             ]
@@ -187,7 +193,8 @@ async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
                     "engine": row.engine,
                     "loaded": row.loaded,
                     "active": row.active
-                }
+                },
+                "capabilities": row.capabilities
             })
         })
         .collect();
@@ -198,41 +205,71 @@ async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
 struct ModelEntry {
     id: String,
     engine: String,
+    capabilities: Vec<String>,
     loaded: bool,
     active: bool,
 }
 
-fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
+fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRow> {
     let active = state.config.read().active_id();
     let packs = state.packs.read();
-    let mut rows: Vec<ModelEntry> = Vec::new();
     let mut engines: Vec<String> = packs.by_engine.keys().cloned().collect();
     if let Some(active) = active.as_ref() {
         engines.sort_by_key(|engine| if engine == active { 0 } else { 1 });
     }
-    let runtime = state.runtime.snapshot();
+    let mut rows: Vec<crate::models::ModelRow> = Vec::new();
     for engine in engines {
         let Some(pack) = packs.latest(&engine) else {
             continue;
         };
         let layout = pack.descriptor().model_layout;
-        let loaded: Vec<String> = runtime
-            .get(&engine)
-            .map(|view| view.loaded_models.clone())
-            .unwrap_or_default();
-        for model in crate::models::installed_model_ids(&state.paths, &engine, layout) {
-            if rows.iter().any(|row| row.id == model) {
+        for row in crate::models::installed_models(&state.paths, &engine, layout) {
+            if rows.iter().any(|existing| existing.id == row.id) {
                 continue;
             }
-            rows.push(ModelEntry {
-                id: model.clone(),
-                engine: engine.clone(),
-                loaded: loaded.iter().any(|item| item == &model),
-                active: active.as_deref() == Some(engine.as_str()),
-            });
+            rows.push(row);
         }
     }
     rows
+}
+
+fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
+    let active = state.config.read().active_id();
+    let runtime = state.runtime.snapshot();
+    model_catalog(state)
+        .into_iter()
+        .map(|row| {
+            let loaded = runtime
+                .get(&row.engine)
+                .map(|view| view.loaded_models.iter().any(|item| item == &row.id))
+                .unwrap_or(false);
+            ModelEntry {
+                active: active.as_deref() == Some(row.engine.as_str()),
+                id: row.id,
+                engine: row.engine,
+                capabilities: row.capabilities,
+                loaded,
+            }
+        })
+        .collect()
+}
+
+fn find_catalog_model<'a>(
+    rows: &'a [crate::models::ModelRow],
+    requested: &str,
+) -> Option<&'a crate::models::ModelRow> {
+    let wanted = requested.trim();
+    if wanted.is_empty() {
+        return None;
+    }
+    let lower = wanted.to_ascii_lowercase();
+    let normalized_lower = crate::paths::model_folder_name(wanted).to_ascii_lowercase();
+    rows.iter().find(|row| {
+        let row_lower = row.id.to_ascii_lowercase();
+        row_lower == lower
+            || crate::paths::model_folder_name(&row.id).to_ascii_lowercase() == normalized_lower
+            || row_lower.replace("--", "/") == lower
+    })
 }
 
 async fn model(
@@ -270,7 +307,8 @@ async fn model(
                 "id": row.id,
                 "object": "model",
                 "created": 1767225600,
-                "owned_by": row.engine
+                "owned_by": row.engine,
+                "capabilities": row.capabilities
             }),
         )
     }
@@ -318,53 +356,25 @@ struct Resolved {
 }
 
 async fn resolve_model(state: &Arc<AppState>, requested: Option<&str>) -> Result<Resolved, String> {
-    let active = state.config.read().active_id();
-    let packs = state.packs.read().clone();
-    let mut engines: Vec<String> = packs.by_engine.keys().cloned().collect();
-    if let Some(active) = active.as_ref() {
-        engines.sort_by_key(|engine| if engine == active { 0 } else { 1 });
-    }
-    let mut candidates: Vec<(String, String)> = Vec::new();
-    for engine in engines {
-        let Some(pack) = packs.latest(&engine) else {
-            continue;
-        };
-        let layout = pack.descriptor().model_layout;
-        let ids = crate::models::installed_model_ids(&state.paths, &engine, layout);
-        for id in ids {
-            candidates.push((engine.clone(), id));
-        }
-    }
-    if candidates.is_empty() {
+    let catalog = model_catalog(state);
+    if catalog.is_empty() {
         return Err("还没有下载任何模型".into());
     }
     let requested = requested
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
-    let (engine, model) = match requested {
-        None => candidates[0].clone(),
-        Some(requested) => {
-            let normalized = crate::paths::model_folder_name(&requested);
-            let exact = candidates
-                .iter()
-                .find(|(_, id)| id == &requested || id == &normalized)
-                .or_else(|| {
-                    let lower = requested.to_ascii_lowercase();
-                    candidates.iter().find(|(_, id)| {
-                        id.to_ascii_lowercase() == lower
-                            || id.to_ascii_lowercase().replace("--", "/") == lower
-                    })
-                })
-                .cloned();
-            match exact {
-                Some(found) => found,
-                None => {
-                    return Err(format!("模型 {requested} 没有安装到任何引擎"));
-                }
-            }
-        }
+    let row = match requested.as_deref() {
+        None => catalog
+            .into_iter()
+            .next()
+            .ok_or_else(|| "还没有下载任何模型".to_string())?,
+        Some(wanted) => find_catalog_model(&catalog, wanted)
+            .cloned()
+            .ok_or_else(|| format!("模型 {wanted} 没有安装到任何引擎"))?,
     };
+    let engine = row.engine.clone();
+    let model = row.id.clone();
     let view = state
         .runtime
         .prepare_model(state, &engine, &model)
@@ -499,6 +509,347 @@ async fn openai_chat(
     };
     let stream = tee_stream(response.bytes_stream(), meter_state, false);
     sse_response(stream)
+}
+
+async fn openai_speech(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+    let input = match body
+        .get("input")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(input) => input,
+        None => return openai_error(StatusCode::BAD_REQUEST, "input 不能为空"),
+    };
+    if input.chars().count() > 12_000 {
+        return openai_error(StatusCode::BAD_REQUEST, "input 过长（最多 12000 字符）");
+    }
+    if let Some(format) = body
+        .get("response_format")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if !format.eq_ignore_ascii_case("wav") {
+            return openai_error(
+                StatusCode::BAD_REQUEST,
+                "MIMI 语音接口目前仅支持 response_format=wav",
+            );
+        }
+    }
+    let models = crate::tts::speech_models(&state);
+    if models.is_empty() {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装语音模型");
+    }
+    let requested = body
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let model = match requested {
+        Some(wanted) => match find_catalog_model(&models, wanted) {
+            Some(row) => row.clone(),
+            None => {
+                return openai_error(
+                    StatusCode::NOT_FOUND,
+                    &format!("没有这个语音模型：{wanted}"),
+                )
+            }
+        },
+        None => match crate::tts::default_speech_model(&state, &models) {
+            Some(row) => row,
+            None => return openai_error(StatusCode::SERVICE_UNAVAILABLE, "没有可用的语音模型"),
+        },
+    };
+    let voice = body.get("voice").and_then(Value::as_str);
+    let instructions = body.get("instructions").and_then(Value::as_str);
+    let seed = body
+        .get("seed")
+        .and_then(|value| {
+            value.as_u64().or_else(|| {
+                value
+                    .as_str()
+                    .and_then(|text| text.trim().parse::<u64>().ok())
+            })
+        })
+        .filter(|value| *value > 0);
+    let cancel = CancellationToken::new();
+    match crate::tts::synthesize_for_gateway(
+        &state,
+        &model,
+        input,
+        voice,
+        instructions,
+        seed,
+        &cancel,
+    )
+    .await
+    {
+        Ok(bytes) => wav_response(bytes),
+        Err(message) => openai_error(StatusCode::BAD_GATEWAY, &message),
+    }
+}
+
+async fn openai_images(
+    State(state): State<Arc<AppState>>,
+    Json(mut body): Json<Value>,
+) -> Response {
+    if body
+        .get("prompt")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .is_none()
+    {
+        return openai_error(StatusCode::BAD_REQUEST, "prompt 不能为空");
+    }
+    let models = crate::images::image_models(&state);
+    if models.is_empty() {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装图像模型");
+    }
+    let requested = body
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let model = match requested {
+        Some(wanted) => match find_catalog_model(&models, wanted) {
+            Some(row) => row.clone(),
+            None => {
+                return openai_error(
+                    StatusCode::NOT_FOUND,
+                    &format!("没有这个图像模型：{wanted}"),
+                )
+            }
+        },
+        None => match crate::images::default_image_model(&state, &models) {
+            Some(row) => row,
+            None => return openai_error(StatusCode::SERVICE_UNAVAILABLE, "没有可用的图像模型"),
+        },
+    };
+    let engine = match crate::images::image_engine(&state) {
+        Some(engine) => engine,
+        None => return openai_error(StatusCode::SERVICE_UNAVAILABLE, "图像引擎还没有安装"),
+    };
+    body["model"] = json!(model.id);
+    if body.get("response_format").is_none() {
+        body["response_format"] = json!("b64_json");
+    }
+    let view = match state
+        .runtime
+        .prepare_image_model(&state, &engine, &model.id)
+        .await
+    {
+        Ok(view) => view,
+        Err(error) => {
+            return openai_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &format!("准备图像模型失败：{error}"),
+            )
+        }
+    };
+    let Some(port) = view.port else {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "图像引擎没有可用端口");
+    };
+    let response = match state
+        .http
+        .post(format!("http://127.0.0.1:{port}/v1/images/generations"))
+        .json(&body)
+        .timeout(Duration::from_secs(900))
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return openai_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &format!("请求图像引擎失败：{error}"),
+            )
+        }
+    };
+    proxy_json_response(response, "图像").await
+}
+
+async fn openai_video(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(mut body): Json<Value>,
+) -> Response {
+    if body
+        .get("prompt")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .is_none()
+    {
+        return openai_error(StatusCode::BAD_REQUEST, "prompt 不能为空");
+    }
+    let catalog = model_catalog(&state);
+    let video_models: Vec<crate::models::ModelRow> = catalog
+        .iter()
+        .filter(|row| {
+            row.capabilities
+                .iter()
+                .any(|capability| capability == "video")
+        })
+        .cloned()
+        .collect();
+    if video_models.is_empty() {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装视频模型");
+    }
+    let requested = body
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let model = match requested {
+        Some(wanted) => match find_catalog_model(&video_models, wanted) {
+            Some(row) => row.clone(),
+            None => {
+                if find_catalog_model(&catalog, wanted).is_some() {
+                    return openai_error(
+                        StatusCode::BAD_REQUEST,
+                        &format!("模型 {wanted} 不支持视频生成"),
+                    );
+                }
+                return openai_error(
+                    StatusCode::NOT_FOUND,
+                    &format!("没有这个视频模型：{wanted}"),
+                );
+            }
+        },
+        None => video_models[0].clone(),
+    };
+    let view = match state
+        .runtime
+        .prepare_model(&state, &model.engine, &model.id)
+        .await
+    {
+        Ok(view) => view,
+        Err(error) => {
+            return openai_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &format!("准备视频模型失败：{error}"),
+            )
+        }
+    };
+    let Some(port) = view.port else {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "视频引擎没有可用端口");
+    };
+    body["model"] = json!(model.id);
+    if body.get("width").is_none() {
+        body["width"] = json!(768);
+    }
+    if body.get("height").is_none() {
+        body["height"] = json!(512);
+    }
+    if body.get("num_frames").is_none() {
+        body["num_frames"] = json!(49);
+    }
+    if body.get("steps").is_none() {
+        body["steps"] = json!(20);
+    }
+    if body.get("stream").is_none() {
+        body["stream"] = json!(true);
+    }
+    let accept = headers
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("text/event-stream");
+    let response = match state
+        .http
+        .post(format!("http://127.0.0.1:{port}/v1/video/generations"))
+        .header("accept", accept)
+        .json(&body)
+        .timeout(Duration::from_secs(3600))
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return openai_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &format!("请求视频引擎失败：{error}"),
+            )
+        }
+    };
+    stream_upstream_response(response, "视频").await
+}
+
+fn wav_response(bytes: Vec<u8>) -> Response {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "audio/wav")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn proxy_json_response(response: reqwest::Response, context: &str) -> Response {
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/json")
+        .to_string();
+    let bytes = match response.bytes().await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return openai_error(
+                StatusCode::BAD_GATEWAY,
+                &format!("读取{context}响应失败：{error}"),
+            )
+        }
+    };
+    if !status.is_success() {
+        let text = String::from_utf8_lossy(&bytes);
+        let value = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| {
+            json!({
+                "error": {
+                    "message": text.chars().take(600).collect::<String>(),
+                    "type": "upstream_error"
+                }
+            })
+        });
+        let code = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        return json_response(code, value);
+    }
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn stream_upstream_response(response: reqwest::Response, context: &str) -> Response {
+    let status = response.status();
+    if !status.is_success() {
+        let bytes = response.bytes().await.unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
+        let message = if text.trim().is_empty() {
+            format!("{context}引擎返回 HTTP {}", status.as_u16())
+        } else {
+            text.chars().take(600).collect::<String>()
+        };
+        let value = serde_json::from_str::<Value>(&text)
+            .unwrap_or_else(|_| json!({"error": {"message": message, "type": "upstream_error"}}));
+        let code = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        return json_response(code, value);
+    }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .body(Body::from_stream(response.bytes_stream()))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 #[derive(Default, Clone, Copy)]
@@ -1577,5 +1928,32 @@ mod tests {
         assert!(snap.active[0].tokens > 0);
         walk.finish(Some("tool_calls".into()), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn catalog_lookup_accepts_namespaced_and_flat_model_ids() {
+        let rows = vec![crate::models::ModelRow {
+            id: "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S".into(),
+            engine: "splash".into(),
+            name: "Qwen4".into(),
+            path: String::new(),
+            bytes: 0,
+            modified: 0.0,
+            quantization: None,
+            family: None,
+            capabilities: vec!["chat".into()],
+            shared: false,
+        }];
+        assert_eq!(
+            find_catalog_model(&rows, "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
+                .map(|row| row.id.as_str()),
+            Some("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
+        );
+        assert_eq!(
+            find_catalog_model(&rows, "ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
+                .map(|row| row.id.as_str()),
+            Some("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
+        );
+        assert!(find_catalog_model(&rows, "missing/model").is_none());
     }
 }
