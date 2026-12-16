@@ -147,6 +147,16 @@ fn anthropic(headers: &HeaderMap) -> bool {
     headers.contains_key("x-api-key") || headers.contains_key("anthropic-version")
 }
 
+fn client_label(headers: &HeaderMap, fallback: &str) -> String {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(fallback)
+        .to_string()
+}
+
 async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let rows = model_rows(&state);
     if anthropic(&headers) {
@@ -396,6 +406,49 @@ fn meter_inputs(state: &Arc<AppState>, meter: &str, body: &Value) {
     state.meter.set_prompt_tokens(meter, prompt_estimate, false);
 }
 
+/// 媒体网关一个请求的计量守卫：响应体读取或流式转发结束时才收尾，
+/// 客户端中途断开时由 Drop 记为 interrupted，避免活跃记录永久残留。
+struct GatewayMeterGuard {
+    meter: Arc<crate::metrics::Meter>,
+    id: String,
+    finished: bool,
+}
+
+impl GatewayMeterGuard {
+    fn start(
+        meter: &Arc<crate::metrics::Meter>,
+        engine: &str,
+        model: &str,
+        protocol: &str,
+        client: &str,
+    ) -> Self {
+        let id = meter.start(engine, model, protocol, client, None);
+        Self {
+            meter: meter.clone(),
+            id,
+            finished: false,
+        }
+    }
+
+    fn finish(mut self, error: Option<String>) {
+        self.finish_once(error);
+    }
+
+    fn finish_once(&mut self, error: Option<String>) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        let _ = self.meter.finish(&self.id, 0, 0, 0, None, error);
+    }
+}
+
+impl Drop for GatewayMeterGuard {
+    fn drop(&mut self) {
+        self.finish_once(Some("interrupted".into()));
+    }
+}
+
 async fn openai_chat(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -411,11 +464,7 @@ async fn openai_chat(
     };
     body["model"] = json!(resolved.model);
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
-    let client = headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("api")
-        .to_string();
+    let client = client_label(&headers, "api");
     let meter = state
         .meter
         .start(&resolved.engine, &resolved.model, "openai", &client, None);
@@ -592,6 +641,7 @@ async fn openai_speech(State(state): State<Arc<AppState>>, Json(body): Json<Valu
 
 async fn openai_images(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(mut body): Json<Value>,
 ) -> Response {
     if body
@@ -631,6 +681,8 @@ async fn openai_images(
         Some(engine) => engine,
         None => return openai_error(StatusCode::SERVICE_UNAVAILABLE, "图像引擎还没有安装"),
     };
+    let client = client_label(&headers, "gateway");
+    let meter = GatewayMeterGuard::start(&state.meter, &engine, &model.id, "image", &client);
     body["model"] = json!(model.id);
     if body.get("response_format").is_none() {
         body["response_format"] = json!("b64_json");
@@ -642,13 +694,14 @@ async fn openai_images(
     {
         Ok(view) => view,
         Err(error) => {
-            return openai_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                &format!("准备图像模型失败：{error}"),
-            )
+            let message = format!("准备图像模型失败：{error}");
+            meter.finish(Some(message.clone()));
+            return openai_error(StatusCode::SERVICE_UNAVAILABLE, &message);
         }
     };
     let Some(port) = view.port else {
+        let message = "图像引擎没有可用端口".to_string();
+        meter.finish(Some(message.clone()));
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "图像引擎没有可用端口");
     };
     let response = match state
@@ -661,13 +714,14 @@ async fn openai_images(
     {
         Ok(response) => response,
         Err(error) => {
-            return openai_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                &format!("请求图像引擎失败：{error}"),
-            )
+            let message = format!("请求图像引擎失败：{error}");
+            meter.finish(Some(message.clone()));
+            return openai_error(StatusCode::SERVICE_UNAVAILABLE, &message);
         }
     };
-    proxy_json_response(response, "图像").await
+    let (response, error) = proxy_json_response(response, "图像").await;
+    meter.finish(error);
+    response
 }
 
 async fn openai_video(
@@ -720,6 +774,8 @@ async fn openai_video(
         },
         None => video_models[0].clone(),
     };
+    let client = client_label(&headers, "gateway");
+    let meter = GatewayMeterGuard::start(&state.meter, &model.engine, &model.id, "video", &client);
     let view = match state
         .runtime
         .prepare_model(&state, &model.engine, &model.id)
@@ -727,13 +783,14 @@ async fn openai_video(
     {
         Ok(view) => view,
         Err(error) => {
-            return openai_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                &format!("准备视频模型失败：{error}"),
-            )
+            let message = format!("准备视频模型失败：{error}");
+            meter.finish(Some(message.clone()));
+            return openai_error(StatusCode::SERVICE_UNAVAILABLE, &message);
         }
     };
     let Some(port) = view.port else {
+        let message = "视频引擎没有可用端口".to_string();
+        meter.finish(Some(message.clone()));
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "视频引擎没有可用端口");
     };
     body["model"] = json!(model.id);
@@ -769,13 +826,12 @@ async fn openai_video(
     {
         Ok(response) => response,
         Err(error) => {
-            return openai_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                &format!("请求视频引擎失败：{error}"),
-            )
+            let message = format!("请求视频引擎失败：{error}");
+            meter.finish(Some(message.clone()));
+            return openai_error(StatusCode::SERVICE_UNAVAILABLE, &message);
         }
     };
-    stream_upstream_response(response, "视频").await
+    stream_upstream_response(response, "视频", meter).await
 }
 
 fn wav_response(bytes: Vec<u8>) -> Response {
@@ -787,7 +843,10 @@ fn wav_response(bytes: Vec<u8>) -> Response {
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-async fn proxy_json_response(response: reqwest::Response, context: &str) -> Response {
+async fn proxy_json_response(
+    response: reqwest::Response,
+    context: &str,
+) -> (Response, Option<String>) {
     let status = response.status();
     let content_type = response
         .headers()
@@ -798,33 +857,48 @@ async fn proxy_json_response(response: reqwest::Response, context: &str) -> Resp
     let bytes = match response.bytes().await {
         Ok(bytes) => bytes,
         Err(error) => {
-            return openai_error(
-                StatusCode::BAD_GATEWAY,
-                &format!("读取{context}响应失败：{error}"),
-            )
+            let message = format!("读取{context}响应失败：{error}");
+            return (
+                openai_error(StatusCode::BAD_GATEWAY, &message),
+                Some(message),
+            );
         }
     };
     if !status.is_success() {
         let text = String::from_utf8_lossy(&bytes);
+        let detail = text.chars().take(600).collect::<String>();
         let value = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| {
             json!({
                 "error": {
-                    "message": text.chars().take(600).collect::<String>(),
+                    "message": detail.clone(),
                     "type": "upstream_error"
                 }
             })
         });
         let code = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-        return json_response(code, value);
+        return (
+            json_response(code, value),
+            Some(format!("{context}引擎返回 {}：{detail}", status.as_u16())),
+        );
     }
-    Response::builder()
+    match Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
         .body(Body::from(bytes))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    {
+        Ok(response) => (response, None),
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            Some(format!("构建{context}响应失败：{error}")),
+        ),
+    }
 }
 
-async fn stream_upstream_response(response: reqwest::Response, context: &str) -> Response {
+async fn stream_upstream_response(
+    response: reqwest::Response,
+    context: &str,
+    meter: GatewayMeterGuard,
+) -> Response {
     let status = response.status();
     if !status.is_success() {
         let bytes = response.bytes().await.unwrap_or_default();
@@ -834,9 +908,11 @@ async fn stream_upstream_response(response: reqwest::Response, context: &str) ->
         } else {
             text.chars().take(600).collect::<String>()
         };
-        let value = serde_json::from_str::<Value>(&text)
-            .unwrap_or_else(|_| json!({"error": {"message": message, "type": "upstream_error"}}));
+        let value = serde_json::from_str::<Value>(&text).unwrap_or_else(
+            |_| json!({"error": {"message": message.clone(), "type": "upstream_error"}}),
+        );
         let code = StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        meter.finish(Some(message));
         return json_response(code, value);
     }
     let content_type = response
@@ -845,10 +921,30 @@ async fn stream_upstream_response(response: reqwest::Response, context: &str) ->
         .and_then(|value| value.to_str().ok())
         .unwrap_or("application/octet-stream")
         .to_string();
+    let stream = stream::unfold(
+        (Box::pin(response.bytes_stream()), Some(meter)),
+        |(mut upstream, mut meter)| async move {
+            match upstream.next().await {
+                Some(Ok(bytes)) => Some((Ok(bytes), (upstream, meter))),
+                Some(Err(error)) => {
+                    if let Some(guard) = meter.take() {
+                        guard.finish(Some(error.to_string()));
+                    }
+                    Some((Err(error), (upstream, meter)))
+                }
+                None => {
+                    if let Some(guard) = meter.take() {
+                        guard.finish(None);
+                    }
+                    None
+                }
+            }
+        },
+    );
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
-        .body(Body::from_stream(response.bytes_stream()))
+        .body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
@@ -1108,11 +1204,7 @@ async fn anthropic_messages(
         Err(error) => return anthropic_error(StatusCode::NOT_FOUND, "not_found_error", &error),
     };
     let (body, tool_names) = anthropic_to_openai(&request, &resolved.model);
-    let client = headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("anthropic-client")
-        .to_string();
+    let client = client_label(&headers, "anthropic-client");
     let meter = state.meter.start(
         &resolved.engine,
         &resolved.model,
@@ -1928,6 +2020,57 @@ mod tests {
         assert!(snap.active[0].tokens > 0);
         walk.finish(Some("tool_calls".into()), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gateway_media_meter_records_success_failure_and_drop() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-gateway-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths = crate::paths::Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let meter = crate::metrics::Meter::new(&paths);
+
+        GatewayMeterGuard::start(&meter, "mlx-serve", "image-model", "image", "api-client")
+            .finish(None);
+        GatewayMeterGuard::start(&meter, "mlx-serve", "video-model", "video", "api-client")
+            .finish(Some("upstream failed".into()));
+        {
+            let _dropped =
+                GatewayMeterGuard::start(&meter, "mlx-serve", "video-model", "video", "api-client");
+        }
+
+        let snap = meter.snapshot();
+        assert!(snap.active.is_empty());
+        assert_eq!(snap.recent.len(), 3);
+        assert_eq!(snap.recent[0].protocol, "video");
+        assert_eq!(snap.recent[0].error.as_deref(), Some("interrupted"));
+        assert_eq!(snap.recent[1].protocol, "video");
+        assert_eq!(snap.recent[1].error.as_deref(), Some("upstream failed"));
+        assert_eq!(snap.recent[2].protocol, "image");
+        assert_eq!(snap.recent[2].client, "api-client");
+        assert_eq!(snap.recent[2].model, "image-model");
+        assert!(snap.recent[2].error.is_none());
+        assert_eq!(
+            snap.usage
+                .days
+                .values()
+                .map(|day| day.requests)
+                .sum::<u64>(),
+            1
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn client_label_prefers_non_empty_user_agent() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(client_label(&headers, "gateway"), "gateway");
+        headers.insert(header::USER_AGENT, "  test-client  ".parse().unwrap());
+        assert_eq!(client_label(&headers, "gateway"), "test-client");
     }
 
     #[test]

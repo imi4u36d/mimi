@@ -739,9 +739,8 @@ textarea {
   animation: shimmer 1.8s linear infinite;
 }
 
-/* 最近请求行：新请求从顶部渐入并撑开高度，把列表平滑往下推；高度不够时
-   被挤出的行同步渐出，不再靠滚动条或硬裁剪。34px 与 DoneRequestRow 的
-   h-[34px]（REQUEST_ROW_HEIGHT）保持一致。 */
+/* 最近请求行：新请求从顶部渐入并撑开高度，把列表平滑往下推；更早的记录
+   留在内部滚动区里。34px 与 DoneRequestRow 的 h-[34px] 保持一致。 */
 @keyframes request-row-in {
   from {
     opacity: 0;
@@ -760,28 +759,13 @@ textarea {
   contain-intrinsic-size: auto 20px;
 }
 
-@keyframes request-row-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 .request-row-in {
   overflow: hidden;
   animation: request-row-in 260ms var(--ease-spring) both;
 }
 
-.request-row-out {
-  pointer-events: none;
-  animation: request-row-out 260ms var(--ease-exit) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .request-row-in,
-  .request-row-out {
+  .request-row-in {
     animation: none !important;
   }
 }
