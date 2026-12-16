@@ -22,12 +22,11 @@ import { FamilyMark } from "../components/FamilyMark";
 import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
 import { Icon } from "../components/Icon";
 import { MarkdownView } from "../components/Markdown";
-import { ModelPicker } from "../components/ModelPicker";
+import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
 import {
   PersonaEditorModal,
   resolvePersonaIcon,
 } from "../components/PersonaEditorModal";
-import { ThinkingSlider } from "../components/ThinkingSlider";
 import { TypedTextarea } from "../components/TypedTextarea";
 import {
   AppMark,
@@ -51,10 +50,11 @@ import {
 } from "../components/ui";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { basicModel, copyText, duration, maskToolMarkup, shortModel, stateLabel } from "../lib/format";
+import { basicModel, copyText, duration, maskToolMarkup, stateLabel } from "../lib/format";
 import type {
   ChatMessage,
   EngineView,
+  ModelRow,
   Persona,
   Settings,
 } from "../lib/types";
@@ -663,10 +663,16 @@ export function ChatPage() {
               model={model}
               runtime={runtime}
               switchingModel={Boolean(switchingModel)}
+              engines={engines}
+              modelPickerOpen={pickerOpen}
+              onModelPickerOpenChange={setPickerOpen}
+              onPickModel={(pickedEngine, row) =>
+                void switchModel(pickedEngine.id, row.id)
+              }
+              onGoModels={() => openSettingsSection("models")}
               images={images}
               onAddImages={() => void addImages()}
               onRemoveImage={(index) => setImages((current) => current.filter((_, at) => at !== index))}
-              onPickModel={() => setPickerOpen(true)}
               onOpenParams={() => setParamsOpen(true)}
               textareaRef={textareaRef}
               onKeyDown={onKeyDown}
@@ -737,16 +743,6 @@ export function ChatPage() {
       <div
         aria-hidden="true"
         className={cx("chat-stage-spacer", isEmpty && "chat-stage-spacer-active")}
-      />
-
-      <ModelPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        engines={engines}
-        value={model}
-        onPick={(pickedEngine, row) => void switchModel(pickedEngine.id, row.id)}
-        footerHint={t("chat.modelPickerHint")}
-        onGoModels={() => openSettingsSection("models")}
       />
 
       <Modal
@@ -1758,10 +1754,14 @@ function Composer({
   model,
   runtime,
   switchingModel,
+  engines,
+  modelPickerOpen,
+  onModelPickerOpenChange,
+  onPickModel,
+  onGoModels,
   images,
   onAddImages,
   onRemoveImage,
-  onPickModel,
   onOpenParams,
   textareaRef,
   onKeyDown,
@@ -1795,10 +1795,14 @@ function Composer({
   model: string | null;
   runtime: EngineView["runtime"] | undefined;
   switchingModel: boolean;
+  engines: EngineView[];
+  modelPickerOpen: boolean;
+  onModelPickerOpenChange: (open: boolean) => void;
+  onPickModel: (engine: EngineView, model: ModelRow) => void;
+  onGoModels: () => void;
   images: string[];
   onAddImages: () => void;
   onRemoveImage: (index: number) => void;
-  onPickModel: () => void;
   onOpenParams: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -2180,28 +2184,19 @@ function Composer({
         </div>
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={onPickModel}
-            className="flex h-[30px] min-w-0 max-w-[210px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] text-ink2 transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink tactile"
-            title={model ?? t("chat.pickModel")}
-          >
-            {engine ? (
-              <EngineMark engine={engine.id} accent={engine.accent} size={15} />
-            ) : (
-              <Icon name="models" size={12.5} />
-            )}
-            <span className="truncate font-medium text-ink">{shortModel(model)}</span>
-            <Icon name="chevronDown" size={10} className="shrink-0 text-ink3" />
-          </button>
-
-          <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line" />
-
-          <ThinkingSlider
-            mode={thinkingMode}
-            effort={reasoningEffort}
-            onChange={onThinkingChange}
+          <ModelThinkingPicker
+            open={modelPickerOpen}
+            onOpenChange={onModelPickerOpenChange}
+            engines={engines}
+            engineId={engine?.id ?? null}
+            value={model}
+            onPick={onPickModel}
+            onGoModels={onGoModels}
             onOpenParams={onOpenParams}
+            thinkingMode={thinkingMode}
+            reasoningEffort={reasoningEffort}
+            onThinkingChange={onThinkingChange}
+            switchingModel={switchingModel}
           />
 
           {streaming ? (
