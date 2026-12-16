@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -174,7 +174,7 @@ export function OverviewPage() {
       }
     };
     void tick();
-    if (!running || !visible) {
+    if (!visible) {
       return () => {
         alive = false;
       };
@@ -184,7 +184,7 @@ export function OverviewPage() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [running, visible]);
+  }, [visible]);
 
   // 系统内存占用：内存卡的主数字是整机实际占用 / 总内存，与引擎生命周期
   // 无关，跟米器同一秒一拍独立轮询。
@@ -305,10 +305,7 @@ export function OverviewPage() {
     return () => window.clearInterval(timer);
   }, [visible, prefillLive.isLive, prefillLive.value, decodeLive.isLive, decodeLive.value]);
 
-  const nowMs = useNowTick(
-    running || activeCount > 0,
-    live.active.length > 0 ? 500 : 1000,
-  );
+  const nowMs = useNowTick(visible, live.active.length > 0 ? 500 : 1000);
 
   const earliestCreatedAt = useMemo(() => {
     let earliest: number | null = null;
@@ -435,9 +432,9 @@ export function OverviewPage() {
   const filteredDone = useMemo(() => {
     const list =
       filter === "chat"
-        ? doneRows.filter((row) => row.dialect === "chat")
+        ? doneRows.filter((row) => row.dialect === "chat" || row.fromMimi)
         : filter === "api"
-          ? doneRows.filter((row) => row.dialect !== "chat")
+          ? doneRows.filter((row) => row.dialect !== "chat" && !row.fromMimi)
           : doneRows;
     return list;
   }, [doneRows, filter]);
@@ -1409,6 +1406,7 @@ type DoneRow = {
   at: number;
   failed: boolean;
   dialect: string;
+  fromMimi: boolean;
   model: string;
   ttftMs: number | null;
   decodeTps: number | null;
@@ -1422,6 +1420,7 @@ function buildDoneRows(recent: RequestRecord[]): DoneRow[] {
     at: row.at,
     failed: Boolean(row.error),
     dialect: row.protocol,
+    fromMimi: row.client === "MIMI",
     model: row.model,
     ttftMs: row.firstTokenMs,
     decodeTps: row.decodeTps,
@@ -1580,75 +1579,10 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
   );
 }
 
-// 最近请求的行高与动画时长：CSS 的 request-row-in/out 关键帧用同样的
-// 34px / 260ms，改这里时记得同步 index.css。
-const REQUEST_ROW_HEIGHT = 34;
-const REQUEST_ROW_ANIM_MS = 260;
-
-// 最近请求不再滚动：卡片高度跟着窗口走，量出可用高度后按整行裁剪。
-// 新请求从顶部渐入并撑开高度、把列表平滑下推；高度不够时被挤出的行
-// 会再挂载一会儿做渐出动画，然后卸载。
+// 最近请求区固定占满剩余高度，只让列表内部滚动；后台接口和媒体工具
+// 会持续写入记录，不能因为超出可视行数就把较早的记录藏掉。
 function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
   const { t } = useTranslation();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [capacity, setCapacity] = useState<number | null>(null);
-  const [exiting, setExiting] = useState<DoneRow[]>([]);
-  const exitTimers = useRef(new Map<string, number>());
-  const prevVisibleIds = useRef<string[]>([]);
-
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const measure = () =>
-      setCapacity(Math.max(0, Math.floor(el.clientHeight / REQUEST_ROW_HEIGHT)));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      for (const timer of exitTimers.current.values()) {
-        window.clearTimeout(timer);
-      }
-      exitTimers.current.clear();
-    };
-  }, []);
-
-  const visible = useMemo(
-    () => (capacity === null ? rows : rows.slice(0, capacity)),
-    [rows, capacity],
-  );
-
-  // 曾在屏幕内、又被更新请求挤出去的行：保留挂载做渐出，超时后移除。
-  // 首次量高前跳过，避免初始裁剪触发一批虚假的渐出。
-  useLayoutEffect(() => {
-    if (capacity === null) return;
-    const visibleIds = visible.map((row) => row.id);
-    const inRows = new Set(rows.map((row) => row.id));
-    const squeezed = prevVisibleIds.current.filter(
-      (id) => inRows.has(id) && !visibleIds.includes(id),
-    );
-    prevVisibleIds.current = visibleIds;
-    if (squeezed.length === 0) return;
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    const fresh = squeezed
-      .map((id) => byId.get(id))
-      .filter((row): row is DoneRow => row !== undefined);
-    if (fresh.length === 0) return;
-    setExiting((prev) => {
-      const known = new Set(prev.map((row) => row.id));
-      return [...prev, ...fresh.filter((row) => !known.has(row.id))];
-    });
-    for (const row of fresh) {
-      if (exitTimers.current.has(row.id)) continue;
-      const timer = window.setTimeout(() => {
-        exitTimers.current.delete(row.id);
-        setExiting((prev) => prev.filter((item) => item.id !== row.id));
-      }, REQUEST_ROW_ANIM_MS);
-      exitTimers.current.set(row.id, timer);
-    }
-  }, [rows, visible, capacity]);
-
-  const visibleIds = new Set(visible.map((row) => row.id));
   return (
     <div className="mt-2 flex min-h-0 flex-1 flex-col">
       <div
@@ -1666,17 +1600,11 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
         <span className="truncate text-right">{t("overview.colTime")}</span>
       </div>
       <div
-        ref={containerRef}
-        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-hidden"
+        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-y-auto overscroll-contain"
       >
-        {visible.map((row) => (
-          <DoneRequestRow key={row.id} row={row} />
+        {rows.map((row, index) => (
+          <DoneRequestRow key={row.id} row={row} animate={index === 0} />
         ))}
-        {exiting
-          .filter((row) => !visibleIds.has(row.id))
-          .map((row) => (
-            <DoneRequestRow key={row.id} row={row} exiting />
-          ))}
       </div>
     </div>
   );
@@ -1684,10 +1612,10 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
 
 function DoneRequestRow({
   row,
-  exiting = false,
+  animate = false,
 }: {
   row: DoneRow;
-  exiting?: boolean;
+  animate?: boolean;
 }) {
   const { t } = useTranslation();
   const toast = useApp((state) => state.toast);
@@ -1719,7 +1647,7 @@ function DoneRequestRow({
       }}
       className={cx(
         "group -mx-2 grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile",
-        exiting ? "request-row-out" : "request-row-in",
+        animate && "request-row-in",
       )}
       style={{
         gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 44px",
