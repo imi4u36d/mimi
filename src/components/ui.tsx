@@ -66,7 +66,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    "btn-primary-tactile text-on-accent border border-transparent hover:brightness-[1.06] active:brightness-95",
+    "btn-primary text-on-accent border border-transparent",
   secondary:
     "bg-white/90 text-ink border border-black/[0.11] shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-well/70 hover:border-black/[0.16] dark:bg-white/[0.045] dark:border-white/[0.10] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] dark:hover:bg-white/[0.08] dark:hover:border-white/[0.16]",
   ghost:
@@ -368,7 +368,7 @@ export function Segmented<T extends string>({
             indicator.ready &&
               "transition-[transform,width,opacity] duration-[250ms] ease-[var(--ease-spring)]",
             variant === "accent"
-              ? "btn-primary-tactile"
+              ? "btn-primary"
               : "tactile-keycap",
           )}
           style={{
@@ -1371,7 +1371,7 @@ export function Checkbox({
         className={cx(
           "flex h-[17px] w-[17px] items-center justify-center rounded-[5px] border transition-[background-color,border-color,transform] duration-150 tactile",
           checked
-            ? "border-transparent bg-accent-fill text-on-accent shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+            ? "border-transparent bg-accent-fill text-on-accent-fill shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
             : "border-line-strong bg-surface text-transparent shadow-[var(--shadow-inset)]",
         )}
       >

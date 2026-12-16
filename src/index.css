@@ -20,6 +20,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-line: var(--accent-line);
   --color-on-accent: var(--on-accent);
+  --color-on-accent-fill: var(--on-accent-fill);
   --color-good: var(--good);
   --color-bad: var(--bad);
   --color-warn: var(--warn);
@@ -47,7 +48,8 @@
   --accent-bot: #f06a14;
   --accent-soft: rgba(255, 134, 47, 0.16);
   --accent-line: rgba(194, 54, 8, 0.34);
-  --on-accent: #2a1a12;
+  --on-accent: #ffffff;
+  --on-accent-fill: #2a1a12;
   --good: #16a34a;
   --bad: #dc2626;
   --warn: #d97706;
@@ -126,6 +128,7 @@
   --accent-soft: rgba(255, 138, 61, 0.20);
   --accent-line: rgba(255, 176, 103, 0.40);
   --on-accent: #1b130e;
+  --on-accent-fill: #1b130e;
   --good: #4ade80;
   --bad: #f87171;
   --warn: #fbbf24;
@@ -912,33 +915,26 @@ html.glass-repaint .glass-scrim-soft {
   border-color: var(--line-strong);
 }
 
-.btn-primary-tactile {
-  background: linear-gradient(180deg, var(--accent-top) 0%, var(--accent-bot) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 1px 2px rgba(0, 0, 0, 0.14),
-    0 6px 14px -6px var(--accent-glow);
+.btn-primary {
+  background: var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
 }
 
-.btn-primary-tactile:hover {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 2px 4px rgba(0, 0, 0, 0.16),
-    0 8px 18px -6px var(--accent-glow);
+button.btn-primary:hover {
+  background: color-mix(in oklab, var(--accent) 90%, var(--ink));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 
-.dark .btn-primary-tactile {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    0 1px 3px rgba(0, 0, 0, 0.36),
-    0 6px 16px -6px var(--accent-glow);
+button.btn-primary:active {
+  background: color-mix(in oklab, var(--accent) 84%, var(--ink));
 }
 
-.dark .btn-primary-tactile:hover {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 2px 5px rgba(0, 0, 0, 0.44),
-    0 8px 20px -6px var(--accent-glow);
+.dark .btn-primary {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+
+.dark button.btn-primary:hover {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.36);
 }
 
 .chat-stage-bg,
