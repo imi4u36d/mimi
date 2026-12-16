@@ -437,6 +437,10 @@ export function ModelsPage() {
                     {group.rows.map((pair, index) => {
                       const key = keyOf(pair.engine.id, pair.model.id);
                       const open = expanded === key;
+                      const current =
+                        selectedEngineId === pair.engine.id &&
+                        (pair.engine.runtime.model === pair.model.id ||
+                          pair.engine.lastModel === pair.model.id);
                       return (
                         <div key={key}>
                           <ModelRowView
@@ -444,11 +448,7 @@ export function ModelsPage() {
                             index={index}
                             allEngines={scope === "all"}
                             open={open}
-                            current={
-                              selectedEngineId === pair.engine.id &&
-                              (pair.engine.runtime.model === pair.model.id ||
-                                pair.engine.lastModel === pair.model.id)
-                            }
+                            current={current}
                             loaded={pair.engine.runtime.model === pair.model.id}
                             imageDefault={
                               pair.model.capabilities.includes("image") &&
@@ -460,6 +460,7 @@ export function ModelsPage() {
                           <Collapsible open={open}>
                             <ModelDetail
                               pair={pair}
+                              current={current}
                               busy={busy === `use:${pair.engine.id}:${pair.model.id}`}
                               onUse={() => void useModel(pair.engine, pair.model)}
                               onReveal={() => void api.revealPath(pair.model.path)}
@@ -711,7 +712,7 @@ function ModelRowView({
       style={{ "--stagger": Math.min(index, 10) } as CSSProperties}
     >
       {open ? (
-        <span className="absolute left-0 top-1/2 h-6 w-[2px] -translate-y-1/2 rounded-full bg-accent" />
+        <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" />
       ) : null}
       <FamilyMark id={model.id} hint={model.family} size={30} />
       <div className="min-w-0 flex-1">
@@ -752,9 +753,10 @@ function ModelRowView({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {current && loaded ? (
-          <Pill tone="accent" dot className="h-[18px] px-1.5 text-[9.5px]">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[10.5px] font-medium text-ink2">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-good" />
             {t("models.inUse")}
-          </Pill>
+          </span>
         ) : imageDefault ? (
           <Pill tone="accent" className="h-[18px] px-1.5 text-[9.5px]">
             {t("models.imageDefaultTag")}
@@ -776,6 +778,7 @@ function ModelRowView({
 
 function ModelDetail({
   pair,
+  current,
   busy,
   onUse,
   onReveal,
@@ -785,6 +788,7 @@ function ModelDetail({
   onDraft,
 }: {
   pair: ModelPair;
+  current: boolean;
   busy: boolean;
   onUse: () => void;
   onReveal: () => void;
@@ -842,11 +846,12 @@ function ModelDetail({
               {t("models.setAsImageModel")}
             </Button>
           )
-        ) : loaded ? (
-          <Pill tone="accent" dot className="h-[28px] px-2.5 text-[11px]">
+        ) : loaded && !current ? (
+          <span className="inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap pr-1 text-[11.5px] font-medium text-ink2">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-good" />
             {t("models.loaded")}
-          </Pill>
-        ) : (
+          </span>
+        ) : loaded ? null : (
           <Button size="sm" variant="primary" icon="play" loading={busy} onClick={onUse}>
             {t("models.useAction")}
           </Button>

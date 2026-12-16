@@ -266,7 +266,7 @@ function PageSwitch({
       ref={groupRef}
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="topbar-cluster relative flex h-[32px] shrink-0 items-center rounded-full p-[3px]"
+      className="topbar-cluster page-switch relative flex h-[32px] shrink-0 items-center rounded-full p-[3px]"
     >
       {thumb ? (
         <span
@@ -296,7 +296,7 @@ function PageSwitch({
             onClick={() => onChange(option.id)}
             className={cx(
               "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
-              active ? "text-accent" : "text-ink3 hover:text-ink2",
+              active ? "text-ink" : "text-ink3 hover:text-ink2",
             )}
           >
             <Icon
