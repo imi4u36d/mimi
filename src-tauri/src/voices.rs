@@ -27,11 +27,11 @@ pub const TOOL_UPDATE: &str = "voice.update";
 pub const TOOL_SWITCH: &str = "voice.switch";
 pub const TOOL_PREVIEW: &str = "voice.preview";
 
-pub const DEFAULT_VOICE_ID: &str = "yujie";
+pub const DEFAULT_VOICE_ID: &str = "mimi-official";
 pub const DEFAULT_SAMPLE_TEXT: &str = "晚上好，今天想聊点什么？";
 pub const VALID_GENDERS: &[&str] = &["female", "male", "other"];
 
-const VOICE_DISK_VERSION: u32 = 1;
+const VOICE_DISK_VERSION: u32 = 2;
 const MAX_NAME_CHARS: usize = 32;
 const MAX_TAGLINE_CHARS: usize = 80;
 const MAX_STYLE_CHARS: usize = 1200;
@@ -89,11 +89,24 @@ pub fn builtin_voices() -> Vec<VoicePreset> {
     let base_time = 1.0;
     vec![
         VoicePreset {
+            id: DEFAULT_VOICE_ID.into(),
+            name: "咪咪娘".into(),
+            gender: "female".into(),
+            tagline: "清甜 · 灵动 · 猫系".into(),
+            style: crate::settings::DEFAULT_SPEECH_STYLE.into(),
+            voice: None,
+            seed: Some(9_000_127),
+            sample_text: "主人回来啦？今天想陪你聊点什么呀？".into(),
+            builtin: true,
+            created_at: base_time,
+            updated_at: base_time,
+        },
+        VoicePreset {
             id: "yujie".into(),
             name: "御姐".into(),
             gender: "female".into(),
             tagline: "低沉 · 沙哑 · 慢".into(),
-            style: crate::settings::DEFAULT_SPEECH_STYLE.into(),
+            style: "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。".into(),
             voice: None,
             seed: None,
             sample_text: DEFAULT_SAMPLE_TEXT.into(),
@@ -237,6 +250,28 @@ pub fn normalize_voice(mut preset: VoicePreset) -> VoicePreset {
     preset
 }
 
+fn is_builtin_voice_id(id: &str) -> bool {
+    builtin_voices().iter().any(|preset| preset.id == id)
+}
+
+fn insert_builtin_in_order(items: &mut Vec<VoicePreset>, preset: VoicePreset) {
+    let order = builtin_voices();
+    let Some(rank) = order.iter().position(|item| item.id == preset.id) else {
+        items.push(preset);
+        return;
+    };
+    let insert_at = items
+        .iter()
+        .position(|item| {
+            order
+                .iter()
+                .position(|candidate| candidate.id == item.id)
+                .is_none_or(|existing_rank| existing_rank > rank)
+        })
+        .unwrap_or(items.len());
+    items.insert(insert_at, preset);
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct VoiceDisk {
@@ -284,11 +319,23 @@ impl VoiceStore {
                         .filter(|item| !item.name.is_empty())
                         .collect();
                     let mut changed = disk.version < VOICE_DISK_VERSION;
-                    for preset in builtins {
+                    for item in &mut existing {
+                        let builtin = is_builtin_voice_id(&item.id);
+                        if item.builtin != builtin {
+                            item.builtin = builtin;
+                            changed = true;
+                        }
+                    }
+                    for preset in &builtins {
+                        let protected = preset.id == DEFAULT_VOICE_ID;
+                        if protected && deleted.iter().any(|id| id == &preset.id) {
+                            deleted.retain(|id| id != &preset.id);
+                            changed = true;
+                        }
                         if !existing.iter().any(|item| item.id == preset.id)
-                            && !deleted.iter().any(|id| id == &preset.id)
+                            && (protected || !deleted.iter().any(|id| id == &preset.id))
                         {
-                            existing.push(preset);
+                            insert_builtin_in_order(&mut existing, preset.clone());
                             changed = true;
                         }
                     }
@@ -396,7 +443,7 @@ impl VoiceStore {
                 voice: draft.voice,
                 seed: draft.seed,
                 sample_text: draft.sample_text,
-                builtin: existing.builtin,
+                builtin: existing.builtin || is_builtin_voice_id(&existing.id),
                 created_at: existing.created_at,
                 updated_at: now,
             });
@@ -442,15 +489,14 @@ impl VoiceStore {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.mutate(|items, deleted| {
+        self.mutate(|items, _deleted| {
             let Some(pos) = items.iter().position(|item| item.id == id) else {
                 return Err("音色预设不存在".into());
             };
-            let builtin = items[pos].builtin;
-            items.remove(pos);
-            if builtin && !deleted.iter().any(|item| item.as_str() == id) {
-                deleted.push(id.to_string());
+            if items[pos].builtin || is_builtin_voice_id(id) {
+                return Err("内置音色不可删除，可编辑或恢复默认".into());
             }
+            items.remove(pos);
             Ok(())
         })
     }
@@ -460,7 +506,7 @@ impl VoiceStore {
         self.mutate(|items, deleted| {
             for preset in builtin_voices() {
                 if !items.iter().any(|item| item.id == preset.id) {
-                    items.push(preset);
+                    insert_builtin_in_order(items, preset);
                 }
             }
             deleted.clear();
@@ -482,7 +528,7 @@ impl VoiceStore {
                 next.created_at = existing.created_at;
                 *existing = next.clone();
             } else {
-                items.push(next.clone());
+                insert_builtin_in_order(items, next.clone());
             }
             Ok(next)
         })
@@ -706,13 +752,13 @@ pub fn tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": TOOL_SWITCH,
-                "description": "切换当前使用的语音音色预设，或恢复为默认御姐音色。",
+                "description": "切换当前使用的语音音色预设，或恢复为默认咪咪娘音色。",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "id": {
                             "type": "string",
-                            "description": "目标音色 id 或名称；传 \"default\" 表示恢复默认御姐音色"
+                            "description": "目标音色 id 或名称；传 \"default\" 表示恢复默认咪咪娘音色"
                         }
                     },
                     "required": ["id"]
@@ -1224,8 +1270,13 @@ mod tests {
         let paths = temp_paths();
         let store = VoiceStore::load(&paths);
         let list = store.list();
-        assert_eq!(list.len(), 8);
+        assert_eq!(list.len(), 9);
         assert!(list.iter().all(|item| item.builtin));
+        let default_voice = store.get(DEFAULT_VOICE_ID).unwrap();
+        assert_eq!(default_voice.name, "咪咪娘");
+        assert_eq!(default_voice.style, crate::settings::DEFAULT_SPEECH_STYLE);
+        assert_eq!(default_voice.seed, Some(9_000_127));
+        assert_eq!(list.first().unwrap().id, DEFAULT_VOICE_ID);
         assert!(paths.voices_file().exists());
 
         let custom = VoicePreset {
@@ -1250,7 +1301,7 @@ mod tests {
 
         let reloaded = VoiceStore::load(&paths);
         let reloaded_list = reloaded.list();
-        assert_eq!(reloaded_list.len(), 9);
+        assert_eq!(reloaded_list.len(), 10);
         assert!(reloaded_list.iter().any(|item| item.id == "custom-voice"));
         assert!(reloaded_list.iter().any(|item| item.id == "deep-male"));
 
@@ -1322,19 +1373,64 @@ mod tests {
         assert_eq!(reset.name, "御姐");
         assert!(reset.builtin);
 
-        // Builtins can be deleted too; the deletion must survive a reload, and
-        // restore_builtins must bring them back.
-        store.delete("yujie").unwrap();
-        assert!(store.get("yujie").is_none());
+        assert!(store.delete("yujie").is_err());
+        assert!(store.delete(DEFAULT_VOICE_ID).is_err());
+        assert!(store.get("yujie").is_some());
+        assert!(store.get(DEFAULT_VOICE_ID).is_some());
+
         let reloaded = VoiceStore::load(&paths);
-        assert!(reloaded.get("yujie").is_none());
-        reloaded.restore_builtins().unwrap();
         assert!(reloaded.get("yujie").is_some());
 
         store.delete(&created.id).unwrap();
         store.delete(&copy.id).unwrap();
         assert!(store.get(&created.id).is_none());
 
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn default_voice_is_restored_from_tombstone_without_reordering_other_items() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let old_builtin = builtin_voices()
+            .into_iter()
+            .find(|item| item.id == "yujie")
+            .unwrap();
+        let custom = VoicePreset {
+            id: "custom-voice".into(),
+            name: "自定义".into(),
+            style: "测试".into(),
+            ..Default::default()
+        };
+        let disk = VoiceDisk {
+            version: 1,
+            items: vec![old_builtin, custom],
+            deleted_builtins: vec!["loli".into(), DEFAULT_VOICE_ID.into()],
+        };
+        std::fs::write(
+            paths.voices_file(),
+            serde_json::to_string_pretty(&disk).unwrap(),
+        )
+        .unwrap();
+
+        let store = VoiceStore::load(&paths);
+        let list = store.list();
+        let ids: Vec<&str> = list.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids.first().copied(), Some(DEFAULT_VOICE_ID));
+        assert!(!ids.contains(&"loli"));
+        assert!(ids.contains(&"yujie"));
+        assert_eq!(ids.last().copied(), Some("custom-voice"));
+
+        let on_disk: VoiceDisk =
+            serde_json::from_str(&std::fs::read_to_string(paths.voices_file()).unwrap()).unwrap();
+        assert_eq!(on_disk.deleted_builtins, vec!["loli"]);
+        assert!(store.delete(DEFAULT_VOICE_ID).is_err());
+        assert!(store.delete("yujie").is_err());
+        assert!(store.delete("custom-voice").is_ok());
+
+        store.restore_builtins().unwrap();
+        assert!(store.get("loli").is_some());
+        assert!(store.delete("loli").is_err());
         let _ = std::fs::remove_dir_all(paths.home);
     }
 
@@ -1433,7 +1529,7 @@ mod tests {
         let store = VoiceStore::load(&paths);
         // Built-ins still serve in memory, but the file (and the custom voices
         // inside it) is not overwritten by the seed set.
-        assert_eq!(store.list().len(), 8);
+        assert_eq!(store.list().len(), 9);
         assert!(!path.exists());
         assert_eq!(
             std::fs::read_to_string(path.with_extension("corrupt")).unwrap(),

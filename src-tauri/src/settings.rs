@@ -8,18 +8,22 @@ use serde::{Deserialize, Serialize};
 use crate::paths::Paths;
 
 pub const DEFAULT_GATEWAY_PORT: u16 = 9000;
-
-/// Default spoken voice. VoiceDesign checkpoints take the timbre from free-form
-/// instructions, so this text is both the fallback and what the settings page
-/// edits. The app persona defaults to a mature 御姐 voice rather than a
-/// childlike one.
-pub const DEFAULT_SPEECH_STYLE: &str =
+const SETTINGS_VERSION: u32 = 1;
+const LEGACY_DEFAULT_SPEECH_STYLE: &str =
     "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。";
+
+/// Default spoken voice for 咪咪娘. VoiceDesign checkpoints take the timbre from
+/// free-form instructions, so this text is both the fallback and what the
+/// settings page edits.
+pub const DEFAULT_SPEECH_STYLE: &str =
+    "体现咪咪娘的声音：年轻灵动的少女声线，音色清甜柔软、明亮干净，带一点猫系慵懒和俏皮感；平时语速轻快自然，陪伴时柔和松弛，认真处理技术问题时吐字清晰利落，不要机械播音腔，不要过度幼态。";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 // serde 默认忽略未知键：老设置文件里的 enabled_plugins 等已删字段不会导致整份拒绝。
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    #[serde(default)]
+    pub settings_version: u32,
     pub appearance: String,
     pub accent_preset: String,
     pub accent_seed: Option<u32>,
@@ -54,13 +58,12 @@ pub struct Settings {
     /// VoiceDesign instructions for the default spoken voice. Empty falls back
     /// to [`DEFAULT_SPEECH_STYLE`].
     pub speech_style: String,
-    #[serde(default = "crate::personas::default_assistant_identity")]
-    pub assistant_identity: crate::personas::SelfIdentity,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            settings_version: SETTINGS_VERSION,
             appearance: "system".into(),
             accent_preset: "iconOrange".into(),
             accent_seed: None,
@@ -86,10 +89,9 @@ impl Default for Settings {
             chat_column_width: 780.0,
             last_page: "overview".into(),
             reduce_motion: false,
-            default_persona_id: None,
+            default_persona_id: Some(crate::personas::DEFAULT_PERSONA_ID.into()),
             active_voice_id: Some(crate::voices::DEFAULT_VOICE_ID.into()),
             speech_style: DEFAULT_SPEECH_STYLE.into(),
-            assistant_identity: crate::personas::default_assistant_identity(),
         }
     }
 }
@@ -116,7 +118,25 @@ impl Settings {
         }
     }
 
+    fn migrate_legacy_defaults(&mut self) {
+        if self.settings_version >= SETTINGS_VERSION {
+            return;
+        }
+        let used_legacy_voice = self
+            .active_voice_id
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|id| id == "yujie")
+            && self.speech_style.trim() == LEGACY_DEFAULT_SPEECH_STYLE;
+        if used_legacy_voice || self.speech_style.trim().is_empty() {
+            self.active_voice_id = Some(crate::voices::DEFAULT_VOICE_ID.into());
+            self.speech_style = DEFAULT_SPEECH_STYLE.into();
+        }
+        self.settings_version = SETTINGS_VERSION;
+    }
+
     pub(crate) fn clamp(&mut self) {
+        self.migrate_legacy_defaults();
         if !matches!(self.appearance.as_str(), "system" | "light" | "dark") {
             self.appearance = "system".into();
         }
@@ -164,14 +184,14 @@ impl Settings {
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty())
-            .map(ToString::to_string);
+            .map(ToString::to_string)
+            .or_else(|| Some(crate::personas::DEFAULT_PERSONA_ID.into()));
         self.active_voice_id = self
             .active_voice_id
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty())
             .map(ToString::to_string);
-        self.assistant_identity.normalize();
     }
 }
 
@@ -186,22 +206,33 @@ impl SettingsStore {
         let path = paths.settings_file();
         // An unreadable or corrupt file keeps its bytes around under `.corrupt`
         // instead of being silently reset and later overwritten by the first save.
-        let mut value = match std::fs::read_to_string(&path) {
+        let (mut value, should_save) = match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<Settings>(&text) {
-                Ok(settings) => settings,
+                Ok(settings) => {
+                    let needs_migration = settings.settings_version < SETTINGS_VERSION;
+                    (settings, needs_migration)
+                }
                 Err(error) => {
                     quarantine_corrupt(&path, &error);
-                    Settings::default()
+                    (Settings::default(), false)
                 }
             },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (Settings::default(), false)
+            }
             Err(error) => {
                 eprintln!("读取设置文件失败（{}）：{error}", path.display());
-                Settings::default()
+                (Settings::default(), false)
             }
         };
         value.clamp();
-        Self { path, value }
+        let store = Self { path, value };
+        if should_save {
+            if let Err(error) = store.persist(&store.value) {
+                eprintln!("保存迁移后的设置失败：{error}");
+            }
+        }
+        store
     }
 
     pub fn update(&mut self, next: Settings) -> Result<Settings, String> {
@@ -245,7 +276,10 @@ fn quarantine_corrupt(path: &Path, error: &serde_json::Error) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, SettingsStore};
+    use super::{
+        Settings, SettingsStore, DEFAULT_SPEECH_STYLE, LEGACY_DEFAULT_SPEECH_STYLE,
+        SETTINGS_VERSION,
+    };
 
     #[test]
     fn default_thinking_mode_is_on_medium() {
@@ -276,7 +310,16 @@ mod tests {
         assert_eq!(legacy.min_p, 0.0);
         assert_eq!(legacy.presence_penalty, 0.0);
         assert_eq!(legacy.repetition_penalty, 1.0);
-        assert_eq!(legacy.assistant_identity.name, "小闪");
+        assert_eq!(
+            legacy.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
+        assert_eq!(
+            legacy.active_voice_id.as_deref(),
+            Some(crate::voices::DEFAULT_VOICE_ID)
+        );
+        assert_eq!(legacy.speech_style, DEFAULT_SPEECH_STYLE);
+        assert_eq!(legacy.settings_version, 0);
     }
 
     #[test]
@@ -353,19 +396,28 @@ mod tests {
     }
 
     #[test]
-    fn default_persona_id_defaults_to_none_and_clamps_blank() {
+    fn default_persona_id_always_falls_back_to_mimi() {
         let defaults = Settings::default();
-        assert_eq!(defaults.default_persona_id, None);
+        assert_eq!(
+            defaults.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
 
         let legacy: Settings = serde_json::from_str(r#"{"temperature":0.8}"#).unwrap();
-        assert_eq!(legacy.default_persona_id, None);
+        assert_eq!(
+            legacy.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
 
         let mut blank = Settings {
             default_persona_id: Some("   ".into()),
             ..Default::default()
         };
         blank.clamp();
-        assert_eq!(blank.default_persona_id, None);
+        assert_eq!(
+            blank.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
 
         let mut valid = Settings {
             default_persona_id: Some(" casual-friend ".into()),
@@ -376,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn active_voice_id_defaults_and_clamps_blank() {
+    fn active_voice_id_defaults_to_mimi_and_clamps_blank() {
         let defaults = Settings::default();
         assert_eq!(
             defaults.active_voice_id.as_deref(),
@@ -402,6 +454,86 @@ mod tests {
         };
         valid.clamp();
         assert_eq!(valid.active_voice_id.as_deref(), Some("gentle"));
+    }
+
+    #[test]
+    fn legacy_defaults_migrate_once_and_custom_choices_survive() {
+        let legacy = serde_json::json!({
+            "defaultPersonaId": null,
+            "activeVoiceId": "yujie",
+            "speechStyle": LEGACY_DEFAULT_SPEECH_STYLE,
+            "settingsVersion": 0,
+        });
+        let mut migrated: Settings = serde_json::from_value(legacy).unwrap();
+        migrated.clamp();
+        assert_eq!(
+            migrated.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
+        assert_eq!(
+            migrated.active_voice_id.as_deref(),
+            Some(crate::voices::DEFAULT_VOICE_ID)
+        );
+        assert_eq!(migrated.speech_style, DEFAULT_SPEECH_STYLE);
+        assert_eq!(migrated.settings_version, SETTINGS_VERSION);
+
+        // Once migrated, explicitly choosing the old preset must stick.
+        migrated.active_voice_id = Some("yujie".into());
+        migrated.speech_style = LEGACY_DEFAULT_SPEECH_STYLE.into();
+        migrated.clamp();
+        assert_eq!(migrated.active_voice_id.as_deref(), Some("yujie"));
+        assert_eq!(migrated.speech_style, LEGACY_DEFAULT_SPEECH_STYLE);
+
+        let legacy_custom = serde_json::json!({
+            "defaultPersonaId": "casual-friend",
+            "activeVoiceId": "loli",
+            "speechStyle": "萝莉音色",
+            "settingsVersion": 0,
+        });
+        let mut custom: Settings = serde_json::from_value(legacy_custom).unwrap();
+        custom.clamp();
+        assert_eq!(custom.default_persona_id.as_deref(), Some("casual-friend"));
+        assert_eq!(custom.active_voice_id.as_deref(), Some("loli"));
+        assert_eq!(custom.speech_style, "萝莉音色");
+    }
+
+    #[test]
+    fn loading_legacy_settings_persists_the_migration_and_drops_old_assistant() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let legacy = serde_json::json!({
+            "defaultPersonaId": null,
+            "activeVoiceId": "yujie",
+            "speechStyle": LEGACY_DEFAULT_SPEECH_STYLE,
+            "assistantIdentity": {
+                "name": "小闪",
+                "imageSeed": 20260421,
+                "referenceImages": ["/missing/old.png"]
+            }
+        });
+        std::fs::write(
+            paths.settings_file(),
+            serde_json::to_string_pretty(&legacy).unwrap(),
+        )
+        .unwrap();
+
+        let store = SettingsStore::load(&paths);
+        assert_eq!(
+            store.value.default_persona_id.as_deref(),
+            Some(crate::personas::DEFAULT_PERSONA_ID)
+        );
+        assert_eq!(
+            store.value.active_voice_id.as_deref(),
+            Some(crate::voices::DEFAULT_VOICE_ID)
+        );
+        assert_eq!(store.value.settings_version, SETTINGS_VERSION);
+
+        let persisted: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(paths.settings_file()).unwrap()).unwrap();
+        assert_eq!(persisted["settingsVersion"], SETTINGS_VERSION);
+        assert!(persisted.get("assistantIdentity").is_none());
+
+        let _ = std::fs::remove_dir_all(paths.home);
     }
 
     fn temp_paths() -> crate::paths::Paths {

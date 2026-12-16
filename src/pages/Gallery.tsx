@@ -17,6 +17,7 @@ import {
   cx,
 } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
+import { resolvePersonaId } from "../lib/defaults";
 import { shortModel } from "../lib/format";
 import { useApp } from "../store";
 
@@ -34,9 +35,10 @@ interface GalleryItem {
 
 export function GalleryPage() {
   const { t } = useTranslation();
-  // 只订阅 threads：日志 / 引擎状态推送不会让整面画廊重渲染。
+  // 只订阅对话、人格与设置：日志 / 引擎状态推送不会让整面画廊重渲染。
   const threads = useApp((state) => state.snapshot?.chat.threads);
   const personas = useApp((state) => state.snapshot?.personas ?? []);
+  const settings = useApp((state) => state.snapshot?.settings);
   const toast = useApp((state) => state.toast);
   const setPage = useApp((state) => state.setPage);
   const refresh = useApp((state) => state.refresh);
@@ -104,6 +106,9 @@ export function GalleryPage() {
   }, [tab, hasImages, hasVideos]);
   const visible = useMemo(() => items.filter((item) => item.kind === tab), [items, tab]);
   const activeIndex = active ? visible.findIndex((item) => item.id === active.id) : -1;
+  const activePersonaId = active
+    ? resolvePersonaId(personas, active.personaId, settings?.defaultPersonaId)
+    : null;
 
   useEffect(() => {
     if (!active || visible.length <= 1) return;
@@ -301,39 +306,31 @@ export function GalleryPage() {
                 {active.kind === "image" ? (
                   <button
                     type="button"
-                    disabled={locking}
+                    disabled={locking || !activePersonaId}
                     onClick={async () => {
+                      if (!activePersonaId) return;
                       setLocking(true);
                       try {
                         const res = await api.setIdentityReference({
-                          personaId: active.personaId,
+                          personaId: activePersonaId,
                           path: active.path,
                           seed: active.imageSeed,
                           model: active.imageModel,
                           setPrimary: true,
                         });
-                        const targetLabel = active.personaId
-                          ? personas.find((p) => p.id === active.personaId)?.name ?? t("gallery.currentPersona")
-                          : t("gallery.defaultAssistant");
+                        const targetLabel =
+                          personas.find((item) => item.id === res.personaId)?.name ??
+                          t("gallery.currentPersona");
                         const current = useApp.getState().snapshot;
                         if (current) {
-                          if (res.personaId) {
-                            useApp.setState({
-                              snapshot: {
-                                ...current,
-                                personas: current.personas.map((item) =>
-                                  item.id === res.personaId ? { ...item, identity: res.identity } : item,
-                                ),
-                              },
-                            });
-                          } else {
-                            useApp.setState({
-                              snapshot: {
-                                ...current,
-                                settings: { ...current.settings, assistantIdentity: res.identity },
-                              },
-                            });
-                          }
+                          useApp.setState({
+                            snapshot: {
+                              ...current,
+                              personas: current.personas.map((item) =>
+                                item.id === res.personaId ? { ...item, identity: res.identity } : item,
+                              ),
+                            },
+                          });
                         }
                         toast("success", t("gallery.identitySet", { target: targetLabel }));
                       } catch (error) {

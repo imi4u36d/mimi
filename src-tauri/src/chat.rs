@@ -1152,17 +1152,14 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         let mut settings = state.settings.read().value.clone();
         // Re-read on every round: a tool call in round 1 can create, update,
         // or switch the active persona for subsequent rounds in the same turn.
-        let thread_persona_id = state.chat.thread_persona(request.thread_id);
-        let active_persona = thread_persona_id
-            .as_deref()
-            .and_then(|id| state.personas.get(id));
+        let active_persona = crate::personas::active_persona(state, request.thread_id);
         if let Some(persona) = &active_persona {
             persona.apply_to_settings(&mut settings);
         }
         let active_identity = active_persona
             .as_ref()
             .map(|persona| persona.identity.clone())
-            .unwrap_or_else(|| settings.assistant_identity.clone());
+            .unwrap_or_default();
         let mut tool_definitions: Vec<Value> = Vec::new();
         if let Some(tool) = &image_tool {
             tool_definitions.push(tool.clone());

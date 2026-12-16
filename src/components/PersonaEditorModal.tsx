@@ -248,22 +248,25 @@ export function PersonaEditorModal({
         <>
           {persona ? (
             <>
-              <Button
-                variant={confirmDelete ? "danger" : "ghost"}
-                size="sm"
-                icon="trash"
-                disabled={saving}
-                className="mr-auto"
-                onClick={() => void handleDelete()}
-              >
-                {confirmDelete ? t("profiles.confirmDelete") : t("profiles.delete")}
-              </Button>
+              {!persona.builtin ? (
+                <Button
+                  variant={confirmDelete ? "danger" : "ghost"}
+                  size="sm"
+                  icon="trash"
+                  disabled={saving}
+                  className="mr-auto"
+                  onClick={() => void handleDelete()}
+                >
+                  {confirmDelete ? t("profiles.confirmDelete") : t("profiles.delete")}
+                </Button>
+              ) : null}
               {persona.builtin ? (
                 <Button
                   variant="ghost"
                   size="sm"
                   icon="restore"
                   disabled={saving}
+                  className="mr-auto"
                   onClick={() => void handleReset()}
                 >
                   {t("profiles.restoreDefaults")}

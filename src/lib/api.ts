@@ -229,7 +229,7 @@ export const api = {
       threadId,
       workspaceId: workspaceId ?? null,
     }),
-  setChatPersona: (threadId: string, personaId: string | null) =>
+  setChatPersona: (threadId: string, personaId: string) =>
     call<ChatSnapshot>("set_chat_persona", {
       threadId,
       personaId,
@@ -313,16 +313,16 @@ export const api = {
 
   saveIdentityImage: (path: string) => call<string>("save_identity_image", { path }),
   setIdentityReference: (args: {
-    personaId?: string | null;
+    personaId: string;
     path: string;
     seed?: number | null;
     model?: string | null;
     setPrimary?: boolean;
   }) =>
-    call<{ path: string; identity: SelfIdentity; personaId: string | null }>(
+    call<{ path: string; identity: SelfIdentity; personaId: string }>(
       "set_identity_reference",
       {
-        personaId: args.personaId ?? null,
+        personaId: args.personaId,
         path: args.path,
         seed: args.seed ?? null,
         model: args.model ?? null,

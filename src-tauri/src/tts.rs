@@ -153,7 +153,7 @@ pub fn default_speech_model(state: &AppState, models: &[ModelRow]) -> Option<Mod
 }
 
 /// The voice instructions every caller falls back to: the user's Settings
-/// value, or the built-in 御姐 description when the field is empty.
+/// value, or the default 咪咪娘 description when the field is empty.
 pub fn configured_style(state: &AppState) -> String {
     let stored = state.settings.read().value.speech_style.trim().to_string();
     if stored.is_empty() {

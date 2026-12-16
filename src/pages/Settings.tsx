@@ -6,12 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 
-
 import { Icon, type IconName } from "../components/Icon";
-import {
-  emptySelfIdentity,
-  IdentityEditorSection,
-} from "../components/IdentityEditorSection";
 import {
   PersonaEditorModal,
   resolvePersonaIcon,
@@ -37,6 +32,13 @@ import {
 } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { accentPresets } from "../lib/accent";
+import {
+  DEFAULT_PERSONA_ID,
+  DEFAULT_SETTINGS_VERSION,
+  DEFAULT_SPEECH_STYLE,
+  DEFAULT_VOICE_ID,
+  resolvePersonaId,
+} from "../lib/defaults";
 import { copyText } from "../lib/format";
 import type { Persona, Settings, TrayIconMode, VoicePreset } from "../lib/types";
 import { EnginesPage } from "./Engines";
@@ -113,9 +115,6 @@ const speechGroups = [
   { id: "other", label: "settings.voiceGroupOther" },
 ] as const;
 
-const defaultSpeechStyle =
-  "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。";
-
 export function SettingsPage() {
   const { t } = useTranslation();
   const settings = useApp((state) => state.snapshot?.settings);
@@ -156,7 +155,6 @@ export function SettingsPage() {
   const [confirmVoiceDeleteId, setConfirmVoiceDeleteId] = useState<string | null>(
     null,
   );
-  const [assistantIdentityOpen, setAssistantIdentityOpen] = useState(false);
 
   // draft 是全部分区共享的一份编辑副本，而保存或外部 settings://changed 都会换掉
   // settings 引用。这里只覆盖用户没改过的键：其它分区尚未保存的编辑不会被整体回退，
@@ -197,8 +195,12 @@ export function SettingsPage() {
 
   if (!settings || !draft || !gateway || !hardware) return null;
   const engines = enginesAll.filter((engine) => engine.installed);
+  const effectiveDefaultPersonaId = resolvePersonaId(
+    personas,
+    settings.defaultPersonaId,
+  );
   const defaultPersona =
-    personas.find((item) => item.id === settings.defaultPersonaId) ?? null;
+    personas.find((item) => item.id === effectiveDefaultPersonaId) ?? null;
   const selectedVoice =
     voices.find(
       (item) =>
@@ -886,7 +888,7 @@ export function SettingsPage() {
                   detail={
                     defaultPersona
                       ? t("settings.defaultPersonaOn", { name: defaultPersona.name })
-                      : t("settings.defaultPersonaOff")
+                      : t("settings.defaultPersonaDetail")
                   }
                   control={
                     <Button
@@ -1057,42 +1059,44 @@ export function SettingsPage() {
                                   >
                                     {t("settings.edit")}
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      if (confirmVoiceDeleteId !== preset.id) {
-                                        setConfirmVoiceDeleteId(preset.id);
-                                        return;
-                                      }
-                                      setConfirmVoiceDeleteId(null);
-                                      void api
-                                        .deleteVoice(preset.id)
-                                        .then((list) => {
-                                          syncVoices(list);
-                                          if (draft.activeVoiceId === preset.id) {
-                                            setDraft({
-                                              ...draft,
-                                              activeVoiceId: null,
-                                            });
-                                          }
-                                          toast("success", t("settings.voiceDeleted", { name: preset.name }));
-                                        })
-                                        .catch((error) =>
-                                          toast("error", errorMessage(error)),
-                                        );
-                                    }}
-                                    className={cx(
-                                      "rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
-                                      confirmVoiceDeleteId === preset.id
-                                        ? "text-bad"
-                                        : "text-ink3 opacity-75 hover:text-ink group-hover:opacity-100",
-                                    )}
-                                  >
-                                    {confirmVoiceDeleteId === preset.id
-                                      ? t("settings.confirmDelete")
-                                      : t("settings.delete")}
-                                  </button>
+                                  {!preset.builtin ? (
+                                    <button
+                                      type="button"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        if (confirmVoiceDeleteId !== preset.id) {
+                                          setConfirmVoiceDeleteId(preset.id);
+                                          return;
+                                        }
+                                        setConfirmVoiceDeleteId(null);
+                                        void api
+                                          .deleteVoice(preset.id)
+                                          .then((list) => {
+                                            syncVoices(list);
+                                            if (draft.activeVoiceId === preset.id) {
+                                              setDraft({
+                                                ...draft,
+                                                activeVoiceId: null,
+                                              });
+                                            }
+                                            toast("success", t("settings.voiceDeleted", { name: preset.name }));
+                                          })
+                                          .catch((error) =>
+                                            toast("error", errorMessage(error)),
+                                          );
+                                      }}
+                                      className={cx(
+                                        "rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
+                                        confirmVoiceDeleteId === preset.id
+                                          ? "text-bad"
+                                          : "text-ink3 opacity-75 hover:text-ink group-hover:opacity-100",
+                                      )}
+                                    >
+                                      {confirmVoiceDeleteId === preset.id
+                                        ? t("settings.confirmDelete")
+                                        : t("settings.delete")}
+                                    </button>
+                                  ) : null}
                                   {active ? (
                                     <Icon name="check" size={13} className="text-accent" />
                                   ) : null}
@@ -1144,12 +1148,12 @@ export function SettingsPage() {
                       variant="ghost"
                       onClick={() => {
                         const fallback =
-                          voices.find((item) => item.id === "yujie")?.style ??
-                          defaultSpeechStyle;
+                          voices.find((item) => item.id === DEFAULT_VOICE_ID)
+                            ?.style ?? DEFAULT_SPEECH_STYLE;
                         setDraft({
                           ...draft,
                           speechStyle: fallback,
-                          activeVoiceId: "yujie",
+                          activeVoiceId: DEFAULT_VOICE_ID,
                         });
                       }}
                     >
@@ -1224,111 +1228,26 @@ export function SettingsPage() {
                   detail={t("settings.defaultPersonaDetail")}
                   control={
                     <Select
-                      value={settings.defaultPersonaId ?? ""}
+                      value={effectiveDefaultPersonaId}
                       onChange={(value) =>
                         void save(
-                          { defaultPersonaId: value ? value : null },
-                          value ? t("settings.defaultPersonaUpdated") : t("settings.defaultPersonaNone"),
+                          { defaultPersonaId: value },
+                          t("settings.defaultPersonaUpdated"),
                         )
                       }
-                      options={[
-                        { value: "", label: t("settings.defaultAssistantOption") },
-                        ...personas.map((item) => ({
-                          value: item.id,
-                          label: item.name,
-                        })),
-                      ]}
+                      options={personas.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                      }))}
                       menuWidth={220}
                     />
                   }
                 />
               </SettingsCard>
 
-              <SettingsCard>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {draft.assistantIdentity?.referenceImages?.[0] ? (
-                      <div className="mt-0.5 h-9 w-9 shrink-0 overflow-hidden rounded-[9px] border border-line bg-well">
-                        <LocalImage
-                          path={draft.assistantIdentity.referenceImages[0]}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    ) : (
-                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-well text-ink2">
-                        <Icon name="persona" size={16} />
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13.5px] font-semibold text-ink">
-                          {t("settings.assistantIdentityTitle")}
-                        </span>
-                        {draft.assistantIdentity?.name ? (
-                          <Tag>{draft.assistantIdentity.name}</Tag>
-                        ) : null}
-                        {draft.assistantIdentity?.imageSeed ? (
-                          <span className="font-mono text-[10.5px] text-ink3">
-                            seed {draft.assistantIdentity.imageSeed}
-                          </span>
-                        ) : null}
-                        {draft.assistantIdentity?.referenceImages?.length ? (
-                          <Tag>{t("settings.imageCount", { count: draft.assistantIdentity.referenceImages.length })}</Tag>
-                        ) : null}
-                      </div>
-                      <div className="mt-0.5 text-[11.5px] text-ink3">
-                        {[
-                          draft.assistantIdentity?.genderAge,
-                          draft.assistantIdentity?.body,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || t("settings.assistantIdentityFallback")}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {assistantIdentityOpen ? (
-                      <Button
-                        size="xs"
-                        variant="primary"
-                        onClick={() =>
-                          void save(
-                            { assistantIdentity: draft.assistantIdentity },
-                            t("settings.assistantIdentitySaved"),
-                          )
-                        }
-                      >
-                        {t("settings.saveIdentity")}
-                      </Button>
-                    ) : null}
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => setAssistantIdentityOpen((open) => !open)}
-                    >
-                      {assistantIdentityOpen ? t("settings.collapse") : t("settings.editIdentity")}
-                    </Button>
-                  </div>
-                </div>
-                {assistantIdentityOpen ? (
-                  <div className="mt-3 border-t border-line/70 pt-3">
-                    <IdentityEditorSection
-                      value={draft.assistantIdentity ?? emptySelfIdentity()}
-                      onChange={(assistantIdentity) =>
-                        setDraft((prev) =>
-                          prev ? { ...prev, assistantIdentity } : prev,
-                        )
-                      }
-                      personaId={null}
-                      compact
-                    />
-                  </div>
-                ) : null}
-              </SettingsCard>
-
               <div className="space-y-2.5">
                 {personas.map((item) => {
-                  const isDefault = settings.defaultPersonaId === item.id;
+                  const isDefault = effectiveDefaultPersonaId === item.id;
                   const confirming = confirmDeleteId === item.id;
                   const avatarPath = item.identity?.referenceImages?.[0] ?? null;
                   const paramSummary = [
@@ -1359,7 +1278,7 @@ export function SettingsPage() {
                             <div className="mt-0.5 h-8 w-8 shrink-0 overflow-hidden rounded-[9px] border border-line bg-well">
                               <LocalImage
                                 path={avatarPath}
-                                className="h-full w-full object-cover"
+                                className="h-full w-full object-cover object-top"
                               />
                             </div>
                           ) : (
@@ -1412,18 +1331,20 @@ export function SettingsPage() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            size="xs"
-                            variant={isDefault ? "soft" : "ghost"}
-                            onClick={() =>
-                              void save(
-                                { defaultPersonaId: isDefault ? null : item.id },
-                                isDefault ? t("settings.defaultRemoved") : t("settings.defaultSet", { name: item.name }),
-                              )
-                            }
-                          >
-                            {isDefault ? t("settings.unsetDefault") : t("settings.setDefault")}
-                          </Button>
+                          {!isDefault ? (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() =>
+                                void save(
+                                  { defaultPersonaId: item.id },
+                                  t("settings.defaultSet", { name: item.name }),
+                                )
+                              }
+                            >
+                              {t("settings.setDefault")}
+                            </Button>
+                          ) : null}
                           <Button
                             size="xs"
                             variant="secondary"
@@ -1463,26 +1384,28 @@ export function SettingsPage() {
                               {t("settings.restoreDefaults")}
                             </Button>
                           ) : null}
-                          <Button
-                            size="xs"
-                            variant={confirming ? "danger" : "ghost"}
-                            onClick={() => {
-                              if (!confirming) {
-                                setConfirmDeleteId(item.id);
-                                return;
-                              }
-                              setConfirmDeleteId(null);
-                              void api
-                                .deletePersona(item.id)
-                                .then((list) => {
-                                  syncPersonas(list);
-                                  toast("success", t("settings.personaDeleted", { name: item.name }));
-                                })
-                                .catch((error) => toast("error", errorMessage(error)));
-                            }}
-                          >
-                            {confirming ? t("settings.confirmDelete") : t("settings.delete")}
-                          </Button>
+                          {!item.builtin ? (
+                            <Button
+                              size="xs"
+                              variant={confirming ? "danger" : "ghost"}
+                              onClick={() => {
+                                if (!confirming) {
+                                  setConfirmDeleteId(item.id);
+                                  return;
+                                }
+                                setConfirmDeleteId(null);
+                                void api
+                                  .deletePersona(item.id)
+                                  .then((list) => {
+                                    syncPersonas(list);
+                                    toast("success", t("settings.personaDeleted", { name: item.name }));
+                                  })
+                                  .catch((error) => toast("error", errorMessage(error)));
+                              }}
+                            >
+                              {confirming ? t("settings.confirmDelete") : t("settings.delete")}
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -1584,9 +1507,10 @@ export function SettingsPage() {
                   reasoningEffort: "medium",
                   systemPrompt: "",
                   autoStartEngine: false,
-                  defaultPersonaId: null,
-                  activeVoiceId: "yujie",
-                  speechStyle: defaultSpeechStyle,
+                  settingsVersion: DEFAULT_SETTINGS_VERSION,
+                  defaultPersonaId: DEFAULT_PERSONA_ID,
+                  activeVoiceId: DEFAULT_VOICE_ID,
+                  speechStyle: DEFAULT_SPEECH_STYLE,
                 };
                 // draft 会保留未保存的编辑，这里显式写回默认值，重置后界面才真的显示默认配置。
                 setDraft((prev) => (prev ? { ...prev, ...reset } : prev));
