@@ -135,4 +135,8 @@ export default {
   thinkingLevelTitle: "思考等级：{{label}}（{{detail}}）",
   thinkingLevel: "思考等级",
   generationParamsEllipsis: "生成参数…",
+  modelThinkingAria: "模型与思考等级：{{model}}，{{level}}",
+  modelThinkingDialog: "模型与思考等级",
+  localModelCount: "{{count}} 个本地模型",
+  manageModels: "管理模型与引擎",
 };
