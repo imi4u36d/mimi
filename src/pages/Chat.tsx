@@ -50,6 +50,7 @@ import {
 } from "../components/ui";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
+import { resolvePersonaId } from "../lib/defaults";
 import { basicModel, copyText, duration, maskToolMarkup, stateLabel } from "../lib/format";
 import type {
   ChatMessage,
@@ -108,6 +109,7 @@ export function ChatPage() {
   const conversation = chat?.conversation ?? [];
   const activeThreadId = chat?.activeThreadId ?? null;
   const activeThread = chat?.threads.find((thread) => thread.id === activeThreadId) ?? null;
+  const defaultPersonaId = resolvePersonaId(personas, settings?.defaultPersonaId);
   const engine =
     engines.find((row) => row.id === selectedEngineId) ??
     engines.find((row) => row.active) ??
@@ -160,8 +162,8 @@ export function ChatPage() {
   useEffect(() => {
     if (!voiceCapable) setVoiceMode(false);
   }, [voiceCapable]);
-  const [draftPersonaId, setDraftPersonaId] = useState<string | null>(
-    () => activeThread?.personaId ?? settings?.defaultPersonaId ?? null,
+  const [draftPersonaId, setDraftPersonaId] = useState<string>(
+    () => resolvePersonaId(personas, activeThread?.personaId, settings?.defaultPersonaId),
   );
   const [personaEditor, setPersonaEditor] = useState<{
     open: boolean;
@@ -221,12 +223,15 @@ export function ChatPage() {
 
   useEffect(() => {
     if (!activeThread || activeThread.messages.length === 0) {
-      setDraftPersonaId(activeThread?.personaId ?? settings?.defaultPersonaId ?? null);
+      setDraftPersonaId(
+        resolvePersonaId(personas, activeThread?.personaId, settings?.defaultPersonaId),
+      );
     }
   }, [
     activeThreadId,
     activeThread?.personaId,
     activeThread?.messages.length,
+    personas,
     settings?.defaultPersonaId,
   ]);
 
@@ -269,14 +274,19 @@ export function ChatPage() {
 
   const activePersonaId =
     activeThread && activeThread.messages.length > 0
-      ? (activeThread.personaId ?? null)
-      : draftPersonaId;
+      ? resolvePersonaId(personas, activeThread.personaId, settings?.defaultPersonaId)
+      : resolvePersonaId(
+          personas,
+          draftPersonaId,
+          activeThread?.personaId,
+          settings?.defaultPersonaId,
+        );
   const activePersona = useMemo(
     () => personas.find((item) => item.id === activePersonaId) ?? null,
     [personas, activePersonaId],
   );
 
-  const handleSelectPersona = async (personaId: string | null) => {
+  const handleSelectPersona = async (personaId: string) => {
     if (activeThread && activeThread.messages.length > 0) {
       try {
         const next = await api.setChatPersona(activeThread.id, personaId);
@@ -593,7 +603,7 @@ export function ChatPage() {
                     {activePersona.identity?.referenceImages?.[0] ? (
                       <LocalImage
                         path={activePersona.identity.referenceImages[0]}
-                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover object-top"
                       />
                     ) : (
                       <Icon name={resolvePersonaIcon(activePersona.icon)} size={11} />
@@ -614,11 +624,11 @@ export function ChatPage() {
                   engine={engine}
                   voiceMode={voiceMode}
                   stage={message.id === activeTurnId ? (livePhase ?? inferPhase(runtime)) : null}
-                  activePersonaId={activePersona?.id ?? null}
+                  activePersonaId={activePersona?.id ?? activePersonaId}
                   activeIdentityName={
                     activePersona
                       ? activePersona.identity?.name || activePersona.name
-                      : settings.assistantIdentity?.name || t("chat.defaultAssistant")
+                      : t("chat.persona")
                   }
                   scrollRef={scrollRef}
                   stickRef={stickRef}
@@ -723,7 +733,7 @@ export function ChatPage() {
               }}
               personas={personas}
               activePersona={activePersona}
-              defaultPersonaId={settings.defaultPersonaId}
+              defaultPersonaId={defaultPersonaId}
               onSelectPersona={(personaId) => void handleSelectPersona(personaId)}
               onCreatePersona={() =>
                 setPersonaEditor({ open: true, target: null, selectOnCreate: true })
@@ -984,7 +994,7 @@ const AssistantMessage = memo(function AssistantMessage({
   voiceMode: boolean;
   /** 启动 / 准备阶段（与原生 chatStartupStage 对齐）；有工作步骤后不再显示。 */
   stage: string | null;
-  activePersonaId: string | null;
+  activePersonaId: string;
   activeIdentityName: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   stickRef: RefObject<boolean>;
@@ -1278,7 +1288,7 @@ function MessageMedia({
   activeIdentityName,
 }: {
   message: ChatMessage;
-  activePersonaId: string | null;
+  activePersonaId: string;
   activeIdentityName: string;
 }) {
   const { t } = useTranslation();
@@ -1308,23 +1318,14 @@ function MessageMedia({
       });
       const current = useApp.getState().snapshot;
       if (current) {
-        if (res.personaId) {
-          useApp.setState({
-            snapshot: {
-              ...current,
-              personas: current.personas.map((item) =>
-                item.id === res.personaId ? { ...item, identity: res.identity } : item,
-              ),
-            },
-          });
-        } else {
-          useApp.setState({
-            snapshot: {
-              ...current,
-              settings: { ...current.settings, assistantIdentity: res.identity },
-            },
-          });
-        }
+        useApp.setState({
+          snapshot: {
+            ...current,
+            personas: current.personas.map((item) =>
+              item.id === res.personaId ? { ...item, identity: res.identity } : item,
+            ),
+          },
+        });
       }
       const seedHint = res.identity.imageSeed
         ? t("chat.seedSuffix", { seed: res.identity.imageSeed })
@@ -1819,15 +1820,14 @@ function Composer({
   onThinkingChange: (mode: Settings["thinkingMode"], effort?: Settings["reasoningEffort"]) => void;
   personas: Persona[];
   activePersona: Persona | null;
-  defaultPersonaId: string | null;
-  onSelectPersona: (personaId: string | null) => void;
+  defaultPersonaId: string;
+  onSelectPersona: (personaId: string) => void;
   onCreatePersona: () => void;
   onEditPersona: (persona: Persona) => void;
   onOpenPersonaSettings: () => void;
 }) {
   const { t } = useTranslation();
   const [personaOpen, setPersonaOpen] = useState(false);
-  const assistantIdentity = useApp((state) => state.snapshot?.settings.assistantIdentity);
   // 对话页常驻后，键盘快捷键切走页面也要收起人格弹层。
   useEffect(() => {
     let prev = useApp.getState().page;
@@ -2015,7 +2015,7 @@ function Composer({
               {activePersona?.identity?.referenceImages?.[0] ? (
                 <LocalImage
                   path={activePersona.identity.referenceImages[0]}
-                  className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                  className="h-3.5 w-3.5 shrink-0 rounded-full object-cover object-top"
                 />
               ) : (
                 <Icon
@@ -2041,50 +2041,6 @@ function Composer({
               className="absolute bottom-[calc(100%+10px)] left-0 z-30 w-[304px] p-2"
             >
               <div className="max-h-[320px] space-y-0.5 overflow-y-auto pr-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectPersona(null);
-                    setPersonaOpen(false);
-                  }}
-                  className={cx(
-                    "flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors",
-                    !activePersona
-                      ? "bg-accent-soft/75 text-ink"
-                      : "hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]",
-                  )}
-                >
-                  <span
-                    className={cx(
-                      "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px]",
-                      !activePersona ? "bg-surface text-accent" : "bg-well text-ink3",
-                    )}
-                  >
-                    {assistantIdentity?.referenceImages?.[0] ? (
-                      <LocalImage
-                        path={assistantIdentity.referenceImages[0]}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <Icon name="persona" size={13.5} />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
-                      <span>{t("chat.defaultAssistant")}</span>
-                      {defaultPersonaId === null ? (
-                        <Tag className="text-[10px]">{t("chat.defaultTag")}</Tag>
-                      ) : null}
-                    </span>
-                    <span className="block truncate text-[11px] text-ink3">
-                      {t("chat.noPersonaHint")}
-                    </span>
-                  </span>
-                  {!activePersona ? (
-                    <Icon name="check" size={13} className="shrink-0 text-accent" />
-                  ) : null}
-                </button>
-
                 {personas.map((item) => {
                   const selected = activePersona?.id === item.id;
                   const isDefault = defaultPersonaId === item.id;
@@ -2115,7 +2071,7 @@ function Composer({
                           {item.identity?.referenceImages?.[0] ? (
                             <LocalImage
                               path={item.identity.referenceImages[0]}
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover object-top"
                             />
                           ) : (
                             <Icon name={resolvePersonaIcon(item.icon)} size={13.5} />

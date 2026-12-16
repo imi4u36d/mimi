@@ -267,22 +267,25 @@ export function VoiceEditorModal({
         <>
           {preset ? (
             <>
-              <Button
-                variant={confirmDelete ? "danger" : "ghost"}
-                size="sm"
-                icon="trash"
-                disabled={saving}
-                className="mr-auto"
-                onClick={() => void handleDelete()}
-              >
-                {confirmDelete ? t("profiles.confirmDelete") : t("profiles.delete")}
-              </Button>
+              {!preset.builtin ? (
+                <Button
+                  variant={confirmDelete ? "danger" : "ghost"}
+                  size="sm"
+                  icon="trash"
+                  disabled={saving}
+                  className="mr-auto"
+                  onClick={() => void handleDelete()}
+                >
+                  {confirmDelete ? t("profiles.confirmDelete") : t("profiles.delete")}
+                </Button>
+              ) : null}
               {preset.builtin ? (
                 <Button
                   variant="ghost"
                   size="sm"
                   icon="restore"
                   disabled={saving}
+                  className="mr-auto"
                   onClick={() => void handleReset()}
                 >
                   {t("profiles.restoreDefaults")}

@@ -1,6 +1,6 @@
 # 咪咪（MIMI）官方拟人形象：「咪咪娘」
 
-「**咪咪娘**」是 **咪咪（MIMI）** 的官方二次元拟人看板娘，已作为默认内置角色预设（`mimi-official`）收录于应用内，可直接选用对话。
+「**咪咪娘**」是 **咪咪（MIMI）** 的官方二次元拟人看板娘，已作为默认内置角色预设（`mimi-official`）收录于应用内：新对话默认绑定她，内置人格不可删除；应用同时内置默认音色「咪咪娘」，并将下方主视觉概念图作为她的默认形象照。
 
 ---
 
@@ -100,7 +100,7 @@
 
 ## 官方 System Prompt（内置角色预设）
 
-该形象已作为内置角色 `mimi-official` 收录在 [`src-tauri/src/personas.rs`](../src-tauri/src/personas.rs) 中。如果想在其他兼容客户端或角色卡中复用，可以直接使用下方提示词：
+该形象已作为默认内置角色 `mimi-official` 收录在 [`src-tauri/src/personas.rs`](../src-tauri/src/personas.rs) 中，内置人格不可删除；默认形象照来自 [`mimi-key-visual.jpg`](assets/mascot/mimi-key-visual.jpg)，应用启动时会将其写入支持目录供生图参考。如果想在其他兼容客户端或角色卡中复用，可以直接使用下方提示词：
 
 ```text
 你是「咪咪娘」（MIMI），守护在主人 Mac 本机（127.0.0.1:9000）的官方看板猫娘兼本地模型大管家。

@@ -28,13 +28,16 @@ pub const TOOL_SWITCH: &str = "persona.switch";
 pub const TOOL_IDENTITY_GET: &str = "identity.get";
 pub const TOOL_IDENTITY_UPDATE: &str = "identity.update";
 
+pub const DEFAULT_PERSONA_ID: &str = "mimi-official";
 pub const MAX_REFERENCE_IMAGES: usize = 4;
 
 pub const VALID_ICONS: &[&str] = &[
     "persona", "chat", "heart", "bolt", "terminal", "book", "spark",
 ];
 
-const PERSONA_DISK_VERSION: u32 = 2;
+const PERSONA_DISK_VERSION: u32 = 3;
+const OFFICIAL_KEY_VISUAL_FILE: &str = "mimi-key-visual.jpg";
+const OFFICIAL_KEY_VISUAL: &[u8] = include_bytes!("../../docs/assets/mascot/mimi-key-visual.jpg");
 const MAX_NAME_CHARS: usize = 32;
 const MAX_TAGLINE_CHARS: usize = 80;
 const MAX_PROMPT_CHARS: usize = 8000;
@@ -229,20 +232,6 @@ impl SelfIdentity {
             );
         }
         Some(lines.join("\n"))
-    }
-}
-
-pub fn default_assistant_identity() -> SelfIdentity {
-    SelfIdentity {
-        name: "小闪".into(),
-        gender_age: "21岁女生".into(),
-        body: "身高163cm，身材纤细匀称，比例轻盈".into(),
-        appearance: "鹅蛋脸，皮肤白皙清透，明亮的琥珀棕色杏眼，笑起来有浅浅梨涡，深栗色齐肩微卷发配轻薄空气刘海".into(),
-        style: "偏爱温柔清爽的日常穿搭（米白针织开衫、浅蓝牛仔、帆布包），自然光生活感抓拍".into(),
-        image_prompt: "a 21-year-old East Asian young woman named Xiaoshan, 163cm slim balanced build, oval face, clear fair skin, bright amber-brown almond eyes, subtle dimples when smiling, shoulder-length dark chestnut wavy hair with wispy air bangs, wearing a soft cream knit cardigan and light blue jeans, natural candid daylight portrait photography".into(),
-        image_seed: Some(20260421),
-        image_model: None,
-        reference_images: Vec::new(),
     }
 }
 
@@ -646,6 +635,69 @@ pub fn normalize_persona(mut persona: Persona) -> Persona {
     persona
 }
 
+fn is_builtin_persona_id(id: &str) -> bool {
+    builtin_personas().iter().any(|persona| persona.id == id)
+}
+
+fn insert_builtin_in_order(items: &mut Vec<Persona>, preset: Persona) {
+    let order = builtin_personas();
+    let Some(rank) = order.iter().position(|item| item.id == preset.id) else {
+        items.push(preset);
+        return;
+    };
+    let insert_at = items
+        .iter()
+        .position(|item| {
+            order
+                .iter()
+                .position(|candidate| candidate.id == item.id)
+                .is_none_or(|existing_rank| existing_rank > rank)
+        })
+        .unwrap_or(items.len());
+    items.insert(insert_at, preset);
+}
+
+fn materialize_official_key_visual(paths: &Paths) -> Option<String> {
+    let dir = paths.identity_images_dir();
+    let target = dir.join(OFFICIAL_KEY_VISUAL_FILE);
+    let matches = std::fs::read(&target)
+        .map(|bytes| bytes == OFFICIAL_KEY_VISUAL)
+        .unwrap_or(false);
+    if !matches {
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            eprintln!("创建咪咪娘形象目录失败（{}）：{error}", dir.display());
+            return None;
+        }
+        let temp = dir.join(format!(".{OFFICIAL_KEY_VISUAL_FILE}.tmp"));
+        if let Err(error) = std::fs::write(&temp, OFFICIAL_KEY_VISUAL) {
+            eprintln!("写入咪咪娘视觉概念图失败（{}）：{error}", temp.display());
+            return None;
+        }
+        if let Err(error) = std::fs::rename(&temp, &target) {
+            let _ = std::fs::remove_file(&temp);
+            eprintln!("保存咪咪娘视觉概念图失败（{}）：{error}", target.display());
+            return None;
+        }
+    }
+    Some(
+        target
+            .canonicalize()
+            .unwrap_or(target)
+            .display()
+            .to_string(),
+    )
+}
+
+fn builtin_personas_with_portrait(paths: &Paths) -> Vec<Persona> {
+    let mut items = builtin_personas();
+    if let Some(portrait) = materialize_official_key_visual(paths) {
+        if let Some(official) = items.iter_mut().find(|item| item.id == DEFAULT_PERSONA_ID) {
+            official.identity.reference_images = vec![portrait];
+        }
+    }
+    items
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct PersonaDisk {
@@ -669,12 +721,13 @@ pub struct PersonaStore {
     items: Mutex<Vec<Persona>>,
     deleted_builtins: Mutex<Vec<String>>,
     path: PathBuf,
+    paths: Paths,
 }
 
 impl PersonaStore {
     pub fn load(paths: &Paths) -> Self {
         let path = paths.personas_file();
-        let builtins = builtin_personas();
+        let builtins = builtin_personas_with_portrait(paths);
         let (mut items, mut deleted_builtins, should_save) = match std::fs::read_to_string(&path) {
             Ok(raw) => match serde_json::from_str::<PersonaDisk>(&raw) {
                 Ok(disk) => {
@@ -693,15 +746,44 @@ impl PersonaStore {
                         .filter(|item| !item.name.is_empty())
                         .collect();
                     let mut changed = disk.version < PERSONA_DISK_VERSION;
-                    for preset in builtins {
+                    for item in &mut existing {
+                        let builtin = is_builtin_persona_id(&item.id);
+                        if item.builtin != builtin {
+                            item.builtin = builtin;
+                            changed = true;
+                        }
+                    }
+                    for preset in &builtins {
+                        let protected = preset.id == DEFAULT_PERSONA_ID;
+                        if protected && deleted.iter().any(|id| id == &preset.id) {
+                            deleted.retain(|id| id != &preset.id);
+                            changed = true;
+                        }
                         if let Some(current) = existing.iter_mut().find(|item| item.id == preset.id)
                         {
-                            if disk.version < PERSONA_DISK_VERSION && current.identity.is_empty() {
-                                current.identity = preset.identity;
-                                changed = true;
+                            if disk.version < PERSONA_DISK_VERSION {
+                                if current.identity.is_empty() {
+                                    current.identity = preset.identity.clone();
+                                    changed = true;
+                                } else if protected
+                                    && current.identity.existing_reference_images().is_empty()
+                                    && !preset.identity.reference_images.is_empty()
+                                {
+                                    let portrait = preset.identity.reference_images[0].clone();
+                                    current
+                                        .identity
+                                        .reference_images
+                                        .retain(|item| item != &portrait);
+                                    current.identity.reference_images.insert(0, portrait);
+                                    current
+                                        .identity
+                                        .reference_images
+                                        .truncate(MAX_REFERENCE_IMAGES);
+                                    changed = true;
+                                }
                             }
-                        } else if !deleted.iter().any(|id| id == &preset.id) {
-                            existing.push(preset);
+                        } else if protected || !deleted.iter().any(|id| id == &preset.id) {
+                            insert_builtin_in_order(&mut existing, preset.clone());
                             changed = true;
                         }
                     }
@@ -723,15 +805,16 @@ impl PersonaStore {
             }
         };
         // Only re-seed everything when the file is missing/empty and nothing was
-        // deliberately deleted; otherwise deleting the last persona should hold.
+        // deliberately deleted; otherwise deleting a legacy preset should hold.
         if items.is_empty() && deleted_builtins.is_empty() {
-            items = builtin_personas();
+            items = builtin_personas_with_portrait(paths);
         }
         deleted_builtins.shrink_to_fit();
         let store = Self {
             items: Mutex::new(items),
             deleted_builtins: Mutex::new(deleted_builtins),
             path,
+            paths: paths.clone(),
         };
         if should_save {
             let _ = store.save();
@@ -820,7 +903,7 @@ impl PersonaStore {
                 thinking_mode: draft.thinking_mode,
                 reasoning_effort: draft.reasoning_effort,
                 identity: draft.identity.unwrap_or_else(|| existing.identity.clone()),
-                builtin: existing.builtin,
+                builtin: existing.builtin || is_builtin_persona_id(&existing.id),
                 created_at: existing.created_at,
                 updated_at: now,
             });
@@ -887,15 +970,14 @@ impl PersonaStore {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.mutate(|items, deleted| {
+        self.mutate(|items, _deleted| {
             let Some(pos) = items.iter().position(|item| item.id == id) else {
                 return Err("人格预设不存在".into());
             };
-            let builtin = items[pos].builtin;
-            items.remove(pos);
-            if builtin && !deleted.iter().any(|item| item.as_str() == id) {
-                deleted.push(id.to_string());
+            if items[pos].builtin || is_builtin_persona_id(id) {
+                return Err("内置人格不可删除，可编辑或恢复默认".into());
             }
+            items.remove(pos);
             Ok(())
         })
     }
@@ -903,9 +985,9 @@ impl PersonaStore {
     /// Restore every built-in persona the user deleted, keeping custom ones.
     pub fn restore_builtins(&self) -> Result<Vec<Persona>, String> {
         self.mutate(|items, deleted| {
-            for preset in builtin_personas() {
+            for preset in builtin_personas_with_portrait(&self.paths) {
                 if !items.iter().any(|item| item.id == preset.id) {
-                    items.push(preset);
+                    insert_builtin_in_order(items, preset);
                 }
             }
             deleted.clear();
@@ -915,7 +997,10 @@ impl PersonaStore {
     }
 
     pub fn reset_builtin(&self, id: &str) -> Result<Persona, String> {
-        let Some(template) = builtin_personas().into_iter().find(|item| item.id == id) else {
+        let Some(template) = builtin_personas_with_portrait(&self.paths)
+            .into_iter()
+            .find(|item| item.id == id)
+        else {
             return Err("只有内置人格预设可以恢复默认".into());
         };
         let now = now_seconds();
@@ -927,7 +1012,7 @@ impl PersonaStore {
                 next.created_at = existing.created_at;
                 *existing = next.clone();
             } else {
-                items.push(next.clone());
+                insert_builtin_in_order(items, next.clone());
             }
             Ok(next)
         })
@@ -1071,20 +1156,33 @@ pub fn persist_tool_identity_image(
     persist_identity_image(paths, trimmed)
 }
 
+pub fn default_persona(state: &AppState) -> Option<Persona> {
+    let configured = state.settings.read().value.default_persona_id.clone();
+    configured
+        .as_deref()
+        .and_then(|id| state.personas.get(id))
+        .or_else(|| state.personas.get(DEFAULT_PERSONA_ID))
+}
+
+pub fn active_persona(state: &AppState, thread_id: &str) -> Option<Persona> {
+    state
+        .chat
+        .thread_persona(thread_id)
+        .as_deref()
+        .and_then(|id| state.personas.get(id))
+        .or_else(|| default_persona(state))
+}
+
 pub fn resolve_active_identity(
     state: &AppState,
     thread_id: &str,
 ) -> (Option<Persona>, SelfIdentity) {
-    let thread_persona_id = state.chat.thread_persona(thread_id);
-    if let Some(persona) = thread_persona_id
-        .as_deref()
-        .and_then(|id| state.personas.get(id))
-    {
-        let identity = persona.identity.clone();
-        return (Some(persona), identity);
-    }
-    let identity = state.settings.read().value.assistant_identity.clone();
-    (None, identity)
+    let persona = active_persona(state, thread_id);
+    let identity = persona
+        .as_ref()
+        .map(|persona| persona.identity.clone())
+        .unwrap_or_default();
+    (persona, identity)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1097,7 +1195,7 @@ pub fn lock_reference_image(
     set_primary: bool,
     check_support_fence: bool,
     allowed_extra: &[String],
-) -> Result<(String, SelfIdentity), String> {
+) -> Result<(String, String, SelfIdentity), String> {
     let saved_path = if check_support_fence {
         persist_tool_identity_image(&state.paths, source_path, allowed_extra)?
     } else {
@@ -1125,23 +1223,24 @@ pub fn lock_reference_image(
         identity.normalize();
     };
 
-    if let Some(pid) = persona_id.map(str::trim).filter(|value| !value.is_empty()) {
-        let updated = state.personas.update_identity(pid, |identity| {
+    let resolved_persona_id = match persona_id.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(id) => state
+            .personas
+            .get(id)
+            .map(|persona| persona.id)
+            .ok_or_else(|| "人格预设不存在".to_string())?,
+        None => default_persona(state)
+            .map(|persona| persona.id)
+            .ok_or_else(|| "没有可用的人格预设".to_string())?,
+    };
+    let updated = state
+        .personas
+        .update_identity(&resolved_persona_id, |identity| {
             apply_patch(identity);
             Ok(())
         })?;
-        emit_personas_changed(state);
-        Ok((saved_path, updated.identity))
-    } else {
-        let updated_settings = {
-            let mut store = state.settings.write();
-            let mut next = store.value.clone();
-            apply_patch(&mut next.assistant_identity);
-            store.update(next)?
-        };
-        state.emit("settings://changed", &updated_settings);
-        Ok((saved_path, updated_settings.assistant_identity))
-    }
+    emit_personas_changed(state);
+    Ok((saved_path, resolved_persona_id, updated.identity))
 }
 
 fn identity_schema_properties() -> Value {
@@ -1173,7 +1272,7 @@ pub fn identity_tool_definitions() -> Vec<Value> {
                     "properties": {
                         "personaId": {
                             "type": "string",
-                            "description": "可选：要查看的人格 id 或名称；省略则查看当前对话正在使用的角色（含默认助手）"
+                            "description": "可选：要查看的人格 id 或名称；省略则查看当前对话正在使用的角色（未绑定时使用默认人格）"
                         }
                     }
                 }
@@ -1189,7 +1288,7 @@ pub fn identity_tool_definitions() -> Vec<Value> {
                     "properties": {
                         "personaId": {
                             "type": "string",
-                            "description": "可选：目标人格 id 或名称；省略则更新当前对话正在使用的角色（默认助手或当前人格）"
+                            "description": "可选：目标人格 id 或名称；省略则更新当前对话正在使用的角色（未绑定时使用默认人格）"
                         },
                         "name": {"type": "string", "description": "名字/称呼"},
                         "genderAge": {"type": "string", "description": "性别与年龄"},
@@ -1361,13 +1460,13 @@ pub fn tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": TOOL_SWITCH,
-                "description": "切换当前对话使用的人格预设，或恢复为默认助手。",
+                "description": "切换当前对话使用的人格预设，或切换到新对话默认人格。",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "id": {
                             "type": "string",
-                            "description": "目标人格 id 或名称；传 \"none\" 表示切回默认助手"
+                            "description": "目标人格 id 或名称；传 \"default\" 或 \"none\" 表示切换到新对话默认人格"
                         },
                         "setAsDefault": {
                             "type": "boolean",
@@ -1822,19 +1921,19 @@ fn apply_thread_persona(state: &Arc<AppState>, thread_id: &str, persona_id: Opti
 
 fn set_default_persona_in_settings(
     state: &Arc<AppState>,
-    persona_id: Option<String>,
+    persona_id: String,
 ) -> Result<(), String> {
     let updated = {
         let mut store = state.settings.write();
         let mut next = store.value.clone();
-        next.default_persona_id = persona_id;
+        next.default_persona_id = Some(persona_id);
         store.update(next)?
     };
     state.emit("settings://changed", &updated);
     Ok(())
 }
 
-fn is_clear_persona_token(raw: &str) -> bool {
+fn is_default_persona_token(raw: &str) -> bool {
     let trimmed = raw.trim();
     trimmed.is_empty()
         || trimmed.eq_ignore_ascii_case("none")
@@ -1847,8 +1946,12 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
     let args: Value = serde_json::from_str(&call.arguments).unwrap_or(Value::Null);
     match call.name.as_str() {
         TOOL_LIST => {
-            let current_id = state.chat.thread_persona(thread_id);
-            let default_id = state.settings.read().value.default_persona_id.clone();
+            let current = active_persona(state, thread_id);
+            let configured_default = default_persona(state);
+            let current_id = current.as_ref().map(|persona| persona.id.clone());
+            let default_id = configured_default
+                .as_ref()
+                .map(|persona| persona.id.clone());
             if let Some(query) = non_empty_str_field(&args, "id") {
                 let include_prompt = args
                     .get("includePrompt")
@@ -1880,8 +1983,14 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
             let header = format!(
                 "共有 {} 个人格预设（当前对话：{}，新对话默认：{}）：",
                 list.len(),
-                current_id.as_deref().unwrap_or("默认助手"),
-                default_id.as_deref().unwrap_or("默认助手"),
+                current
+                    .as_ref()
+                    .map(|persona| persona.name.as_str())
+                    .unwrap_or("未指定"),
+                configured_default
+                    .as_ref()
+                    .map(|persona| persona.name.as_str())
+                    .unwrap_or("咪咪娘"),
             );
             let mut rows = vec![header];
             for item in &list {
@@ -1941,7 +2050,7 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
                     }
                     if set_as_default {
                         if let Err(error) =
-                            set_default_persona_in_settings(state, Some(created.id.clone()))
+                            set_default_persona_in_settings(state, created.id.clone())
                         {
                             return format!(
                                 "已创建人格「{}」（id: {}），但设为默认失败：{error}",
@@ -1989,7 +2098,7 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
                     }
                     if set_as_default {
                         if let Err(error) =
-                            set_default_persona_in_settings(state, Some(updated.id.clone()))
+                            set_default_persona_in_settings(state, updated.id.clone())
                         {
                             return format!(
                                 "已更新人格「{}」（id: {}），但设为默认失败：{error}",
@@ -2019,15 +2128,20 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
                 .get("setAsDefault")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            if is_clear_persona_token(&raw_id) {
-                apply_thread_persona(state, thread_id, None);
+            if is_default_persona_token(&raw_id) {
+                let Some(target) = default_persona(state) else {
+                    return "切换失败：当前没有可用的默认人格。".into();
+                };
+                apply_thread_persona(state, thread_id, Some(target.id.clone()));
                 if set_as_default {
-                    if let Err(error) = set_default_persona_in_settings(state, None) {
-                        return format!("已切回默认助手，但取消默认人格失败：{error}");
+                    if let Err(error) = set_default_persona_in_settings(state, target.id.clone()) {
+                        return format!("已切换到默认人格，但保存默认设置失败：{error}");
                     }
-                    return "当前对话已切回默认助手，并已取消新对话默认人格。".into();
                 }
-                return "当前对话已切回默认助手（不使用人格预设）。".into();
+                return format!(
+                    "当前对话已切换到默认人格「{}」（id: {}）。",
+                    target.name, target.id
+                );
             }
             let Some(target) = state.personas.find_by_id_or_name(&raw_id) else {
                 let available: Vec<String> = state
@@ -2044,8 +2158,7 @@ pub fn execute_tool(state: &Arc<AppState>, thread_id: &str, call: &ToolCall) -> 
             };
             apply_thread_persona(state, thread_id, Some(target.id.clone()));
             if set_as_default {
-                if let Err(error) = set_default_persona_in_settings(state, Some(target.id.clone()))
-                {
+                if let Err(error) = set_default_persona_in_settings(state, target.id.clone()) {
                     return format!(
                         "当前对话已切换为人格「{}」，但设为默认失败：{error}",
                         target.name
@@ -2073,8 +2186,8 @@ pub fn execute_identity_tool(
 ) -> String {
     let args: Value = serde_json::from_str(&call.arguments).unwrap_or(Value::Null);
     let target_persona = if let Some(query) = non_empty_str_field(&args, "personaId") {
-        if is_clear_persona_token(&query) {
-            None
+        if is_default_persona_token(&query) {
+            default_persona(state)
         } else {
             match state.personas.find_by_id_or_name(&query) {
                 Some(persona) => Some(persona),
@@ -2082,74 +2195,40 @@ pub fn execute_identity_tool(
             }
         }
     } else {
-        state
-            .chat
-            .thread_persona(thread_id)
-            .as_deref()
-            .and_then(|id| state.personas.get(id))
+        active_persona(state, thread_id)
+    };
+    let Some(persona) = target_persona else {
+        return "未找到当前人格预设，请先在设置里选择一个人格。".into();
     };
 
     match call.name.as_str() {
         TOOL_IDENTITY_GET => {
-            if let Some(persona) = target_persona {
-                format_identity_summary(&persona.identity, &format!("人格：{}", persona.name))
-            } else {
-                let identity = state.settings.read().value.assistant_identity.clone();
-                format_identity_summary(&identity, "默认助手")
-            }
+            format_identity_summary(&persona.identity, &format!("人格：{}", persona.name))
         }
         TOOL_IDENTITY_UPDATE => {
-            if let Some(persona) = target_persona {
-                let mut err_msg: Option<String> = None;
-                let res = state.personas.update_identity(&persona.id, |current| {
-                    match patch_identity_from_value(current, &args, Some(&state.paths), turn_images)
-                    {
-                        Ok(next) => {
-                            *current = next;
-                            Ok(())
-                        }
-                        Err(error) => {
-                            err_msg = Some(error.clone());
-                            Err(error)
-                        }
+            let mut err_msg: Option<String> = None;
+            let res = state.personas.update_identity(&persona.id, |current| {
+                match patch_identity_from_value(current, &args, Some(&state.paths), turn_images) {
+                    Ok(next) => {
+                        *current = next;
+                        Ok(())
                     }
-                });
-                match res {
-                    Ok(updated) => {
-                        emit_personas_changed(state);
-                        format!(
-                            "已更新人格「{}」的自我档案。\n{}",
-                            updated.name,
-                            format_identity_summary(&updated.identity, &updated.name)
-                        )
+                    Err(error) => {
+                        err_msg = Some(error.clone());
+                        Err(error)
                     }
-                    Err(error) => format!("更新自我档案失败：{}", err_msg.unwrap_or(error)),
                 }
-            } else {
-                let current = state.settings.read().value.assistant_identity.clone();
-                let next_identity = match patch_identity_from_value(
-                    &current,
-                    &args,
-                    Some(&state.paths),
-                    turn_images,
-                ) {
-                    Ok(next) => next,
-                    Err(error) => return format!("更新默认助手自我档案失败：{error}"),
-                };
-                let saved = {
-                    let mut store = state.settings.write();
-                    let mut next = store.value.clone();
-                    next.assistant_identity = next_identity.clone();
-                    match store.update(next) {
-                        Ok(saved) => saved,
-                        Err(error) => return format!("保存默认助手自我档案失败：{error}"),
-                    }
-                };
-                state.emit("settings://changed", &saved);
-                format!(
-                    "已更新默认助手的自我档案。\n{}",
-                    format_identity_summary(&saved.assistant_identity, "默认助手")
-                )
+            });
+            match res {
+                Ok(updated) => {
+                    emit_personas_changed(state);
+                    format!(
+                        "已更新人格「{}」的自我档案。\n{}",
+                        updated.name,
+                        format_identity_summary(&updated.identity, &updated.name)
+                    )
+                }
+                Err(error) => format!("更新自我档案失败：{}", err_msg.unwrap_or(error)),
             }
         }
         other => format!("未知的身份工具：{other}"),
@@ -2183,6 +2262,13 @@ mod tests {
         assert_eq!(normalized_official.tagline, official.tagline);
         assert_eq!(normalized_official.icon, "bolt");
         assert_eq!(normalized_official.system_prompt, official.system_prompt);
+        assert_eq!(official.identity.reference_images.len(), 1);
+        let portrait = Path::new(&official.identity.reference_images[0]);
+        assert!(portrait.is_file());
+        assert!(crate::paths::contains(
+            portrait,
+            &paths.identity_images_dir().canonicalize().unwrap()
+        ));
         assert!(paths.personas_file().exists());
 
         // Write a partial file containing a custom persona + only 1 built-in.
@@ -2195,7 +2281,7 @@ mod tests {
         let mut partial = only_one;
         partial.push(custom);
         let disk = PersonaDisk {
-            version: PERSONA_DISK_VERSION,
+            version: PERSONA_DISK_VERSION - 1,
             items: partial,
             deleted_builtins: Vec::new(),
         };
@@ -2210,6 +2296,15 @@ mod tests {
         assert_eq!(reloaded_list.len(), 7);
         assert!(reloaded_list.iter().any(|item| item.id == "custom-one"));
         assert!(reloaded_list.iter().any(|item| item.id == "coding-partner"));
+        assert_eq!(
+            reloaded
+                .get(DEFAULT_PERSONA_ID)
+                .unwrap()
+                .identity
+                .reference_images
+                .len(),
+            1
+        );
 
         let _ = std::fs::remove_dir_all(paths.home);
     }
@@ -2282,8 +2377,6 @@ mod tests {
         assert!(!copy.builtin);
         assert!(copy.name.ends_with("副本"));
 
-        // Builtins can be deleted as well; the deletion must survive a reload,
-        // and restore_builtins must bring them back.
         store
             .update(
                 "casual-friend",
@@ -2301,17 +2394,109 @@ mod tests {
         assert_eq!(reset.name, "日常好友");
         assert!(reset.builtin);
 
-        store.delete("casual-friend").unwrap();
-        assert!(store.get("casual-friend").is_none());
+        assert!(store.delete("casual-friend").is_err());
+        assert!(store.delete(DEFAULT_PERSONA_ID).is_err());
+        assert!(store.get("casual-friend").is_some());
+        assert!(store.get(DEFAULT_PERSONA_ID).is_some());
+
         let reloaded = PersonaStore::load(&paths);
-        assert!(reloaded.get("casual-friend").is_none());
-        reloaded.restore_builtins().unwrap();
         assert!(reloaded.get("casual-friend").is_some());
 
         store.delete(&created.id).unwrap();
         store.delete(&copy.id).unwrap();
         assert!(store.get(&created.id).is_none());
 
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn legacy_tombstones_keep_old_deletions_but_restore_default_and_visual() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let mut official = builtin_personas()
+            .into_iter()
+            .find(|item| item.id == DEFAULT_PERSONA_ID)
+            .unwrap();
+        official.builtin = false;
+        official.tagline = "自定义简介".into();
+        official.identity.reference_images = vec!["/missing/old-portrait.png".into()];
+        let custom = Persona {
+            id: "custom-one".into(),
+            name: "自定义".into(),
+            ..Default::default()
+        };
+        let disk = PersonaDisk {
+            version: 2,
+            items: vec![official, custom],
+            deleted_builtins: vec!["casual-friend".into(), DEFAULT_PERSONA_ID.into()],
+        };
+        std::fs::write(
+            paths.personas_file(),
+            serde_json::to_string_pretty(&disk).unwrap(),
+        )
+        .unwrap();
+
+        let store = PersonaStore::load(&paths);
+        assert!(store.get(DEFAULT_PERSONA_ID).is_some());
+        assert!(store.get("custom-one").is_some());
+        assert!(store.get("casual-friend").is_none());
+        let official = store.get(DEFAULT_PERSONA_ID).unwrap();
+        assert!(official.builtin);
+        assert_eq!(official.tagline, "自定义简介");
+        assert_eq!(official.identity.reference_images.len(), 2);
+        assert!(Path::new(&official.identity.reference_images[0]).is_file());
+        assert_eq!(
+            official.identity.reference_images[1],
+            "/missing/old-portrait.png"
+        );
+        assert!(store.delete(DEFAULT_PERSONA_ID).is_err());
+        assert!(store.delete("warm-companion").is_err());
+
+        let on_disk: PersonaDisk =
+            serde_json::from_str(&std::fs::read_to_string(paths.personas_file()).unwrap()).unwrap();
+        assert_eq!(on_disk.deleted_builtins, vec!["casual-friend"]);
+
+        store.restore_builtins().unwrap();
+        assert!(store.get("casual-friend").is_some());
+        assert!(store.delete("casual-friend").is_err());
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn visual_migration_preserves_an_existing_saved_portrait() {
+        let paths = temp_paths();
+        let custom = paths.identity_images_dir().join("custom.jpg");
+        std::fs::create_dir_all(custom.parent().unwrap()).unwrap();
+        std::fs::write(&custom, b"\xff\xd8\xffcustom").unwrap();
+        let mut official = builtin_personas()
+            .into_iter()
+            .find(|item| item.id == DEFAULT_PERSONA_ID)
+            .unwrap();
+        official.identity.reference_images = vec![custom.display().to_string()];
+        let disk = PersonaDisk {
+            version: 2,
+            items: vec![official],
+            deleted_builtins: Vec::new(),
+        };
+        std::fs::write(
+            paths.personas_file(),
+            serde_json::to_string_pretty(&disk).unwrap(),
+        )
+        .unwrap();
+
+        let store = PersonaStore::load(&paths);
+        assert_eq!(
+            store
+                .get(DEFAULT_PERSONA_ID)
+                .unwrap()
+                .identity
+                .reference_images,
+            vec![custom.display().to_string()]
+        );
+        assert!(paths
+            .identity_images_dir()
+            .join(OFFICIAL_KEY_VISUAL_FILE)
+            .is_file());
         let _ = std::fs::remove_dir_all(paths.home);
     }
 
@@ -2528,6 +2713,15 @@ mod tests {
 
         let custom = store.get("custom-user").unwrap();
         assert!(custom.identity.is_empty());
+        assert!(
+            store
+                .get(DEFAULT_PERSONA_ID)
+                .unwrap()
+                .identity
+                .existing_reference_images()
+                .len()
+                == 1
+        );
 
         let _ = std::fs::remove_dir_all(paths.home);
     }

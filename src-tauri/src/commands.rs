@@ -619,15 +619,10 @@ pub fn chat_snapshot(state: Shared<'_>) -> ChatSnapshot {
 #[tauri::command]
 pub fn new_chat(state: Shared<'_>, workspace_id: Option<String>) -> ChatSnapshot {
     let thread = state.chat.new_thread(workspace_id);
-    let default_persona = state
-        .settings
-        .read()
-        .value
-        .default_persona_id
-        .clone()
-        .filter(|id| state.personas.get(id).is_some());
-    if default_persona.is_some() {
-        state.chat.set_persona(&thread.id, default_persona);
+    if let Some(default_persona) =
+        crate::personas::default_persona(state.inner()).map(|persona| persona.id)
+    {
+        state.chat.set_persona(&thread.id, Some(default_persona));
     }
     let snapshot = state.chat.snapshot();
     state.emit("chat://threads", &snapshot);
@@ -689,7 +684,8 @@ pub fn set_chat_persona(
 ) -> ChatSnapshot {
     let valid = persona_id
         .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty() && state.personas.get(id).is_some());
+        .filter(|id| !id.is_empty() && state.personas.get(id).is_some())
+        .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id));
     state.chat.set_persona(&thread_id, valid);
     let snapshot = state.chat.snapshot();
     state.emit("chat://threads", &snapshot);
@@ -773,12 +769,19 @@ pub async fn send_chat_impl(
         let resolved = match persona_override {
             Some(explicit) => explicit
                 .map(|id| id.trim().to_string())
-                .filter(|id| !id.is_empty() && state.personas.get(id).is_some()),
+                .filter(|id| !id.is_empty() && state.personas.get(id).is_some())
+                .or_else(|| {
+                    thread
+                        .persona_id
+                        .clone()
+                        .filter(|id| state.personas.get(id).is_some())
+                })
+                .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id)),
             None => thread
                 .persona_id
                 .clone()
-                .or_else(|| state.settings.read().value.default_persona_id.clone())
-                .filter(|id| state.personas.get(id).is_some()),
+                .filter(|id| state.personas.get(id).is_some())
+                .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id)),
         };
         if resolved != thread.persona_id {
             state.chat.set_persona(&thread.id, resolved.clone());
@@ -1719,7 +1722,7 @@ pub fn delete_persona(
         let updated = {
             let mut store = state.settings.write();
             let mut next = store.value.clone();
-            next.default_persona_id = None;
+            next.default_persona_id = Some(crate::personas::DEFAULT_PERSONA_ID.into());
             store.update(next)?
         };
         state.emit("settings://changed", &updated);
@@ -1862,7 +1865,7 @@ pub fn set_identity_reference(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string);
-    let (saved_path, identity) = crate::personas::lock_reference_image(
+    let (saved_path, resolved_persona_id, identity) = crate::personas::lock_reference_image(
         &state,
         target_persona_id.as_deref(),
         &path,
@@ -1875,7 +1878,7 @@ pub fn set_identity_reference(
     Ok(json!({
         "path": saved_path,
         "identity": identity,
-        "personaId": target_persona_id,
+        "personaId": resolved_persona_id,
     }))
 }
 
@@ -1902,12 +1905,10 @@ pub async fn generate_identity_portrait(
             .get(pid)
             .ok_or_else(|| "人格预设不存在".to_string())?
             .identity
-    } else if target_persona_id.is_none() && reference_images.is_some() {
-        // Creating/editing an unsaved persona passes its own reference_images list;
-        // do not accidentally inherit the default assistant's seed or reference photos.
-        crate::personas::SelfIdentity::default()
     } else {
-        state.settings.read().value.assistant_identity.clone()
+        // Creating/editing an unsaved persona passes its own reference_images list;
+        // do not accidentally inherit another persona's seed or reference photos.
+        crate::personas::SelfIdentity::default()
     };
 
     let final_prompt = prompt

@@ -91,16 +91,16 @@ const STOPPED_RUNTIME = {
   throughput: null,
 };
 
-const ASSISTANT_IDENTITY = {
-  name: "小闪",
-  genderAge: "21岁女生",
-  body: "身高163cm，身材纤细匀称，比例轻盈",
+const SHARP_BUDDY_IDENTITY = {
+  name: "阿刺",
+  genderAge: "25岁男生",
+  body: "身高180cm，精瘦有健身线条，宽肩长腿",
   appearance:
-    "鹅蛋脸，皮肤白皙清透，明亮的琥珀棕色杏眼，笑起来有浅浅梨涡，深栗色齐肩微卷发配轻薄空气刘海",
-  style: "偏爱温柔清爽的日常穿搭（米白针织开衫、浅蓝牛仔、帆布包），自然光生活感抓拍",
+    "轮廓利落偏立体，剑眉深目带点痞气笑意，清爽纹理感黑色短发，小麦自然肤色",
+  style: "黑色美式复古夹克或极简素色T恤，街头抓拍酷感",
   imagePrompt:
-    "a 21-year-old East Asian young woman named Xiaoshan, 163cm slim balanced build, oval face, clear fair skin, bright amber-brown almond eyes, subtle dimples when smiling, shoulder-length dark chestnut wavy hair with wispy air bangs, wearing a soft cream knit cardigan and light blue jeans, natural candid daylight portrait photography",
-  imageSeed: 20260421,
+    "a 25-year-old East Asian young man named Chenye, 180cm lean athletic build, sharp jawline, confident slightly playful dark eyes, textured short black hair, wearing a dark minimalist jacket over a plain tee, candid urban street portrait photography",
+  imageSeed: 319407,
   imageModel: null,
   referenceImages: [],
 };
@@ -146,6 +146,35 @@ function message(fields) {
 function personas() {
   const base = { builtin: true, createdAt: 1, updatedAt: 1 };
   return [
+    {
+      ...base,
+      id: "mimi-official",
+      name: "咪咪娘",
+      tagline: "守在 127.0.0.1 门口的闪电奶油猫娘，护短又傲娇的本机管家",
+      icon: "bolt",
+      systemPrompt:
+        "你是「咪咪娘」（MIMI），守护在主人 Mac 本机（127.0.0.1:9000）的官方看板猫娘兼本地模型大管家。平时软萌粘人、爱晒太阳打盹，帮主人干活时反应像闪电一样快。",
+      temperature: 0.95,
+      topP: null,
+      topK: null,
+      minP: 0.05,
+      presencePenalty: 0.3,
+      repetitionPenalty: 1.05,
+      thinkingMode: "off",
+      reasoningEffort: null,
+      identity: {
+        name: "咪咪娘",
+        genderAge: "外观约17岁猫耳少女",
+        body: "身高156cm，纤细娇小、软萌轻盈，身后有奶油白渐变蜜桃橘长猫尾",
+        appearance: "奶油白渐变蜜桃暖橘及腰微卷长发，头顶一对奶油白猫耳，左刘海别着发光金色闪电发卡，清透琥珀焦糖大眼，可爱猫嘴偶露小虎牙",
+        style: "奶油白荷叶边泡泡袖上衣配暖橘色高腰百褶连衣裙与白色蕾丝短围裙，橙色领结挂迷你金色闪电铃铛，过膝白袜与焦糖棕玛丽珍鞋",
+        imagePrompt:
+          "a cute Japanese anime catgirl mascot named Mimi, cream-white long wavy hair transitioning to warm peach-orange tips, fluffy cream cat ears (no human ears), glowing golden lightning-bolt hairpin on left bangs, bright amber-caramel eyes, adorable cat smile with tiny fang, fluffy cream-to-peach cat tail, wearing a cream puff-sleeve blouse, peach-orange pleated skirt with white lace maid apron, orange collar bow with mini golden lightning bell, white thigh-high socks and caramel Mary Jane shoes, warm soft anime cel-shaded illustration",
+        imageSeed: 9000127,
+        imageModel: null,
+        referenceImages: [],
+      },
+    },
     {
       ...base,
       id: "casual-friend",
@@ -219,7 +248,7 @@ function personas() {
       repetitionPenalty: 1.05,
       thinkingMode: "off",
       reasoningEffort: null,
-      identity: { ...ASSISTANT_IDENTITY, name: "阿刺" },
+      identity: SHARP_BUDDY_IDENTITY,
     },
   ];
 }
@@ -227,6 +256,17 @@ function personas() {
 function voices() {
   const base = { builtin: true, voice: null, seed: null, createdAt: 1, updatedAt: 1 };
   return [
+    {
+      ...base,
+      id: "mimi-official",
+      name: "咪咪娘",
+      gender: "female",
+      tagline: "清甜 · 灵动 · 猫系",
+      style:
+        "体现咪咪娘的声音：年轻灵动的少女声线，音色清甜柔软、明亮干净，带一点猫系慵懒和俏皮感；平时语速轻快自然，陪伴时柔和松弛，认真处理技术问题时吐字清晰利落，不要机械播音腔，不要过度幼态。",
+      seed: 9000127,
+      sampleText: "主人回来啦？今天想陪你聊点什么呀？",
+    },
     {
       ...base,
       id: "yujie",
@@ -530,7 +570,7 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       updatedAt: now - 176,
       pinnedAt: null,
       workspaceId: null,
-      personaId: "casual-friend",
+      personaId: "mimi-official",
       voiceReplies: false,
       messages: conversation,
     },
@@ -592,11 +632,11 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       chatColumnWidth: 780,
       lastPage: page,
       reduceMotion: true,
-      defaultPersonaId: "casual-friend",
-      activeVoiceId: "yujie",
+      settingsVersion: 1,
+      defaultPersonaId: "mimi-official",
+      activeVoiceId: "mimi-official",
       speechStyle:
-        "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。",
-      assistantIdentity: ASSISTANT_IDENTITY,
+        "体现咪咪娘的声音：年轻灵动的少女声线，音色清甜柔软、明亮干净，带一点猫系慵懒和俏皮感；平时语速轻快自然，陪伴时柔和松弛，认真处理技术问题时吐字清晰利落，不要机械播音腔，不要过度幼态。",
     },
     engines,
     activeEngine: "omlx",

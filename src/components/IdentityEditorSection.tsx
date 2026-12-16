@@ -337,7 +337,7 @@ export function IdentityEditorSection({
                   className="block aspect-square w-full overflow-hidden bg-well"
                   title={t("profiles.viewImage")}
                 >
-                  <LocalImage path={path} className="h-full w-full object-cover" />
+                  <LocalImage path={path} className="h-full w-full object-cover object-top" />
                 </button>
                 {index === 0 ? (
                   <span className="absolute left-1.5 top-1.5 rounded-full bg-accent px-1.5 py-[1px] text-[9.5px] font-medium text-on-accent shadow-sm">

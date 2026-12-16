@@ -36,10 +36,10 @@ export interface Settings {
   chatColumnWidth: number;
   lastPage: PageId;
   reduceMotion: boolean;
+  settingsVersion: number;
   defaultPersonaId: string | null;
   activeVoiceId: string | null;
   speechStyle: string;
-  assistantIdentity: SelfIdentity;
 }
 
 export interface SelfIdentity {
