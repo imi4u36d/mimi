@@ -29,7 +29,8 @@ const orange = {
     soft: "rgba(255, 134, 47, 0.16)",
     line: "rgba(194, 54, 8, 0.34)",
     glow: "rgba(255, 134, 47, 0.34)",
-    on: "#2a1a12",
+    onAccent: "#ffffff",
+    onFill: "#2a1a12",
   },
   dark: {
     accent: "#ffb067",
@@ -39,7 +40,8 @@ const orange = {
     soft: "rgba(255, 138, 61, 0.20)",
     line: "rgba(255, 176, 103, 0.40)",
     glow: "rgba(255, 138, 61, 0.42)",
-    on: "#1b130e",
+    onAccent: "#1b130e",
+    onFill: "#1b130e",
   },
 };
 
@@ -194,13 +196,17 @@ function derive(seedHex: number, dark: boolean) {
   const fillBottomHex = rgbToHex(fillBottomRgb);
   const accentHex = rgbToHex(accent);
   const white = { r: 1, g: 1, b: 1 };
+  const black = { r: 0, g: 0, b: 0 };
   const cocoa = hexToRgb(dark ? 0x18110c : 0x1c1410);
-  const on =
-    contrast(white, fill) >= 4.5
+  const foreground = (background: RGB) => {
+    if (contrast(white, background) >= 4.5) return white;
+    if (contrast(cocoa, background) >= 4.5) return cocoa;
+    return contrast(white, background) >= contrast(black, background)
       ? white
-      : contrast(cocoa, fill) >= contrast(white, fill)
-        ? cocoa
-        : white;
+      : black;
+  };
+  const onAccent = foreground(accent);
+  const onFill = foreground(fill);
   return {
     accent: `#${accentHex.toString(16).padStart(6, "0")}`,
     fill: `#${fillHex.toString(16).padStart(6, "0")}`,
@@ -209,7 +215,8 @@ function derive(seedHex: number, dark: boolean) {
     soft: rgba(fillHex, softAlpha),
     line: rgba(accentHex, dark ? 0.38 : 0.32),
     glow: rgba(fillHex, dark ? 0.36 : 0.30),
-    on: `#${rgbToHex(on).toString(16).padStart(6, "0")}`,
+    onAccent: `#${rgbToHex(onAccent).toString(16).padStart(6, "0")}`,
+    onFill: `#${rgbToHex(onFill).toString(16).padStart(6, "0")}`,
   };
 }
 
@@ -243,7 +250,8 @@ export function applyAccent(
   style.setProperty("--accent-soft", palette.soft);
   style.setProperty("--accent-line", palette.line);
   style.setProperty("--accent-glow", palette.glow);
-  style.setProperty("--on-accent", palette.on);
+  style.setProperty("--on-accent", palette.onAccent);
+  style.setProperty("--on-accent-fill", palette.onFill);
 }
 
 export const accentPresets = [

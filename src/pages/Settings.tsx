@@ -513,7 +513,7 @@ export function SettingsPage() {
                     </div>
                   </div>
                   <div className="mt-4 flex items-center gap-3 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
-                    <span className="btn-primary-tactile inline-flex h-[22px] items-center rounded-full px-2.5 text-[10.5px] font-medium text-on-accent">
+                    <span className="btn-primary inline-flex h-[22px] items-center rounded-full px-2.5 text-[10.5px] font-medium text-on-accent">
                       {t("settings.accentPreview")}
                     </span>
                     <svg viewBox="0 0 120 16" className="h-4 w-[120px]" fill="none">
@@ -525,7 +525,7 @@ export function SettingsPage() {
                       />
                     </svg>
                     <span className="ml-auto h-[14px] w-[26px] rounded-full bg-accent-fill/85" />
-                    <span className="btn-primary-tactile flex h-[18px] w-[18px] items-center justify-center rounded-full text-on-accent">
+                    <span className="btn-primary flex h-[18px] w-[18px] items-center justify-center rounded-full text-on-accent">
                       <Icon name="check" size={9} strokeWidth={3} />
                     </span>
                   </div>

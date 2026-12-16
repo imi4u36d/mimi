@@ -2210,7 +2210,7 @@ function Composer({
               onClick={onStop}
               title={t("chat.stopGenerating")}
               aria-label={t("chat.stopGenerating")}
-              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)] hover:bg-accent-fill hover:text-on-accent active:scale-95"
+              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)] hover:bg-accent-fill hover:text-on-accent-fill active:scale-95"
             >
               <span aria-hidden="true" className="h-[9px] w-[9px] rounded-[2.5px] bg-current" />
             </button>
@@ -2238,7 +2238,7 @@ function Composer({
                 className={cx(
                   "relative transition-[color,transform] ease-[var(--ease-spring)]",
                   canSend
-                    ? "[transform:translateY(0)_scale(1)] text-on-accent duration-[240ms]"
+                    ? "[transform:translateY(0)_scale(1)] text-on-accent-fill duration-[240ms]"
                     : "[transform:translateY(1px)_scale(0.92)] text-ink3/45 duration-[160ms]",
                 )}
               />
