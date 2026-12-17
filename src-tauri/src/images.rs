@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
@@ -27,6 +29,10 @@ pub const IMAGE_ENGINE: &str = "mlx-serve";
 /// One tool call draws a small set (a storyboard, character turnarounds); more
 /// than this floods the transcript and the wait.
 pub const MAX_IMAGES_PER_CALL: usize = 4;
+
+/// At most this many image requests run at once. Prompts within one tool call
+/// are capped at the same number, so a storyboard never floods the helper.
+pub const MAX_CONCURRENT_IMAGES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReferenceMode {
@@ -251,8 +257,9 @@ fn is_allowed_tool_reference(state: &AppState, path: &str, turn_references: &[St
         || turn_references.iter().any(|item| item.trim() == trimmed)
 }
 
-/// One tool call: resolve prompts/model/seed/reference, draw each prompt, and
-/// optionally lock the first generated image as self-identity evidence.
+/// One tool call: resolve prompts/model/seed/reference, draw prompts
+/// concurrently, and optionally lock the first generated image as self-identity
+/// evidence.
 #[allow(clippy::too_many_arguments)]
 pub async fn run_tool(
     state: &Arc<AppState>,
@@ -276,6 +283,8 @@ pub async fn run_tool(
     if models.is_empty() {
         return Err(format!("{IMAGE_ENGINE} 还没有已安装的图像模型"));
     }
+    let engine = image_engine(state)
+        .ok_or_else(|| format!("{IMAGE_ENGINE} 还没有安装运行时，无法生成图像"))?;
 
     let (active_persona, active_identity) =
         crate::personas::resolve_active_identity(state, thread_id);
@@ -373,38 +382,67 @@ pub async fn run_tool(
         })
         .unwrap_or_else(random_seed);
 
+    if cancel.is_cancelled() {
+        return Err("没有画出图片".into());
+    }
     let total = prompts.len();
+    state.emit(
+        "chat://phase",
+        json!({"threadId": thread_id, "turnId": turn_id, "phase": "准备图像模型"}),
+    );
+    let prepared = prepare_image_runtime(state, &engine, &model.id, &reference_paths).await?;
+    let phase = if total > 1 {
+        format!("正在同时画 {total} 张图")
+    } else if prepared.reference_b64s.is_empty() {
+        "正在生成图像".to_string()
+    } else {
+        "正在重绘图像".to_string()
+    };
+    state.emit(
+        "chat://phase",
+        json!({"threadId": thread_id, "turnId": turn_id, "phase": phase}),
+    );
+
+    let prepared_ref = &prepared;
+    let engine_ref = engine.as_str();
+    let model_id = model.id.as_str();
+    let size_ref = size.as_str();
+    let outcomes = draw_prompts(&prompts, |prompt| async move {
+        if cancel.is_cancelled() {
+            return Err("已取消".into());
+        }
+        draw_prepared(
+            state,
+            engine_ref,
+            model_id,
+            prepared_ref,
+            &prompt,
+            reference_mode,
+            strength,
+            resolved_seed,
+            size_ref,
+            cancel,
+        )
+        .await
+    })
+    .await;
+
     let mut paths = Vec::new();
     let mut notes = Vec::new();
     let mut used_reference = false;
     let mut failure = None;
-    for (index, prompt) in prompts.iter().enumerate() {
-        if cancel.is_cancelled() {
-            break;
-        }
-        state.emit(
-            "chat://phase",
-            json!({
-                "threadId": thread_id,
-                "turnId": turn_id,
-                "phase": format!("正在画第 {}/{} 张", index + 1, total),
-            }),
-        );
-        let options = GenerateOptions {
-            model_hint: Some(&model.id),
-            reference_paths: reference_paths.clone(),
-            reference_mode,
-            strength,
-            seed: Some(resolved_seed),
-            size: &size,
-        };
-        match generate_with_options(state, prompt, options, thread_id, turn_id, cancel).await {
+    for outcome in outcomes.into_iter().flatten() {
+        match outcome {
             Ok(generated) => {
                 used_reference |= generated.used_reference;
                 paths.extend(generated.paths);
                 notes.push(generated.note);
             }
-            Err(error) => failure = Some(error),
+            Err(error) => {
+                if failure.is_none() {
+                    failure = Some(error);
+                }
+            }
         }
     }
     if paths.is_empty() {
@@ -515,6 +553,99 @@ pub async fn generate(
     generate_with_options(state, prompt, options, thread_id, turn_id, cancel).await
 }
 
+struct PreparedImageRuntime {
+    port: u16,
+    reference_b64s: Vec<String>,
+}
+
+async fn prepare_image_runtime(
+    state: &Arc<AppState>,
+    engine: &str,
+    model: &str,
+    reference_paths: &[String],
+) -> Result<PreparedImageRuntime, String> {
+    let view = state
+        .runtime
+        .prepare_image_model(state, engine, model)
+        .await?;
+    let port = view
+        .port
+        .ok_or_else(|| "图像引擎没有可用端口".to_string())?;
+    let mut reference_b64s = Vec::new();
+    for path in reference_paths.iter().take(4) {
+        if Path::new(path).is_file() {
+            reference_b64s.push(reference_base64(path)?);
+        }
+    }
+    Ok(PreparedImageRuntime {
+        port,
+        reference_b64s,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn draw_prepared(
+    state: &Arc<AppState>,
+    engine: &str,
+    model: &str,
+    prepared: &PreparedImageRuntime,
+    prompt: &str,
+    reference_mode: ReferenceMode,
+    strength: Option<f64>,
+    seed: u64,
+    size: &str,
+    cancel: &CancellationToken,
+) -> Result<GeneratedImage, String> {
+    let meter = state.meter.start(engine, model, "image", "MIMI", None);
+    let result = request_images(
+        state,
+        prepared.port,
+        model,
+        prompt,
+        &prepared.reference_b64s,
+        reference_mode,
+        strength,
+        seed,
+        size,
+        cancel,
+    )
+    .await;
+    match result {
+        Ok(generated) => {
+            let _ = state.meter.finish(&meter, 0, 0, 0, None, None);
+            Ok(generated)
+        }
+        Err(error) => {
+            let _ = state
+                .meter
+                .finish(&meter, 0, 0, 0, None, Some(error.clone()));
+            Err(error)
+        }
+    }
+}
+
+async fn draw_prompts<F, Fut>(
+    prompts: &[String],
+    draw: F,
+) -> Vec<Option<Result<GeneratedImage, String>>>
+where
+    F: Fn(String) -> Fut,
+    Fut: Future<Output = Result<GeneratedImage, String>>,
+{
+    let mut results = vec![None; prompts.len()];
+    let mut stream = futures_util::stream::iter(prompts.iter().cloned())
+        .enumerate()
+        .map(|(index, prompt)| {
+            let future = draw(prompt);
+            async move { (index, future.await) }
+        })
+        .buffer_unordered(MAX_CONCURRENT_IMAGES);
+    while let Some((index, result)) = stream.next().await {
+        results[index] = Some(result);
+    }
+    results
+}
+
 pub async fn generate_with_options(
     state: &Arc<AppState>,
     prompt: &str,
@@ -558,7 +689,7 @@ pub async fn generate_with_options(
         json!({
             "threadId": thread_id,
             "turnId": turn_id,
-            "phase": if !encoded_refs.is_empty() { "正在重绘图像" } else { "正在生成图像" },
+            "phase": if !prepared.reference_b64s.is_empty() { "正在重绘图像" } else { "正在生成图像" },
         }),
     );
 
@@ -567,32 +698,19 @@ pub async fn generate_with_options(
         .filter(|value| *value > 0)
         .unwrap_or_else(random_seed);
     let size = sanitize_size(Some(options.size));
-    let meter = state.meter.start(&engine, &model.id, "image", "MIMI", None);
-    let result = request_images(
+    draw_prepared(
         state,
-        port,
+        &engine,
         &model.id,
+        &prepared,
         prompt,
-        &encoded_refs,
         options.reference_mode,
         options.strength,
         seed,
         &size,
         cancel,
     )
-    .await;
-    match result {
-        Ok(generated) => {
-            let _ = state.meter.finish(&meter, 0, 0, 0, None, None);
-            Ok(generated)
-        }
-        Err(error) => {
-            let _ = state
-                .meter
-                .finish(&meter, 0, 0, 0, None, Some(error.clone()));
-            Err(error)
-        }
-    }
+    .await
 }
 
 /// 参考图走引擎的 `"image"` 字段（base64），和原生版的「底图重绘」同一契约。
@@ -908,6 +1026,43 @@ mod tests {
         assert!(!is_loopback_url("https://127.0.0.1/image.png"));
         assert!(!is_loopback_url("file:///tmp/image.png"));
         assert!(!is_loopback_url("not a url"));
+    }
+
+    #[tokio::test]
+    async fn draw_prompts_caps_concurrency_at_four_and_keeps_order() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let prompts = (0..MAX_CONCURRENT_IMAGES + 4)
+            .map(|index| format!("prompt-{index}"))
+            .collect::<Vec<_>>();
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let outcomes = draw_prompts(&prompts, |prompt| {
+            let active = active.clone();
+            let peak = peak.clone();
+            async move {
+                let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(current, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                active.fetch_sub(1, Ordering::SeqCst);
+                Ok(GeneratedImage {
+                    paths: vec![prompt],
+                    note: String::new(),
+                    seed: 1,
+                    model: "image-model".into(),
+                    used_reference: false,
+                    auto_saved_identity: false,
+                })
+            }
+        })
+        .await;
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_CONCURRENT_IMAGES);
+        let paths = outcomes
+            .into_iter()
+            .flatten()
+            .map(|result| result.unwrap().paths[0].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(paths, prompts);
     }
 
     #[test]
