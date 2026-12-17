@@ -1581,12 +1581,13 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
 
 // 最近请求区固定占满剩余高度，只让列表内部滚动；后台接口和媒体工具
 // 会持续写入记录，不能因为超出可视行数就把较早的记录藏掉。
+// 表头与行都用容器全宽：行在滚动容器内，负 margin 外扩会制造横向滚动。
 function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
   const { t } = useTranslation();
   return (
     <div className="mt-2 flex min-h-0 flex-1 flex-col">
       <div
-        className="-mx-2 grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 px-2 text-[10.5px] font-medium text-ink3/85"
+        className="grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 text-[10.5px] font-medium text-ink3/85"
         style={{
           gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 44px",
         }}
@@ -1646,7 +1647,7 @@ function DoneRequestRow({
         });
       }}
       className={cx(
-        "group -mx-2 grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] px-2 text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile",
+        "group grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile",
         animate && "request-row-in",
       )}
       style={{
