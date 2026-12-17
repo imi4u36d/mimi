@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { FamilyMark } from "../components/FamilyMark";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import { Icon } from "../components/Icon";
-import { Sparkline, type SparkPoint } from "../components/Sparkline";
 import {
   Button,
   CopyButton,
@@ -36,7 +35,6 @@ import {
   uptime,
 } from "../lib/format";
 import {
-  appendSeriesPoint,
   buildSevenDayActivity,
   useAnimatedNumber,
   useDocumentVisible,
@@ -55,9 +53,8 @@ import { useApp } from "../store";
 type RequestFilter = "all" | "chat" | "api";
 
 // 概览的实时轮询统一为一秒一拍：解码读数由 store 的共享管线驱动，
-// 米器与曲线采样跟同一节奏。
+// 米器采样跟同一节奏。
 const METRICS_POLL_MS = 1000;
-const LIVE_TICK_MS = 1000;
 
 function tokenPair(done: number, total: number): string {
   if (total >= 100000) {
@@ -94,8 +91,6 @@ export function OverviewPage() {
     usedBytes: number;
     totalBytes: number;
   } | null>(null);
-  const [prefillSeries, setPrefillSeries] = useState<SparkPoint[]>([]);
-  const [decodeSeries, setDecodeSeries] = useState<SparkPoint[]>([]);
   const [filter, setFilter] = useState<RequestFilter>("all");
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelMenuAnchor, setModelMenuAnchor] = useState<{
@@ -246,64 +241,6 @@ export function OverviewPage() {
 
   const resetKey = `${engine?.id ?? ""}::${model ?? ""}::${running ? "1" : "0"}`;
   const prefillLive = useStabilizedLiveRate(rawPrefillLive, busy, resetKey, 1200);
-
-  // Reset series cleanly when switching engine or model.
-  useEffect(() => {
-    setPrefillSeries([]);
-    setDecodeSeries([]);
-  }, [engine?.id, model]);
-
-  // Seed decode waveform once from backend 60s meter samples when opening mid-stream.
-  const seededRef = useRef(false);
-  useEffect(() => {
-    seededRef.current = false;
-  }, [engine?.id, model]);
-
-  useEffect(() => {
-    if (seededRef.current || decodeSeries.length > 0) return;
-    const activeSamples = live.samples.filter((point) => point.tps > 0.05);
-    if (activeSamples.length >= 2) {
-      seededRef.current = true;
-      setDecodeSeries(activeSamples);
-    }
-  }, [live.samples, decodeSeries.length]);
-
-  // Keep both waveforms progressing steadily without hot-swapping sources.
-  useEffect(() => {
-    const prefillVal = prefillLive.value;
-    const decodeVal = decodeLive.value;
-    const sampleAt =
-      effectiveThroughput?.takenAt && effectiveThroughput.takenAt > 0
-        ? effectiveThroughput.takenAt
-        : Date.now() / 1000;
-
-    if (prefillLive.isLive && prefillVal !== null && prefillVal > 0.05) {
-      setPrefillSeries((prev) => appendSeriesPoint(prev, sampleAt, prefillVal));
-    }
-    if (decodeLive.isLive && decodeVal !== null && decodeVal > 0.05) {
-      setDecodeSeries((prev) => appendSeriesPoint(prev, sampleAt, decodeVal));
-    }
-  }, [
-    effectiveThroughput?.takenAt,
-    prefillLive.isLive,
-    prefillLive.value,
-    decodeLive.isLive,
-    decodeLive.value,
-  ]);
-
-  useEffect(() => {
-    if (!visible || (!prefillLive.isLive && !decodeLive.isLive)) return;
-    const timer = window.setInterval(() => {
-      const nowSec = Date.now() / 1000;
-      if (prefillLive.isLive && prefillLive.value !== null && prefillLive.value > 0.05) {
-        setPrefillSeries((prev) => appendSeriesPoint(prev, nowSec, prefillLive.value!));
-      }
-      if (decodeLive.isLive && decodeLive.value !== null && decodeLive.value > 0.05) {
-        setDecodeSeries((prev) => appendSeriesPoint(prev, nowSec, decodeLive.value!));
-      }
-    }, LIVE_TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [visible, prefillLive.isLive, prefillLive.value, decodeLive.isLive, decodeLive.value]);
 
   const nowMs = useNowTick(visible, live.active.length > 0 ? 500 : 1000);
 
@@ -798,7 +735,7 @@ export function OverviewPage() {
               </div>
             </div>
 
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="my-auto flex items-baseline gap-2">
               <span
                 className={cx(
                   "num shrink-0 text-[28px] leading-none font-semibold tracking-[-0.035em]",
@@ -819,17 +756,6 @@ export function OverviewPage() {
                 </span>
               ) : null}
             </div>
-
-            <div className="mt-2">
-              <Sparkline
-                points={prefillSeries}
-                color="var(--accent)"
-                height={36}
-                live={prefill.isLive}
-                formatValue={rate}
-              />
-            </div>
-
           </section>
 
           {/* 解码速率 */}
@@ -852,7 +778,7 @@ export function OverviewPage() {
               </div>
             </div>
 
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="my-auto flex items-baseline gap-2">
               <span
                 className={cx(
                   "num text-[28px] leading-none font-semibold tracking-[-0.035em]",
@@ -865,17 +791,6 @@ export function OverviewPage() {
                 <span className="text-[12.5px] font-medium text-ink3">tok/s</span>
               ) : null}
             </div>
-
-            <div className="mt-2">
-              <Sparkline
-                points={decodeSeries}
-                color="var(--accent)"
-                height={36}
-                live={decode.isLive}
-                formatValue={rate}
-              />
-            </div>
-
           </section>
           {/* 上下文占用 */}
           <section
@@ -924,18 +839,6 @@ export function OverviewPage() {
                 size={46}
                 label={ceiling ? `${Math.round(ctxShare * 100)}%` : "—"}
               />
-            </div>
-
-            <div className="overview-compact-hide mt-auto pt-2.5">
-              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
-                <div
-                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
-                  style={{
-                    width: `${Math.round((ceiling ? ctxShare : 0) * 100)}%`,
-                    background: accent,
-                  }}
-                />
-              </div>
             </div>
           </section>
 
@@ -994,18 +897,6 @@ export function OverviewPage() {
                 }
               />
             </div>
-
-            <div className="overview-compact-hide mt-auto pt-2.5">
-              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
-                <div
-                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
-                  style={{
-                    width: `${Math.round(memoryFraction * 100)}%`,
-                    background: accent,
-                  }}
-                />
-              </div>
-            </div>
           </section>
 
           {/* KV 缓存 */}
@@ -1057,18 +948,6 @@ export function OverviewPage() {
                     : "—"
                 }
               />
-            </div>
-
-            <div className="overview-compact-hide mt-auto pt-2.5">
-              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
-                <div
-                  className="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-spring)]"
-                  style={{
-                    width: `${Math.round((cacheHitInfo.rate ?? 0) * 100)}%`,
-                    background: accent,
-                  }}
-                />
-              </div>
             </div>
           </section>
         </div>
