@@ -266,10 +266,73 @@ export function LogsPage() {
   );
 }
 
+// 行宽随窗口变化时重测溢出；上千行共用一个 ResizeObserver，避免逐行订阅。
+type WidthMeasure = (target: HTMLElement) => void;
+
+let widthObserver: ResizeObserver | null = null;
+const widthMeasures = new Map<Element, WidthMeasure>();
+
+function observeWidth(target: Element, measure: WidthMeasure) {
+  if (!widthObserver) {
+    widthObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        widthMeasures.get(entry.target)?.(entry.target as HTMLElement);
+      }
+    });
+  }
+  widthMeasures.set(target, measure);
+  widthObserver.observe(target);
+  return () => {
+    widthMeasures.delete(target);
+    widthObserver?.unobserve(target);
+  };
+}
+
 function LogRowView({ line, query }: { line: LogLine; query: string }) {
+  const { t } = useTranslation();
   const color = sourceColors[line.source] ?? "var(--ink3)";
+  const [expanded, setExpanded] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  // 自带换行的记录天然超出一行；长单行按截断后的实际列宽测量。
+  const overflowing = line.text.includes("\n") || wrapped;
+
+  useEffect(() => {
+    const element = textRef.current;
+    if (!element || expanded) return;
+    const measure = (target: HTMLElement) => {
+      const next = target.scrollWidth > target.clientWidth + 1;
+      setWrapped((prev) => (prev === next ? prev : next));
+    };
+    measure(element);
+    return observeWidth(element, measure);
+  }, [line.text, expanded]);
+
+  const toggle = () => {
+    // 拖选日志文本时不触发折叠/展开，复制不受干扰。普通点击自身产生的
+    // 折叠选区（anchor 就在本行内）不算拖选，必须放行。
+    const selection = window.getSelection();
+    if (
+      selection &&
+      !selection.isCollapsed &&
+      selection.anchorNode &&
+      rowRef.current?.contains(selection.anchorNode)
+    ) {
+      return;
+    }
+    setExpanded((value) => !value);
+  };
+
   return (
-    <div className="log-row group flex items-start gap-2.5 rounded-[5px] px-2 py-px hover:bg-well/70">
+    <div
+      ref={rowRef}
+      className={cx(
+        "log-row group flex items-start gap-2.5 rounded-[5px] px-2 py-px hover:bg-well/70",
+        overflowing && "cursor-pointer",
+      )}
+      onClick={overflowing ? toggle : undefined}
+    >
       <span className="w-[62px] shrink-0 select-text pt-px text-right text-[11px] text-ink3">{clock(line.at)}</span>
       <span className="w-[64px] shrink-0 truncate pt-px font-medium" style={{ color }} title={line.source}>
         {line.source}
@@ -283,13 +346,30 @@ function LogRowView({ line, query }: { line: LogLine; query: string }) {
         {line.level}
       </span>
       <span
+        ref={textRef}
         className={cx(
-          "min-w-0 flex-1 select-text whitespace-pre-wrap break-all",
+          "min-w-0 flex-1 select-text",
+          expanded ? "whitespace-pre-wrap break-all" : "truncate",
           line.level === "error" ? "text-bad" : "text-ink2",
         )}
       >
         {highlight(line.text, query)}
       </span>
+      {overflowing ? (
+        <span
+          title={expanded ? t("logs.collapse") : t("logs.expand")}
+          className={cx(
+            "shrink-0 pt-1 text-ink3 transition-opacity",
+            expanded ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+        >
+          <Icon
+            name="chevronDown"
+            size={11}
+            className={cx("transition-transform", expanded ? "" : "-rotate-90")}
+          />
+        </span>
+      ) : null}
     </div>
   );
 }

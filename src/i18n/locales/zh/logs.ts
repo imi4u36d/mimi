@@ -19,6 +19,9 @@ export default {
   pause: "暂停",
   clearLogs: "清空日志",
   lineCount: "{{count}} 行",
+  // Line expand/collapse
+  expand: "展开",
+  collapse: "收起",
   // Empty states
   noMatchLines: "没有匹配的日志行",
   waitingForEngine: "等待引擎日志",

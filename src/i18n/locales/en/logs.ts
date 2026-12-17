@@ -19,6 +19,9 @@ export default {
   pause: "Pause",
   clearLogs: "Clear logs",
   lineCount: "{{count}} lines",
+  // Line expand/collapse
+  expand: "Expand",
+  collapse: "Collapse",
   // Empty states
   noMatchLines: "No matching log lines",
   waitingForEngine: "Waiting for engine logs",
