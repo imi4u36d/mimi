@@ -27,8 +27,8 @@ export default {
   waitingForEngine: "Waiting for engine logs",
   adjustFilters: "Adjust the filters or clear the search query.",
   engineLogsHint: "Once an engine starts, its logs will appear here in real time.",
-  // Jump-to-bottom button
-  backToBottom: "Back to bottom · LIVE",
+  // Jump-to-top button
+  backToTop: "Back to top · LIVE",
   // Clear confirmation modal
   cancel: "Cancel",
   clear: "Clear",
