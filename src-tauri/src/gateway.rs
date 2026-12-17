@@ -502,6 +502,19 @@ async fn openai_chat(
     let status = response.status();
     if !status.is_success() {
         let text = response.text().await.unwrap_or_default();
+        if let Some(hint) = crate::engine::omlx_admin::trust_remote_code_hint(
+            &resolved.engine,
+            &resolved.model,
+            &text,
+        ) {
+            state
+                .meter
+                .finish(&meter, 0, 0, 0, None, Some(text.clone()));
+            return openai_error(
+                StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY),
+                &hint,
+            );
+        }
         state
             .meter
             .finish(&meter, 0, 0, 0, None, Some(text.clone()));
@@ -1242,7 +1255,13 @@ async fn anthropic_messages(
             .meter
             .finish(&meter, 0, 0, 0, None, Some(text.clone()));
         let status = StatusCode::from_u16(502).unwrap_or(StatusCode::BAD_GATEWAY);
-        return anthropic_error(status, "api_error", &text);
+        let message = crate::engine::omlx_admin::trust_remote_code_hint(
+            &resolved.engine,
+            &resolved.model,
+            &text,
+        )
+        .unwrap_or(text);
+        return anthropic_error(status, "api_error", &message);
     }
     let message_id = format!("msg_{}", uuid::Uuid::new_v4().simple());
     if !request.stream {

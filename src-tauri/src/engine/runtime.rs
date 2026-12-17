@@ -1337,9 +1337,29 @@ impl RuntimeManager {
                 .as_ref()
                 .and_then(|control| control.load.as_ref())
             {
-                call_model_action(&state.http, port, action, model)
-                    .await
-                    .map_err(|error| format!("加载 {model} 失败：{error}"))?;
+                match call_model_action(&state.http, port, action, model).await {
+                    Ok(()) => {}
+                    Err((Some(status), body)) => {
+                        if let Some(hint) =
+                            crate::engine::omlx_admin::trust_remote_code_hint(engine, model, &body)
+                        {
+                            state.log_line(
+                                engine,
+                                "error",
+                                &format!(
+                                    "加载 {model} 失败：HTTP {status}：{}",
+                                    body.chars().take(600).collect::<String>()
+                                ),
+                            );
+                            return Err(hint);
+                        }
+                        return Err(format!(
+                            "加载 {model} 失败：HTTP {status}：{}",
+                            body.chars().take(300).collect::<String>()
+                        ));
+                    }
+                    Err((None, error)) => return Err(format!("加载 {model} 失败：{error}")),
+                }
             }
             let generation = self
                 .inner
@@ -2232,12 +2252,14 @@ pub fn build_launch_plan(
     })
 }
 
+/// The upstream status and untruncated body, so callers can recognize a known
+/// failure before shortening it for display.
 async fn call_model_action(
     client: &reqwest::Client,
     port: u16,
     action: &crate::engine::manifest::ManifestAction,
     model: &str,
-) -> Result<(), String> {
+) -> Result<(), (Option<u16>, String)> {
     let path = action.path.replace(
         "{model}",
         &percent_encoding::utf8_percent_encode(model, percent_encoding::NON_ALPHANUMERIC)
@@ -2257,15 +2279,11 @@ async fn call_model_action(
         .timeout(Duration::from_secs(120))
         .send()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| (None, error.to_string()))?;
     if !response.status().is_success() {
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
-        return Err(format!(
-            "HTTP {}：{}",
-            status.as_u16(),
-            text.chars().take(300).collect::<String>()
-        ));
+        return Err((Some(status.as_u16()), text));
     }
     Ok(())
 }
