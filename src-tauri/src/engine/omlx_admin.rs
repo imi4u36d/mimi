@@ -240,6 +240,23 @@ async fn get(state: &AppState, url: &str) -> Result<Value, String> {
         .map_err(|error| format!("解析 oMLX 响应失败：{error}"))
 }
 
+/// oMLX refuses to load a model whose tokenizer / processor ships custom Python
+/// unless that model's `trust_remote_code` is on. Transformers' message is long
+/// and wrapped in oMLX's 409 JSON, so callers that truncate the body lose the
+/// actionable tail. Recognize the rejection and point at the MIMI switch that
+/// clears it instead of printing a path the user cannot act on.
+pub fn trust_remote_code_hint(engine: &str, model: &str, body: &str) -> Option<String> {
+    if engine != "omlx" {
+        return None;
+    }
+    if !body.contains("contains custom code") && !body.contains("trust_remote_code=True") {
+        return None;
+    }
+    Some(format!(
+        "模型「{model}」自带自定义代码，oMLX 需要允许执行它才能加载。请到「模型」页打开这个模型的「模型设置」，开启「允许模型自带代码」后重试。"
+    ))
+}
+
 fn text(value: &Value, key: &str) -> Option<String> {
     value
         .get(key)
@@ -359,6 +376,27 @@ mod tests {
             ..applied
         };
         assert!(reloaded.summary().contains("重新加载"));
+    }
+
+    #[test]
+    fn custom_code_rejection_points_at_the_model_setting() {
+        // Upstream wraps Transformers' long message in a 409 JSON body. The
+        // phrase that explains the fix sits after the model path, past any
+        // fixed cutoff, so detection must run on the whole body.
+        let body = r#"{"error":{"message":"Model 'dsif2012--Qwen4-35B-A3B-Uncensored-oQ4e-mtp' failed to load: The repository /Users/wangzhuo/Library/Application Support/MIMI/models/omlx/dsif2012--Qwen4-35B-A3B-Uncensored-oQ4e-mtp contains custom code which must be executed to correctly load the model. You can inspect the repository content at /Users/wangzhuo/Library/Application Support/MIMI/models/omlx/dsif2012--Qwen4-35B-A3B-Uncensored-oQ4e-mtp .\nPlease pass the argument `trust_remote_code=True` to allow custom code to be run.. Reload models after fixing the files to retry."}}"#;
+        let hint = trust_remote_code_hint("omlx", "dsif2012--Qwen4", body).expect("recognized");
+        assert!(hint.contains("dsif2012--Qwen4"));
+        assert!(hint.contains("允许模型自带代码"));
+        assert!(hint.contains("模型设置"));
+
+        // The cached-failure 409 carries the same reason.
+        let cached = r#"{"error":{"message":"Model 'x' is unavailable after a previous load failure: The repository /tmp/x contains custom code which must be executed to correctly load the model. Reload models after fixing the files to retry."}}"#;
+        assert!(trust_remote_code_hint("omlx", "x", cached).is_some());
+
+        // A busy engine is a different 409 that must stay untouched.
+        let busy = r#"{"error":{"message":"Model 'x' is busy; cannot start work while unload is pending"}}"#;
+        assert!(trust_remote_code_hint("omlx", "x", busy).is_none());
+        assert!(trust_remote_code_hint("splash", "x", body).is_none());
     }
 
     #[test]

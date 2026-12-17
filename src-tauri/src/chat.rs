@@ -1219,11 +1219,18 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            let err = format!(
-                "引擎返回 {}：{}",
-                status.as_u16(),
-                text.chars().take(400).collect::<String>()
-            );
+            let err = crate::engine::omlx_admin::trust_remote_code_hint(
+                request.engine,
+                request.model,
+                &text,
+            )
+            .unwrap_or_else(|| {
+                format!(
+                    "引擎返回 {}：{}",
+                    status.as_u16(),
+                    text.chars().take(400).collect::<String>()
+                )
+            });
             round_meter.finish(0, 0, 0, None, Some(err.clone()));
             return Err(err);
         }
