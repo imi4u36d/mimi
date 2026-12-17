@@ -5,8 +5,8 @@
 //!
 //! The app writes `control.json` under its support directory on every launch:
 //! the loopback port, a fresh token, and the version. The CLI reads that file
-//! each time it connects so an app restart (new port or token) never strands a
-//! long-running `top` or an MCP session.
+//! each time it connects so an app restart (new port or token) never strands
+//! a long-running MCP session.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -104,7 +104,7 @@ impl Client {
     pub fn new(creds: Credentials) -> Self {
         let config = ureq::Agent::config_builder()
             // The overview's requests are small; a stalled app should surface
-            // as an error in the footer, not freeze the dashboard.
+            // as an error in the footer, not stall the snapshot.
             .timeout_global(Some(Duration::from_secs(8)))
             // Read the JSON error body rather than ureq's status error.
             .http_status_as_error(false)
