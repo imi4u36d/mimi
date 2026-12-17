@@ -3,15 +3,14 @@
 
 //! 咪咪's terminal client.
 //!
-//! `top` renders the overview page in a shell block (rex, tmux, a plain
-//! terminal); `mcp` exposes the same control API to MCP-aware agents. Both read
-//! the app's `control.json`, so the desktop app stays the only process that
-//! changes engine state.
+//! `status` prints the overview page as a one-shot snapshot; `mcp` exposes the
+//! same control API to MCP-aware agents. Both read the app's `control.json`,
+//! so the desktop app stays the only process that changes engine state.
 
 mod control;
 mod format;
 mod mcp;
-mod tui;
+mod status;
 
 use std::process::ExitCode;
 
@@ -32,7 +31,6 @@ fn run() -> Result<(), String> {
         return Ok(());
     };
     match command {
-        "top" => tui::run(args.iter().any(|arg| arg == "--once")),
         "status" => {
             if args.iter().any(|arg| arg == "--json") {
                 let client = control::Client::discover()?;
@@ -45,7 +43,7 @@ fn run() -> Result<(), String> {
                 );
                 Ok(())
             } else {
-                tui::run(true)
+                status::run()
             }
         }
         "mcp" => mcp::serve(),
@@ -67,16 +65,10 @@ fn print_help() {
 mimi — 咪咪 的终端客户端
 
 用法:
-  mimi top              实时概览（q 退出、r 刷新）
-  mimi top --once       打印一帧后退出
-  mimi status           同 top --once
+  mimi status           概览快照：引擎、上下文、内存、进行中与最近请求
   mimi status --json    /v1/status 原始 JSON
   mimi mcp              以 stdio MCP 服务器运行
   mimi version
-
-在 rex 里开一屏概览:
-  rex window new MIMI -- mimi top
-  rex split -b \"$REX_BLOCK\" --split=right --ratio 35 -- mimi top
 
 接入 MCP 客户端（Claude Code 等）:
   claude mcp add mimi -- mimi mcp

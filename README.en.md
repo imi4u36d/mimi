@@ -102,16 +102,8 @@ The `mimi` command in `cli/` leaves the app alone and reads the control API it p
 make cli                       # build cli/target/release/mimi
 make install-cli               # install into /usr/local/bin (PREFIX overrides)
 
-mimi top                   # live overview: prefill/decode, context, memory, KV, active and recent requests
-mimi top --once            # print one frame
+mimi status                # overview snapshot: prefill/decode, context, memory, KV, active and recent requests
 mimi status --json         # /v1/status for scripts
-```
-
-One pane in rex, beside the editor:
-
-```bash
-rex window new MIMI -- mimi top
-rex split -b "$REX_BLOCK" --split=right --ratio 35 -- mimi top
 ```
 
 `mimi mcp` is a stdio MCP server that exposes the same control API to agents such as Claude Code and Codex: status, metrics, engine start/stop, model switching, logs, doctor, gateway and settings.

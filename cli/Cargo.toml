@@ -3,7 +3,7 @@ name = "mimi-cli"
 version = "3.0.4"
 edition = "2021"
 license = "MIT"
-description = "MIMI terminal client: live overview, status and MCP tools for the local control API"
+description = "MIMI terminal client: overview snapshot and MCP tools for the local control API"
 
 [[bin]]
 name = "mimi"
