@@ -21,8 +21,23 @@
             String(message).replace(/&/g, "&amp;").replace(/</g, "&lt;") +
             "</pre>";
         }
+        // WebKit and Chromium report this as an uncaught error whenever a
+        // ResizeObserver callback changes layout; the remaining notifications
+        // are delivered on the next frame. Benign by spec, never a boot
+        // failure: log it and keep the UI alive.
+        function benignResizeObserver(message) {
+          return /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(message);
+        }
         window.addEventListener("error", function (event) {
-          var detail = (event.message || "script error") + "\n" + (event.filename || "") + ":" + (event.lineno || 0);
+          var message = event.message || "script error";
+          if (benignResizeObserver(message)) {
+            try {
+              window.__TAURI_INTERNALS__ &&
+                window.__TAURI_INTERNALS__.invoke("log_js", { message: "error: " + message });
+            } catch (e) {}
+            return;
+          }
+          var detail = message + "\n" + (event.filename || "") + ":" + (event.lineno || 0);
           if (event.error && event.error.stack) detail += "\n\n" + event.error.stack;
           show(detail);
           try {
