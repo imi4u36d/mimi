@@ -1477,10 +1477,17 @@ fn remove_splash_directory(paths: &Paths, model: &str) -> Result<bool, String> {
         .iter()
         .map(|root| root.join(model))
         .collect();
-    let base = paths::repository_base(model);
-    let layout_path = crate::engine::store::model_path(paths, "splash", ModelLayout::Nested, base);
-    if !candidates.contains(&layout_path) {
-        candidates.push(layout_path);
+    // The base layout (variant stripped) is only the fallback for copies
+    // older builds wrote without the variant. Adding it beside an existing
+    // exact copy would remove_dir_all the base directory too, and that is a
+    // different scanned model — the variant delete must not take it with it.
+    if !candidates.iter().any(|path| path.exists()) {
+        let base = paths::repository_base(model);
+        let layout_path =
+            crate::engine::store::model_path(paths, "splash", ModelLayout::Nested, base);
+        if !candidates.contains(&layout_path) {
+            candidates.push(layout_path);
+        }
     }
     let mut removed = false;
     for path in candidates {
@@ -1828,6 +1835,36 @@ mod tests {
         assert!(
             !rows.iter().any(|row| row.id == model),
             "a nested copy survived the delete: {rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn splash_removal_of_a_variant_keeps_the_base_copy() {
+        // `acme/repo:Q4` and `acme/repo` are two scanned models: deleting the
+        // variant must not remove_dir_all the base directory sitting next to
+        // it under the same root.
+        let (root, paths) = temp_paths();
+        let dir = paths.models_dir("splash");
+        std::fs::create_dir_all(dir.join("acme/repo")).unwrap();
+        std::fs::write(dir.join("acme/repo/model.gguf"), b"base weights").unwrap();
+        std::fs::create_dir_all(dir.join("acme/repo:Q4")).unwrap();
+        std::fs::write(dir.join("acme/repo:Q4/model.gguf"), b"variant weights").unwrap();
+
+        remove_model(&paths, "splash", "acme/repo:Q4").unwrap();
+
+        assert!(
+            dir.join("acme/repo/model.gguf").exists(),
+            "deleting the variant deleted the base copy"
+        );
+        let rows = installed_models(&paths, "splash", ModelLayout::Nested);
+        assert!(
+            rows.iter().any(|row| row.id == "acme/repo"),
+            "the base copy is no longer scanned: {rows:?}"
+        );
+        assert!(
+            !rows.iter().any(|row| row.id == "acme/repo:Q4"),
+            "the variant survived the delete: {rows:?}"
         );
         let _ = std::fs::remove_dir_all(root);
     }
