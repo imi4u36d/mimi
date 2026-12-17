@@ -235,7 +235,7 @@ textarea {
   background: transparent;
 }
 
-/* 矮窗口下概览必须仍是一屏：先收起曲线、脚注与运行环境这类次要信息，
+/* 矮窗口下概览必须仍是一屏：先收起脚注与运行环境这类次要信息，
    把高度让给数字本身；窗口够高时它们全部回来。 */
 @media (max-height: 760px) {
   .overview-compact-hide {
