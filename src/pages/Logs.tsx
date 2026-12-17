@@ -49,13 +49,17 @@ export function LogsPage() {
   const [autoScroll, setAutoScroll] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // 暂停或滚离顶部读历史时，把列表冻结在当时最新一行：WKWebView 没有 scroll
+  // anchoring，不跟随时新行继续插到顶部会把正在读的行一批批往下推；冻结后
+  // 可见区一动不动，回顶恢复跟随时再跳到最新。
+  const frozen = paused || !autoScroll;
   useEffect(() => {
-    if (paused) {
+    if (frozen) {
       setFrozenSeq((value) => value ?? logs[logs.length - 1]?.seq ?? 0);
     } else {
       setFrozenSeq(null);
     }
-  }, [paused, logs]);
+  }, [frozen, logs]);
 
   const scoped = useMemo(
     () =>
