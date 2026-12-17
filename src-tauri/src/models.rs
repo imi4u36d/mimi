@@ -1441,21 +1441,19 @@ pub fn remove_model(paths: &Paths, engine: &str, model: &str) -> Result<(), Stri
 /// the cache files nothing else uses.
 fn remove_splash_model(paths: &Paths, model: &str) -> Result<(), String> {
     let models = paths.engine_models_dir("splash");
-    let mut removed = false;
-    let installer_error = match run_splash_installer(paths, &models, model) {
-        Ok(()) => {
-            removed = true;
-            None
-        }
-        Err(error) => Some(error),
-    };
+    let installer_result = run_splash_installer(paths, &models, model);
+    let mut removed = installer_result.is_ok();
     // Exposure scans every Splash models root, but the installer only knows
     // the one root it is given: an installation in another root (the native
     // app's, or one a migration left behind) would survive a "successful"
     // delete and keep showing up in the gateway. The direct sweep always
     // runs for what the installer did not reach: assemblies whose selection
     // link is already gone (an interrupted install, the native app's
-    // leftover), and the nested directories older builds copied.
+    // leftover), and the nested directories older builds copied. The sweep
+    // removes the model's files and links but not hub-cache garbage: only
+    // the installer collects unreferenced cache files, and only for the root
+    // it owns, so a model that existed solely in another root leaves its
+    // cache blobs on disk until that root's installer runs.
     if remove_splash_assemblies(paths, &models, model)? {
         removed = true;
     }
@@ -1465,13 +1463,16 @@ fn remove_splash_model(paths: &Paths, model: &str) -> Result<(), String> {
     if removed {
         return Ok(());
     }
-    Err(installer_error.unwrap_or_else(|| format!("找不到要删除的 Splash 模型：{model}")))
+    installer_result?;
+    // Unreachable: a successful installer set `removed` above.
+    Err(format!("找不到要删除的 Splash 模型：{model}"))
 }
 
 fn remove_splash_directory(paths: &Paths, model: &str) -> Result<bool, String> {
     // Older builds copied a repository into the nested layout under any of
     // the Splash roots; exposure scans all of them, so every root is a
-    // candidate.
+    // candidate. Every existing copy must go: one left behind in another
+    // root would keep the model in the gateway's scan.
     let mut candidates: Vec<PathBuf> = splash_model_roots(paths)
         .iter()
         .map(|root| root.join(model))
@@ -1481,6 +1482,7 @@ fn remove_splash_directory(paths: &Paths, model: &str) -> Result<bool, String> {
     if !candidates.contains(&layout_path) {
         candidates.push(layout_path);
     }
+    let mut removed = false;
     for path in candidates {
         let inside = splash_model_roots(paths)
             .iter()
@@ -1489,9 +1491,9 @@ fn remove_splash_directory(paths: &Paths, model: &str) -> Result<bool, String> {
             continue;
         }
         std::fs::remove_dir_all(&path).map_err(|error| error.to_string())?;
-        return Ok(true);
+        removed = true;
     }
-    Ok(false)
+    Ok(removed)
 }
 
 fn run_splash_installer(paths: &Paths, models: &Path, model: &str) -> Result<(), String> {
@@ -1748,6 +1750,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// A stand-in splash pack whose "installer" is the given script: pack
+    /// scanning only needs `manifest.json` and `python/bin/python3`.
+    #[cfg(unix)]
+    fn fake_splash_pack(paths: &Paths, script: &[u8]) {
+        let pack = paths.engines_dir().join("splash/9.9.9");
+        std::fs::create_dir_all(pack.join("python/bin")).unwrap();
+        std::fs::write(
+            pack.join("manifest.json"),
+            br#"{"id":"splash","version":"9.9.9"}"#,
+        )
+        .unwrap();
+        let python = pack.join("python/bin/python3");
+        std::fs::write(&python, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn splash_removal_sweeps_other_roots_after_a_successful_installer() {
@@ -1758,17 +1777,7 @@ mod tests {
         // A fake pack whose "installer" always succeeds, and a MIMI-root
         // assembly so `engine_models_dir` prefers the MIMI root: the model to
         // delete then only exists in the other root.
-        let pack = paths.engines_dir().join("splash/9.9.9");
-        std::fs::create_dir_all(pack.join("python/bin")).unwrap();
-        std::fs::write(
-            pack.join("manifest.json"),
-            br#"{"id":"splash","version":"9.9.9"}"#,
-        )
-        .unwrap();
-        let python = pack.join("python/bin/python3");
-        std::fs::write(&python, b"#!/bin/sh\nexit 0\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+        fake_splash_pack(&paths, b"#!/bin/sh\nexit 0\n");
         let mimi_assembly = paths.models_dir("splash").join(".resolved/70db9183");
         std::fs::create_dir_all(&mimi_assembly).unwrap();
         std::fs::write(
@@ -1796,6 +1805,44 @@ mod tests {
         assert!(
             !rows.iter().any(|row| row.id == wanted),
             "the installer's success left the model exposed: {rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn splash_removal_deletes_nested_copies_in_every_root() {
+        // The same model copied into the nested layout under both Splash
+        // roots: the gateway scans every root, so the delete must clean all
+        // of them — stopping at the first copy would leave the model exposed.
+        let (root, paths) = temp_paths();
+        let model = "acme/repo:Q4";
+        for dir in splash_model_roots(&paths) {
+            std::fs::create_dir_all(dir.join(model)).unwrap();
+            std::fs::write(dir.join(model).join("model.gguf"), b"weights").unwrap();
+        }
+        assert!(installed_models(&paths, "splash", ModelLayout::Nested)
+            .iter()
+            .any(|row| row.id == model));
+        remove_model(&paths, "splash", model).unwrap();
+        let rows = installed_models(&paths, "splash", ModelLayout::Nested);
+        assert!(
+            !rows.iter().any(|row| row.id == model),
+            "a nested copy survived the delete: {rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn splash_removal_of_a_missing_model_reports_an_error() {
+        // Deleting a model no root holds must fail rather than silently
+        // succeed: the UI would otherwise claim a delete that removed nothing.
+        let (root, paths) = temp_paths();
+        fake_splash_pack(&paths, b"#!/bin/sh\necho 'not installed' >&2\nexit 1\n");
+        let error = remove_model(&paths, "splash", "acme/missing:Q8").unwrap_err();
+        assert!(
+            error.contains("Splash 安装器未能删除"),
+            "unexpected error for a missing model: {error}"
         );
         let _ = std::fs::remove_dir_all(root);
     }
