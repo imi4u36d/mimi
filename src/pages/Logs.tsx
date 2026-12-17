@@ -49,13 +49,17 @@ export function LogsPage() {
   const [autoScroll, setAutoScroll] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // 暂停或滚离顶部读历史时，把列表冻结在当时最新一行：WKWebView 没有 scroll
+  // anchoring，不跟随时新行继续插到顶部会把正在读的行一批批往下推；冻结后
+  // 可见区一动不动，回顶恢复跟随时再跳到最新。
+  const frozen = paused || !autoScroll;
   useEffect(() => {
-    if (paused) {
+    if (frozen) {
       setFrozenSeq((value) => value ?? logs[logs.length - 1]?.seq ?? 0);
     } else {
       setFrozenSeq(null);
     }
-  }, [paused, logs]);
+  }, [frozen, logs]);
 
   const scoped = useMemo(
     () =>
@@ -77,10 +81,12 @@ export function LogsPage() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    // 取最新 1200 行后倒序：日志页最新在上面。
     return scoped
       .filter((line) => level === "all" || line.level === level)
       .filter((line) => !needle || line.text.toLowerCase().includes(needle))
-      .slice(-1200);
+      .slice(-1200)
+      .reverse();
   }, [scoped, level, query]);
 
   // 先把页面外壳画出来，再提交上千行日志，切页不再被首屏列表阻塞。
@@ -90,13 +96,13 @@ export function LogsPage() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // 行数在上限处恒定，跟随要看最新一行，而不是数组长度。
-  const latestSeq = filtered[filtered.length - 1]?.seq;
+  // 行数在上限处恒定，最新一行在最上面，跟随时贴住顶部。
+  const latestSeq = filtered[0]?.seq;
   useEffect(() => {
     if (!autoScroll || paused) return;
     const element = scrollRef.current;
     if (!element) return;
-    element.scrollTop = element.scrollHeight;
+    element.scrollTop = 0;
   }, [latestSeq, rowsReady, autoScroll, paused]);
 
   const clear = async () => {
@@ -116,7 +122,7 @@ export function LogsPage() {
 
   const sourceLabel =
     sourceOptions.find((item) => item.value === source)?.label ?? t("logs.sourceAll");
-  const jumpBottom = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
+  const jumpTop = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
@@ -194,7 +200,8 @@ export function LogsPage() {
           ref={scrollRef}
           onScroll={(event) => {
             const element = event.currentTarget;
-            const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+            // 最新在最上面：离顶部越远说明在读历史，取消跟随；贴回顶部则恢复。
+            const distance = element.scrollTop;
             if (distance > 80 && autoScroll) setAutoScroll(false);
             if (distance < 40 && !autoScroll) setAutoScroll(true);
           }}
@@ -217,25 +224,25 @@ export function LogsPage() {
             </div>
           )}
         </div>
-        {jumpBottom.mounted ? (
+        {jumpTop.mounted ? (
           <button
             type="button"
             onClick={() => {
               setAutoScroll(true);
               const element = scrollRef.current;
               if (element) {
-                element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+                element.scrollTo({ top: 0, behavior: "smooth" });
               }
             }}
             className={cx(
-              "glass-panel absolute bottom-3 left-1/2 z-20 inline-flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium text-ink transition-colors hover:text-accent tactile",
-              jumpBottom.state === "closing"
+              "glass-panel absolute top-3 left-1/2 z-20 inline-flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium text-ink transition-colors hover:text-accent tactile",
+              jumpTop.state === "closing"
                 ? "animate-popover-out pointer-events-none"
                 : "animate-pop-in",
             )}
           >
-            <Icon name="arrowDown" size={12} />
-            {t("logs.backToBottom")}
+            <Icon name="arrowUp" size={12} />
+            {t("logs.backToTop")}
           </button>
         ) : null}
       </div>
@@ -294,7 +301,7 @@ function LogRowView({ line, query }: { line: LogLine; query: string }) {
   );
 }
 
-// 日志按批刷新时只有末尾新增，历史行不需要跟着重建。
+// 日志按批刷新时只有开头新增，历史行不需要跟着重建。
 const LogRow = memo(LogRowView);
 
 function highlight(text: string, query: string) {

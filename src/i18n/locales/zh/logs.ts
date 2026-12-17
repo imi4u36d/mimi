@@ -24,8 +24,8 @@ export default {
   waitingForEngine: "等待引擎日志",
   adjustFilters: "调整筛选条件或清空搜索关键词。",
   engineLogsHint: "启动引擎后，日志会实时出现在这里。",
-  // Jump-to-bottom button
-  backToBottom: "回到底部 · LIVE",
+  // Jump-to-top button
+  backToTop: "回到顶部 · LIVE",
   // Clear confirmation modal
   cancel: "取消",
   clear: "清空",
