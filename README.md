@@ -102,16 +102,8 @@ Claude SDK 把 Base URL 填 `http://127.0.0.1:9000` 即可。模型名取自 `/v
 make cli                       # 构建 cli/target/release/mimi
 make install-cli               # 安装到 /usr/local/bin（PREFIX 可改）
 
-mimi top                   # 实时概览：预填充/解码、上下文、内存、KV、进行中与最近请求
-mimi top --once            # 打印一帧
+mimi status                # 概览快照：预填充/解码、上下文、内存、KV、进行中与最近请求
 mimi status --json         # 脚本读取 /v1/status
-```
-
-在 rex 里开一屏，和编辑器并排：
-
-```bash
-rex window new MIMI -- mimi top
-rex split -b "$REX_BLOCK" --split=right --ratio 35 -- mimi top
 ```
 
 `mimi mcp` 是 stdio MCP 服务器，把同一套控制接口交给 Claude Code、Codex 这类

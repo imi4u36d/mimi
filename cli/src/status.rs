@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-//! `mimi top`: the overview page as a live terminal dashboard.
+//! `mimi status`: the overview page as a one-shot snapshot.
 //!
-//! One worker thread polls `/v1/status` and `/v1/metrics` at the same one
-//! second cadence as the app's overview; the UI thread only draws the latest
-//! snapshot and handles keys, so a slow request never blocks input.
+//! One fetch of `/v1/status` and `/v1/metrics` renders the same frame the
+//! app's overview shows; there is no live redraw, raw mode or key handling.
 
 use std::io::{self, Write};
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
@@ -30,60 +27,14 @@ pub struct Snapshot {
     pub fetched_at: f64,
 }
 
-pub fn run(once: bool) -> Result<(), String> {
-    if once {
-        let snapshot = fetch();
-        let (width, height) = terminal_size();
-        let mut out = io::stdout().lock();
-        for line in render(&snapshot, width, height, now_secs()) {
-            writeln!(out, "{line}").map_err(|error| error.to_string())?;
-        }
-        return Ok(());
+pub fn run() -> Result<(), String> {
+    let snapshot = fetch();
+    let (width, height) = terminal_size();
+    let mut out = io::stdout().lock();
+    for line in render(&snapshot, width, height, now_secs()) {
+        writeln!(out, "{line}").map_err(|error| error.to_string())?;
     }
-    if !is_tty() {
-        return Err("top 需要交互式终端；脚本或日志里请用 `mimi top --once`。".into());
-    }
-
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || loop {
-        if tx.send(fetch()).is_err() {
-            return;
-        }
-        thread::sleep(Duration::from_secs(1));
-    });
-
-    let raw = RawMode::enter()?;
-    let screen = Screen::enter();
-    let result = event_loop(rx);
-    drop(screen);
-    drop(raw);
-    result
-}
-
-fn event_loop(rx: Receiver<Snapshot>) -> Result<(), String> {
-    let mut snapshot = fetch();
-    let mut last_size = (0_usize, 0_usize);
-    let mut last_draw = Instant::now() - Duration::from_secs(10);
-    loop {
-        while let Ok(next) = rx.try_recv() {
-            snapshot = next;
-            last_draw = Instant::now() - Duration::from_secs(10);
-        }
-        let size = terminal_size();
-        if size != last_size || last_draw.elapsed() >= Duration::from_secs(1) {
-            draw(&snapshot, size)?;
-            last_size = size;
-            last_draw = Instant::now();
-        }
-        match read_key(100) {
-            Some(b'q' | b'Q' | 3) => return Ok(()),
-            Some(b'r' | b'R') => {
-                snapshot = fetch();
-                last_draw = Instant::now() - Duration::from_secs(10);
-            }
-            _ => {}
-        }
-    }
+    Ok(())
 }
 
 pub fn fetch() -> Snapshot {
@@ -112,20 +63,6 @@ pub fn fetch() -> Snapshot {
         Err(error) => snapshot.metrics_error = Some(error.to_string()),
     }
     snapshot
-}
-
-fn draw(snapshot: &Snapshot, (width, height): (usize, usize)) -> Result<(), String> {
-    let lines = render(snapshot, width, height, now_secs());
-    let mut out = io::stdout().lock();
-    write!(out, "\x1b[H").map_err(|error| error.to_string())?;
-    for (index, line) in lines.iter().enumerate() {
-        if index + 1 == lines.len() {
-            write!(out, "{line}\x1b[K").map_err(|error| error.to_string())?;
-        } else {
-            write!(out, "{line}\x1b[K\r\n").map_err(|error| error.to_string())?;
-        }
-    }
-    out.flush().map_err(|error| error.to_string())
 }
 
 pub fn render(snapshot: &Snapshot, width: usize, height: usize, now: f64) -> Vec<String> {
@@ -441,11 +378,7 @@ fn finish(
     fetched_at: f64,
 ) -> Vec<String> {
     let right = format!("{DIM}更新 {}  {}{RESET}", clock(fetched_at), endpoint);
-    let footer = justify(
-        &format!("{DIM}q 退出 · r 刷新 · 每秒刷新{RESET}"),
-        &right,
-        width,
-    );
+    let footer = justify("", &right, width);
     if lines.len() + 1 > height {
         lines.truncate(height.saturating_sub(1));
     }
@@ -669,10 +602,6 @@ fn now_secs() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn is_tty() -> bool {
-    unsafe { libc::isatty(libc::STDIN_FILENO) == 1 }
-}
-
 fn terminal_size() -> (usize, usize) {
     let mut size: libc::winsize = unsafe { std::mem::zeroed() };
     let ok = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut size) == 0 };
@@ -690,79 +619,6 @@ fn terminal_size() -> (usize, usize) {
             .filter(|height| *height >= 6)
             .unwrap_or(34);
         (width, height)
-    }
-}
-
-struct RawMode {
-    original: libc::termios,
-}
-
-impl RawMode {
-    fn enter() -> Result<Self, String> {
-        unsafe {
-            let mut original: libc::termios = std::mem::zeroed();
-            if libc::tcgetattr(libc::STDIN_FILENO, &mut original) != 0 {
-                return Err(format!("读取终端模式失败：{}", io::Error::last_os_error()));
-            }
-            let mut raw = original;
-            raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG | libc::IEXTEN);
-            raw.c_iflag &= !(libc::IXON | libc::ICRNL);
-            raw.c_cc[libc::VMIN] = 0;
-            raw.c_cc[libc::VTIME] = 0;
-            if libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) != 0 {
-                return Err(format!(
-                    "设置终端原始模式失败：{}",
-                    io::Error::last_os_error()
-                ));
-            }
-            Ok(Self { original })
-        }
-    }
-}
-
-impl Drop for RawMode {
-    fn drop(&mut self) {
-        unsafe {
-            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.original);
-        }
-    }
-}
-
-struct Screen;
-
-impl Screen {
-    fn enter() -> Self {
-        let mut out = io::stdout().lock();
-        let _ = write!(out, "\x1b[?1049h\x1b[?25l\x1b[2J");
-        let _ = out.flush();
-        Self
-    }
-}
-
-impl Drop for Screen {
-    fn drop(&mut self) {
-        let mut out = io::stdout().lock();
-        let _ = write!(out, "\x1b[?25h\x1b[?1049l");
-        let _ = out.flush();
-    }
-}
-
-fn read_key(timeout_ms: i32) -> Option<u8> {
-    unsafe {
-        let mut poll: libc::pollfd = std::mem::zeroed();
-        poll.fd = libc::STDIN_FILENO;
-        poll.events = libc::POLLIN;
-        let ready = libc::poll(&mut poll, 1, timeout_ms);
-        if ready <= 0 {
-            return None;
-        }
-        let mut byte = 0_u8;
-        let read = libc::read(libc::STDIN_FILENO, (&mut byte as *mut u8).cast(), 1);
-        if read == 1 {
-            Some(byte)
-        } else {
-            None
-        }
     }
 }
 
@@ -818,7 +674,7 @@ mod tests {
         let lines = render(&fixture(), 100, 30, 1_766_000_000.0);
         assert_eq!(lines.len(), 30);
         assert!(visible_width(&lines[29]) <= 100);
-        assert!(lines[29].contains("q 退出"), "footer: {:?}", lines[29]);
+        assert!(lines[29].contains("更新"), "footer: {:?}", lines[29]);
     }
 
     #[test]

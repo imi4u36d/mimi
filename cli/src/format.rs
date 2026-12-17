@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-//! Formatting shared by the status summary and the `top` dashboard.
+//! Formatting for the `mimi status` overview snapshot.
 //!
 //! Terminal lines carry ANSI colour, so width has to ignore escape sequences
 //! and count wide glyphs as two columns.
