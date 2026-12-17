@@ -1704,6 +1704,104 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn splash_removal_cleans_a_root_the_installer_does_not_own() {
+        // The real layout that survived a delete: the MIMI root holds a
+        // prepared assembly of its own (so `engine_models_dir` resolves to
+        // it and the installer is asked about the wrong root), while the
+        // deleted model's assembly and selection link live in the native
+        // Splash app's root. The installer refuses that root, so the direct
+        // sweep must finish the job or the gateway keeps serving a deleted
+        // model.
+        let (root, paths) = temp_paths();
+        let mimi_assembly = paths.models_dir("splash").join(".resolved/70db9183");
+        std::fs::create_dir_all(&mimi_assembly).unwrap();
+        std::fs::write(
+            mimi_assembly.join("model.json"),
+            br#"{"model":"/Users/someone/models/x.gguf"}"#,
+        )
+        .unwrap();
+        let legacy = paths.splash_models_dir();
+        let assembly = legacy.join(".resolved/b712275a");
+        std::fs::create_dir_all(assembly.join("target")).unwrap();
+        std::fs::write(
+            assembly.join("model.json"),
+            br#"{"model":"unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M"}"#,
+        )
+        .unwrap();
+        std::fs::write(assembly.join("target/model.gguf"), b"weights").unwrap();
+        std::fs::create_dir_all(legacy.join("unsloth")).unwrap();
+        std::os::unix::fs::symlink(
+            &assembly,
+            legacy.join("unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M"),
+        )
+        .unwrap();
+        let wanted = "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M";
+        assert!(installed_models(&paths, "splash", ModelLayout::Nested)
+            .iter()
+            .any(|row| row.id == wanted));
+        remove_model(&paths, "splash", wanted).unwrap();
+        let rows = installed_models(&paths, "splash", ModelLayout::Nested);
+        assert!(
+            !rows.iter().any(|row| row.id == wanted),
+            "a deleted splash model is still scanned: {rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn splash_removal_sweeps_other_roots_after_a_successful_installer() {
+        // The reported bug: the installer exits 0 for the root it owns while
+        // the same model still lives in the native app's root. A delete must
+        // not stop at the installer's success — the gateway scans every root.
+        let (root, paths) = temp_paths();
+        // A fake pack whose "installer" always succeeds, and a MIMI-root
+        // assembly so `engine_models_dir` prefers the MIMI root: the model to
+        // delete then only exists in the other root.
+        let pack = paths.engines_dir().join("splash/9.9.9");
+        std::fs::create_dir_all(pack.join("python/bin")).unwrap();
+        std::fs::write(
+            pack.join("manifest.json"),
+            br#"{"id":"splash","version":"9.9.9"}"#,
+        )
+        .unwrap();
+        let python = pack.join("python/bin/python3");
+        std::fs::write(&python, b"#!/bin/sh\nexit 0\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mimi_assembly = paths.models_dir("splash").join(".resolved/70db9183");
+        std::fs::create_dir_all(&mimi_assembly).unwrap();
+        std::fs::write(
+            mimi_assembly.join("model.json"),
+            br#"{"model":"/Users/someone/models/x.gguf"}"#,
+        )
+        .unwrap();
+        let legacy = paths.splash_models_dir();
+        let assembly = legacy.join(".resolved/b712275a");
+        std::fs::create_dir_all(&assembly).unwrap();
+        std::fs::write(
+            assembly.join("model.json"),
+            br#"{"model":"unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M"}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(legacy.join("unsloth")).unwrap();
+        std::os::unix::fs::symlink(
+            &assembly,
+            legacy.join("unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M"),
+        )
+        .unwrap();
+        let wanted = "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M";
+        remove_model(&paths, "splash", wanted).unwrap();
+        let rows = installed_models(&paths, "splash", ModelLayout::Nested);
+        assert!(
+            !rows.iter().any(|row| row.id == wanted),
+            "the installer's success left the model exposed: {rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn splash_removal_deletes_an_assembly_and_its_selection_link() {
         let (root, paths) = temp_paths();
         let models = paths.engine_models_dir("splash");
