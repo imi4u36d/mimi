@@ -670,20 +670,8 @@ pub async fn generate_with_options(
         "chat://phase",
         json!({"threadId": thread_id, "turnId": turn_id, "phase": "准备图像模型"}),
     );
-    let view = state
-        .runtime
-        .prepare_image_model(state, &engine, &model.id)
-        .await?;
-    let port = view
-        .port
-        .ok_or_else(|| "图像引擎没有可用端口".to_string())?;
-
-    let mut encoded_refs = Vec::new();
-    for path in options.reference_paths.iter().take(4) {
-        if Path::new(path).is_file() {
-            encoded_refs.push(reference_base64(path)?);
-        }
-    }
+    let prepared =
+        prepare_image_runtime(state, &engine, &model.id, &options.reference_paths).await?;
     state.emit(
         "chat://phase",
         json!({
