@@ -1441,26 +1441,41 @@ pub fn remove_model(paths: &Paths, engine: &str, model: &str) -> Result<(), Stri
 /// the cache files nothing else uses.
 fn remove_splash_model(paths: &Paths, model: &str) -> Result<(), String> {
     let models = paths.engine_models_dir("splash");
+    let mut removed = false;
     let installer_error = match run_splash_installer(paths, &models, model) {
-        Ok(()) => return Ok(()),
-        Err(error) => error,
+        Ok(()) => {
+            removed = true;
+            None
+        }
+        Err(error) => Some(error),
     };
-    // An assembly whose selection link is already gone (an interrupted
-    // install, or the native app's leftover) has nothing the installer can
-    // unlink; delete the assembly and its dangling links directly.
+    // Exposure scans every Splash models root, but the installer only knows
+    // the one root it is given: an installation in another root (the native
+    // app's, or one a migration left behind) would survive a "successful"
+    // delete and keep showing up in the gateway. The direct sweep always
+    // runs for what the installer did not reach: assemblies whose selection
+    // link is already gone (an interrupted install, the native app's
+    // leftover), and the nested directories older builds copied.
     if remove_splash_assemblies(paths, &models, model)? {
+        removed = true;
+    }
+    if remove_splash_directory(paths, model)? {
+        removed = true;
+    }
+    if removed {
         return Ok(());
     }
-    // Older builds copied a repository into the nested layout instead of
-    // preparing an assembly; delete that directory too.
-    if remove_splash_directory(paths, &models, model)? {
-        return Ok(());
-    }
-    Err(installer_error)
+    Err(installer_error.unwrap_or_else(|| format!("找不到要删除的 Splash 模型：{model}")))
 }
 
-fn remove_splash_directory(paths: &Paths, models: &Path, model: &str) -> Result<bool, String> {
-    let mut candidates = vec![models.join(model)];
+fn remove_splash_directory(paths: &Paths, model: &str) -> Result<bool, String> {
+    // Older builds copied a repository into the nested layout under any of
+    // the Splash roots; exposure scans all of them, so every root is a
+    // candidate.
+    let mut candidates: Vec<PathBuf> = splash_model_roots(paths)
+        .iter()
+        .map(|root| root.join(model))
+        .collect();
     let base = paths::repository_base(model);
     let layout_path = crate::engine::store::model_path(paths, "splash", ModelLayout::Nested, base);
     if !candidates.contains(&layout_path) {
