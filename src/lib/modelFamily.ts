@@ -22,6 +22,8 @@ export type ModelFamilyId =
   | "flux"
   | "liquid"
   | "minimax"
+  | "krea"
+  | "inkling"
   | "other";
 
 export interface ModelFamily {
@@ -47,6 +49,8 @@ const families: Record<ModelFamilyId, ModelFamily> = {
   flux: { id: "flux", name: "FLUX", colorVar: "--family-flux" },
   liquid: { id: "liquid", name: "Liquid", colorVar: "--family-liquid" },
   minimax: { id: "minimax", name: "MiniMax", colorVar: "--family-minimax" },
+  krea: { id: "krea", name: "Krea", colorVar: "--family-krea" },
+  inkling: { id: "inkling", name: "Inkling", colorVar: "--family-inkling" },
   other: { id: "other", get name() { return i18n.t("app.familyOther"); }, colorVar: "--family-other" },
 };
 
@@ -67,6 +71,8 @@ const detectionOrder: ModelFamilyId[] = [
   "flux",
   "liquid",
   "minimax",
+  "krea",
+  "inkling",
 ];
 
 const keywords: Record<ModelFamilyId, string[]> = {
@@ -85,6 +91,8 @@ const keywords: Record<ModelFamilyId, string[]> = {
   flux: ["flux"],
   liquid: ["liquidai", "lfm"],
   minimax: ["minimax"],
+  krea: ["krea"],
+  inkling: ["inkling"],
   other: [],
 };
 
