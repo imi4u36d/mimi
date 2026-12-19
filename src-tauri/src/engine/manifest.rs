@@ -442,6 +442,9 @@ impl Tuning {
                 }
             }
             "mlx-serve" => {
+                if let Some(value) = self.mtp {
+                    args.push(if value { "--mtp" } else { "--no-mtp" }.into());
+                }
                 if let Some(gb) = gb {
                     args.extend(["--prefix-cache-disk".into(), format!("{gb}GB")]);
                 }
@@ -753,6 +756,7 @@ mod tests {
             ("prefixCacheDiskGb", "mtplx", "--ssd-session-cache"),
             ("prefixCacheDiskGb", "mlx-serve", "--prefix-cache-disk"),
             ("mtp", "mtplx", "--mtp"),
+            ("mtp", "mlx-serve", "--mtp"),
             ("loadMtp", "mtplx", "--load-mtp"),
             ("mtpQuantBits", "mtplx", "--mtp-quant-bits"),
             ("extraArguments", "splash", "--probe"),

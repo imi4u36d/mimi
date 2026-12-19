@@ -1570,6 +1570,58 @@ pub async fn reset_omlx_model_settings(
     Ok(result)
 }
 
+/// The single preset entry point: oMLX applies the best omlx.ai benchmark
+/// snapshot for a model; the engines without such an API restore the curated
+/// process-level values in `engine/preset.rs`.
+#[tauri::command]
+pub async fn apply_optimal_preset(
+    state: Shared<'_>,
+    engine: String,
+    model: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let state = state.inner().clone();
+    if engine == "omlx" {
+        let port = serving_port(&state, &engine)?;
+        let model = model
+            .map(|model| model.trim().to_string())
+            .filter(|model| !model.is_empty())
+            .or_else(|| state.config.read().config(&engine).last_model)
+            .ok_or_else(|| "先启动或选择一个模型：oMLX 的预设按模型应用".to_string())?;
+        let candidates =
+            crate::engine::omlx_admin::optimal_candidates(&state, port, &model).await?;
+        if !candidates.found {
+            return Err(match candidates.search_url {
+                Some(url) => format!("找不到该模型与本机的基准最优设置：{url}"),
+                None => "找不到该模型与本机的基准最优设置".to_string(),
+            });
+        }
+        let benchmark_id = crate::engine::omlx_admin::pick_benchmark(&candidates)
+            .ok_or_else(|| "基准候选里没有可用的设置快照".to_string())?;
+        let result =
+            crate::engine::omlx_admin::apply_optimal(&state, port, &model, &benchmark_id).await?;
+        state.log_line(
+            &engine,
+            "info",
+            &format!(
+                "{model}：已应用最优预设（基准 {benchmark_id}）：{}",
+                result.summary()
+            ),
+        );
+        return Ok(json!({
+            "kind": "omlx",
+            "model": model,
+            "benchmarkId": benchmark_id,
+            "summary": result.summary(),
+        }));
+    }
+    let fields = crate::engine::preset::apply_curated(&state, &engine)?;
+    Ok(json!({
+        "kind": "curated",
+        "restartRequired": crate::engine::preset::restarts(&engine),
+        "summary": crate::engine::preset::summary(&fields),
+    }))
+}
+
 /// The settings the model page offers for one engine, each with the flag it
 /// becomes or the reason it is unavailable. oMLX is served by its own API and
 /// is not in this table.

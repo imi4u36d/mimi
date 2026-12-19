@@ -79,15 +79,22 @@ pub fn flag_for(engine: &str, key: &str) -> Option<&'static str> {
     let setting = SETTINGS.iter().find(|item| item.key == key)?;
     match engine {
         // Splash's launcher takes `--max-context`; the thinking pair belongs to
-        // the server, which the launcher forwards unchanged.
-        "splash" => setting.flag,
-        // MTPLX names its context flag `--context-window`, and has no
-        // thinking-budget flag on `serve`: its reasoning is chosen by
-        // `--reasoning-parser`, not by a token count.
+        // the server, which the launcher forwards unchanged. Splash 1.8.2's
+        // serve parser has no per-model output cap at all: `--max-tokens` is
+        // not an option there (checked against the installed pack's own
+        // `serve --help`), so passing it would kill the engine at argparse
+        // time. The field is reported unavailable instead.
+        "splash" => match key {
+            "maxTokens" => None,
+            _ => setting.flag,
+        },
+        // MTPLX names its context flag `--context-window` and its reasoning
+        // level `--reasoning-effort` (auto/low/medium/high/xhigh); `serve` has
+        // no thinking-budget flag — its reasoning depth is not a token count.
         "mtplx" => match key {
             "contextWindow" => Some("--context-window"),
             "maxTokens" => Some("--max-tokens"),
-            "reasoningEffort" => None,
+            "reasoningEffort" => Some("--reasoning-effort"),
             "thinkingBudget" => None,
             _ => None,
         },
@@ -207,8 +214,14 @@ mod tests {
     fn every_setting_resolves_to_a_flag_or_is_reported_missing() {
         // A setting no engine can act on would be a field the page renders and
         // nothing honors — the failure this module exists to prevent. Splash is
-        // the engine with the widest coverage, so it proves the whole table.
+        // the engine with the widest coverage, so it proves the whole table;
+        // its one gap is the per-model output cap, which splash serve does not
+        // have at all (1.8.2 `serve --help`).
         for setting in SETTINGS {
+            if setting.key == "maxTokens" {
+                assert_eq!(flag_for("splash", setting.key), None);
+                continue;
+            }
             assert!(
                 flag_for("splash", setting.key).is_some(),
                 "{} reaches no splash argument",
@@ -220,8 +233,13 @@ mod tests {
     #[test]
     fn engines_without_a_flag_say_so_instead_of_dropping_it() {
         assert_eq!(flag_for("mtplx", "thinkingBudget"), None);
-        assert_eq!(flag_for("mtplx", "reasoningEffort"), None);
+        assert_eq!(flag_for("splash", "maxTokens"), None);
         assert_eq!(flag_for("mlx-serve", "reasoningEffort"), None);
+        // MTPLX does have a reasoning level, so it must not be greyed out.
+        assert_eq!(
+            flag_for("mtplx", "reasoningEffort"),
+            Some("--reasoning-effort")
+        );
         // oMLX owns its own store, so nothing is assembled here at all.
         assert_eq!(flag_for("omlx", "contextWindow"), None);
         assert_eq!(flag_for("unknown-engine", "contextWindow"), None);
@@ -264,6 +282,11 @@ mod tests {
             mtplx,
             vec!["--context-window", "32768", "--max-tokens", "4096"]
         );
+        // Splash has no output cap, so it must not receive `--max-tokens`.
+        assert_eq!(
+            arguments("splash", &stored),
+            vec!["--max-context", "32768", "--thinking-token-budget", "2048"]
+        );
         let mlx_serve = arguments("mlx-serve", &stored);
         assert_eq!(
             mlx_serve,
@@ -283,8 +306,11 @@ mod tests {
     #[test]
     fn an_empty_value_is_skipped_not_passed_blank() {
         // A blank flag value makes argparse exit; the field means "unset".
-        let stored = json!({"contextWindow": "", "maxTokens": 512});
-        assert_eq!(arguments("splash", &stored), vec!["--max-tokens", "512"]);
+        let stored = json!({"contextWindow": "", "thinkingBudget": 512});
+        assert_eq!(
+            arguments("splash", &stored),
+            vec!["--thinking-token-budget", "512"]
+        );
     }
 
     #[test]
@@ -299,5 +325,16 @@ mod tests {
         let budget = rows.iter().find(|row| row.key == "thinkingBudget").unwrap();
         assert!(budget.flag.is_none());
         assert_eq!(budget.value, Value::Null);
+        // Splash's gap is reported like every other engine's: grey, not silent.
+        let cap = views("splash", &stored)
+            .into_iter()
+            .find(|row| row.key == "maxTokens")
+            .unwrap();
+        assert!(cap.flag.is_none());
+        let effort = rows
+            .into_iter()
+            .find(|row| row.key == "reasoningEffort")
+            .unwrap();
+        assert_eq!(effort.flag, Some("--reasoning-effort"));
     }
 }

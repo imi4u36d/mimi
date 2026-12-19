@@ -17,6 +17,7 @@ import type {
   ModelRow,
   ModelSettingField,
   OmlxModelSettings,
+  OptimalPresetResult,
   OmlxSettingsResult,
   HubPage,
   HubRepo,
@@ -153,6 +154,11 @@ export const api = {
     call<ModelSettingField[]>("update_model_settings", { engine, model, patch }),
   resetModelSettings: (engine: string, model: string) =>
     call<ModelSettingField[]>("reset_model_settings", { engine, model }),
+
+  // One entry point instead of a wall of knobs: oMLX applies its best omlx.ai
+  // benchmark snapshot, the other engines restore curated process-level values.
+  applyOptimalPreset: (engine: string, model?: string | null) =>
+    call<OptimalPresetResult>("apply_optimal_preset", { engine, model: model ?? null }),
 
   downloadModel: (
     engine: string,

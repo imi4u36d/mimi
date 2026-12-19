@@ -219,8 +219,106 @@ pub async fn reset(state: &AppState, port: u16, model: &str) -> Result<OmlxSetti
     })
 }
 
+/// omlx.ai benchmark candidates for one model, grouped by what they optimize.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptimalCandidates {
+    pub found: bool,
+    pub by_pp: Vec<Value>,
+    pub by_tg: Vec<Value>,
+    pub search_url: Option<String>,
+}
+
+/// The best rows omlx.ai knows for this chip and model. The lookup proxies
+/// through oMLX; a miss is honest, not an error.
+pub async fn optimal_candidates(
+    state: &AppState,
+    port: u16,
+    model: &str,
+) -> Result<OptimalCandidates, String> {
+    let url = format!(
+        "http://127.0.0.1:{}/admin/api/models/{}/settings/optimal",
+        port,
+        encode(model)
+    );
+    // oMLX proxies two serial omlx.ai lookups here (worst case ~20s), so this
+    // GET needs a longer leash than the generic 15s read.
+    let value = get_timed(state, &url, 30).await?;
+    Ok(OptimalCandidates {
+        found: value.get("found").and_then(Value::as_bool).unwrap_or(false),
+        by_pp: value
+            .get("by_pp")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        by_tg: value
+            .get("by_tg")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        search_url: text(&value, "search_url"),
+    })
+}
+
+/// Decode throughput is what a session waits on, so its best row goes first.
+pub fn pick_benchmark(candidates: &OptimalCandidates) -> Option<String> {
+    candidates
+        .by_tg
+        .iter()
+        .chain(candidates.by_pp.iter())
+        .find_map(|row| row.get("id").and_then(Value::as_str).map(str::to_string))
+}
+
+/// Apply one benchmark's settings snapshot server-side; oMLX reloads the model
+/// when the snapshot touches load-time settings, and defers when busy.
+pub async fn apply_optimal(
+    state: &AppState,
+    port: u16,
+    model: &str,
+    benchmark_id: &str,
+) -> Result<OmlxSettingsResult, String> {
+    let url = format!(
+        "http://127.0.0.1:{}/admin/api/models/{}/settings/optimal",
+        port,
+        encode(model)
+    );
+    let mut request = state
+        .http
+        .post(url)
+        .json(&serde_json::json!({ "benchmark_id": benchmark_id }))
+        .timeout(Duration::from_secs(120));
+    if let Some(key) = api_key(state) {
+        request = request.header("Authorization", format!("Bearer {key}"));
+    }
+    let response = request.send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!(
+            "应用最优预设失败，HTTP {}：{}",
+            status.as_u16(),
+            body.chars().take(300).collect::<String>()
+        ));
+    }
+    let value: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("解析 oMLX 响应失败：{error}"))?;
+    Ok(OmlxSettingsResult {
+        settings: value.get("settings").cloned().unwrap_or(Value::Null),
+        requires_reload: flag(&value, "requires_reload"),
+        auto_unloaded: flag(&value, "auto_unloaded"),
+        auto_reloaded: flag(&value, "auto_reloaded"),
+        reload_deferred: flag(&value, "reload_deferred"),
+    })
+}
+
 async fn get(state: &AppState, url: &str) -> Result<Value, String> {
-    let mut request = state.http.get(url).timeout(Duration::from_secs(15));
+    get_timed(state, url, 15).await
+}
+
+async fn get_timed(state: &AppState, url: &str, seconds: u64) -> Result<Value, String> {
+    let mut request = state.http.get(url).timeout(Duration::from_secs(seconds));
     if let Some(key) = api_key(state) {
         request = request.header("Authorization", format!("Bearer {key}"));
     }
@@ -411,5 +509,26 @@ mod tests {
         );
         assert_eq!(encode("a b:c"), "a%20b%3Ac");
         assert_eq!(encode("Qwen3"), "Qwen3");
+    }
+
+    #[test]
+    fn decode_rows_come_before_prefill_rows() {
+        let candidates = OptimalCandidates {
+            found: true,
+            by_pp: vec![serde_json::json!({ "id": "pp-1" })],
+            by_tg: vec![serde_json::json!({ "id": "tg-1" })],
+            search_url: None,
+        };
+        assert_eq!(pick_benchmark(&candidates).as_deref(), Some("tg-1"));
+        let prefill_only = OptimalCandidates {
+            by_tg: vec![],
+            ..candidates
+        };
+        assert_eq!(pick_benchmark(&prefill_only).as_deref(), Some("pp-1"));
+        let none = OptimalCandidates {
+            by_pp: vec![],
+            ..prefill_only
+        };
+        assert_eq!(pick_benchmark(&none), None);
     }
 }

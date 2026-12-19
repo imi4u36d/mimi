@@ -301,6 +301,26 @@ export function EnginesPage() {
     }
   };
 
+  const preset = async (engine: EngineView) => {
+    setBusy(`preset:${engine.id}`);
+    try {
+      const result = await api.applyOptimalPreset(
+        engine.id,
+        engine.runtime.model ?? engine.lastModel,
+      );
+      await refresh();
+      const detail = result.restartRequired
+        ? `${result.summary} · ${t("engines.presetRestartHint")}`
+        : result.summary;
+      toast("success", t("engines.presetToast", { name: engine.name, detail }));
+    } catch (error) {
+      toast("error", errorMessage(error));
+    } finally {
+      setBusy(null);
+      setMenuFor(null);
+    }
+  };
+
   const openModels = (engine: EngineView, model?: string | null) => {
     selectEngine(engine.id, model ?? null);
     openSettingsSection("models");
@@ -370,6 +390,7 @@ export function EnginesPage() {
                 onStop={() => setConfirm({ kind: "stop", engine })}
                 onRestart={() => setConfirm({ kind: "restart", engine })}
                 onSetDefault={() => void setDefault(engine)}
+                onPreset={() => void preset(engine)}
                 onUninstall={() => {
                   if (engine.installed) {
                     setRemoveTarget({ engine, version: engine.installed.version });
@@ -508,6 +529,7 @@ function EngineRow({
   onStop,
   onRestart,
   onSetDefault,
+  onPreset,
   onUninstall,
   onReveal,
   onExternal,
@@ -530,6 +552,7 @@ function EngineRow({
   onStop: () => void;
   onRestart: () => void;
   onSetDefault: () => void;
+  onPreset: () => void;
   onUninstall: () => void;
   onReveal: () => void;
   onExternal: () => void;
@@ -657,6 +680,7 @@ function EngineRow({
                   <MenuItem icon="play" label={t("engines.start")} onClick={menuAction(onStart)} />
                   <MenuItem icon="stop" label={t("engines.stop")} onClick={menuAction(onStop)} />
                   <MenuItem icon="refresh" label={t("engines.restart")} onClick={menuAction(onRestart)} />
+                  <MenuItem icon="spark" label={t("engines.presetMenu")} onClick={menuAction(onPreset)} />
                   <MenuDivider />
                   <MenuItem icon="pin" label={t("engines.setDefault")} onClick={menuAction(onSetDefault)} />
                   <MenuItem
@@ -824,7 +848,7 @@ function EngineDetail({
   return (
     <div className="border-t border-line pb-5 pt-4 sm:ml-[54px]">
       <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-2">
-        <section>
+        <section className="self-start lg:sticky lg:top-3">
           <DetailHeading title={t("engines.process")} meta={t("engines.effectiveNextStart")} />
           <div className="divide-y divide-line/60">
             <ConfigRow
@@ -848,7 +872,7 @@ function EngineDetail({
                 <Input
                   value={port}
                   onChange={(event) => setPort(event.target.value.replace(/\D/g, ""))}
-                  className="!h-[30px] !w-[80px] text-right font-mono text-[11px]"
+                  className="!h-[30px] !w-[120px] text-right font-mono text-[11px]"
                 />
               }
             />
@@ -926,7 +950,10 @@ function EngineDetail({
           <DetailHeading title={t("engines.launchArgs")} meta={t("engines.launchArgsMeta")} />
           <div className="space-y-4">
             {groups.map((group) => (
-              <div key={group.titleKey}>
+              <div
+                key={group.titleKey}
+                className="border-t border-line/60 pt-3 first:border-t-0 first:pt-0"
+              >
                 <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-ink3">
                   {t(group.titleKey)}
                 </div>
@@ -1057,7 +1084,7 @@ function ConfigRow({
         <div className="text-[11.5px] font-medium text-ink2">{title}</div>
         <div className="mt-0.5 text-[10px] leading-4 text-ink3">{detail}</div>
       </div>
-      <div className="shrink-0">{control}</div>
+      <div className="flex w-[120px] shrink-0 justify-end">{control}</div>
     </div>
   );
 }
@@ -1153,11 +1180,13 @@ function ConfigField({
   const wide = row.key === "extraArguments";
   const input = (
     <Input
-      type={row.type === "number" ? "number" : "text"}
+      type="text"
+      inputMode={row.type === "number" ? "numeric" : undefined}
       value={value === null || value === undefined ? "" : String(value)}
       placeholder={row.placeholder}
       onChange={(event) => {
-        const raw = event.target.value;
+        const raw =
+          row.type === "number" ? event.target.value.replace(/\D/g, "") : event.target.value;
         if (row.type === "number") {
           onChange({ [row.key]: raw === "" ? null : Number(raw) } as Partial<Tuning>);
         } else {
@@ -1186,7 +1215,7 @@ function ConfigField({
         <div className="text-[11.5px] font-medium text-ink2">{t(row.titleKey)}</div>
         <div className="mt-0.5 text-[10px] leading-4 text-ink3">{t(row.detailKey)}</div>
       </div>
-      <div className="shrink-0">{input}</div>
+      <div className="flex w-[120px] shrink-0 justify-end">{input}</div>
     </div>
   );
 }

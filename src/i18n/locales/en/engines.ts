@@ -114,6 +114,9 @@ export default {
   prefixCacheDiskGbDetail: "GB; 0 disables, blank follows the engine",
   extraArgumentsTitle: "Extra arguments",
   extraArgumentsDetail: "Split by shell rules and appended directly to the launch command",
+  presetMenu: "Apply optimal preset",
+  presetToast: "{{name}}: {{detail}}",
+  presetRestartHint: "takes effect on next launch",
   // PackSheet
   packSheetTitle: "{{name}} runtime",
   close: "Close",
