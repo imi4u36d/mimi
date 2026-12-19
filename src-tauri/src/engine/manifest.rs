@@ -385,6 +385,10 @@ impl Tuning {
                 if let Some(value) = text(&self.max_context) {
                     args.extend(["--max-context".into(), value]);
                 }
+                // Both Splash entry points (`install/launcher.py serve` for the
+                // hub layout, `flashcat_serve.py` for the local one) accept and
+                // consume `--language-only` themselves; neither forwards it to
+                // `server.server`, so `server.server --help` is not the oracle.
                 if self.language_only == Some(true) {
                     args.push("--language-only".into());
                 }
@@ -817,6 +821,19 @@ mod tests {
                 "{field} no longer reaches {engine} as {flag}; argv was {args:?}"
             );
         }
+    }
+
+    #[test]
+    fn language_only_reaches_both_splash_entry_points() {
+        // The hub layout launches `install/launcher.py serve`, the local one
+        // `flashcat_serve.py`; both consume `--language-only` themselves and
+        // never forward it to `server.server`, so the flag belongs in argv.
+        let tuning = Tuning {
+            language_only: Some(true),
+            ..Default::default()
+        };
+        let args = tuning.arguments("splash", Path::new("/tmp/flashcat-tuning-cache"));
+        assert!(args.iter().any(|argument| argument == "--language-only"));
     }
 
     #[test]
