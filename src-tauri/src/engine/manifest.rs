@@ -385,9 +385,11 @@ impl Tuning {
                 if let Some(value) = text(&self.max_context) {
                     args.extend(["--max-context".into(), value]);
                 }
-                if self.language_only == Some(true) {
-                    args.push("--language-only".into());
-                }
+                // `language_only` is not a serve flag: `server.server` (the
+                // plain layout's entry point) has no such option. Its effect is
+                // skipping the visual assembly, carried by
+                // `models.rs::splash_launch_arguments` on the local profile;
+                // runtime logs a warning when the plain layout cannot honor it.
                 if self.idle_release_off == Some(true) {
                     args.extend(["--idle-release".into(), "off".into()]);
                 }
@@ -747,7 +749,6 @@ mod tests {
         const WIRING: &[(&str, &str, &str)] = &[
             ("maxMemory", "splash", "--max-memory"),
             ("maxContext", "splash", "--max-context"),
-            ("languageOnly", "splash", "--language-only"),
             ("idleReleaseOff", "splash", "--idle-release"),
             ("pleMemory", "splash", "--ple-memory"),
             ("pleSsdOffload", "splash", "--ple-memory"),
@@ -772,6 +773,7 @@ mod tests {
         const NOT_A_FLAG: &[(&str, &str)] = &[
             ("dflash", "models.rs:splash_launch_arguments"),
             ("draftModel", "models.rs:splash_launch_arguments"),
+            ("languageOnly", "models.rs:splash_launch_arguments"),
         ];
 
         let cache = Path::new("/tmp/flashcat-tuning-cache");
@@ -817,6 +819,20 @@ mod tests {
                 "{field} no longer reaches {engine} as {flag}; argv was {args:?}"
             );
         }
+    }
+
+    #[test]
+    fn language_only_is_not_a_splash_serve_flag() {
+        // `server.server`, the entry point the plain layout launches, has no
+        // `--language-only`: emitting it would kill the engine at argparse
+        // time. The knob's effect is skipping the visual assembly, which
+        // `models.rs::splash_launch_arguments` carries on the local profile.
+        let tuning = Tuning {
+            language_only: Some(true),
+            ..Default::default()
+        };
+        let args = tuning.arguments("splash", Path::new("/tmp/flashcat-tuning-cache"));
+        assert!(!args.iter().any(|argument| argument == "--language-only"));
     }
 
     #[test]
