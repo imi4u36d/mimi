@@ -2192,15 +2192,6 @@ pub fn build_launch_plan(
             args.extend(["--assembly".into(), assembly.display().to_string()]);
         }
     }
-    if splash && splash_files.is_none() && tuning.language_only == Some(true) {
-        // The plain layout's `server.server` has no `--language-only`: say so
-        // instead of dropping the switch silently.
-        state.log_line(
-            &pack.id,
-            "warning",
-            "Splash 以 plain 布局启动时不支持「仅语言」，该开关本次被忽略。",
-        );
-    }
     if let Some(files) = splash_files.as_ref() {
         let (extra, warning) = crate::models::splash_launch_arguments(
             &state.paths,

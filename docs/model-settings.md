@@ -44,9 +44,9 @@ pack 发布。
 
 Splash 的 `serve` 选项在 1.7.x 是 43 个、1.8.2 是 52 个（新增
 `--gpu-share`、`--loop-adapter`、`--ple-file-cache`、`--strict-thinking`）；
-其中只有 5 个跟模型有关
-（`--max-context`、`--max-memory`、`--idle-release`、`--loop-adapter`、
-`--weights`，最后一个 1.8.2 新增），其余全是进程级：
+其中只有 6 个跟模型有关
+（`--max-context`、`--max-memory`、`--idle-release`、`--language-only`、
+`--loop-adapter`、`--weights`，最后一个 1.8.2 新增），其余全是进程级：
 一个进程只有一份端口、一个队列长度、一份 SSD 缓存目录。这些**不能**按模型存。
 Splash serve 没有每模型「最大输出」选项（`--max-tokens` 不存在，
 以已装 pack 的 `serve --help` 实测），该字段在 Splash 上灰掉。
@@ -149,8 +149,8 @@ struct LaunchOption {
 - **`warning` 是动态的。** `--host` 的警告函数检查 `apiKey == nil`，只在绑到
   `0.0.0.0` 而没设 API key 时出现。
 - **按模型家族过滤。** `install/families.py` 的 `option_report()` 按每个家族的事实
-  算出哪些选项对它无效（`quantizable != true` → `--weights` 无效；没视觉塔的
-  家族不渲染视觉相关选项），应用直接不渲染。上游文档原话：桌面应用只对「有这种权重
+  算出哪些选项对它无效（没视觉塔 → `--language-only` 无效；`quantizable != true`
+  → `--weights` 无效），应用直接不渲染。上游文档原话：桌面应用只对「有这种权重
   的已安装模型」显示 `--weights`。
 
 ## 试点范围

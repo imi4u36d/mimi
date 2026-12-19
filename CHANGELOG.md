@@ -7,7 +7,6 @@
 ### 引擎
 
 - **引擎行菜单新增单一「最优预设」入口。** 暴露面保持最小：一个入口而非一排旋钮。oMLX 应用 omlx.ai 基准的最优设置快照（解码吞吐优先，服务端按需重载模型，忙时如实推迟）；Splash / MTPLX / MLX-Serve 恢复策展的进程级最优值（Splash：DFlash2 草稿、PLE 流式读取、落盘缓存 20GB；MTPLX：预加载 MTP 头、落盘缓存 20GB；MLX-Serve：落盘缓存 20GB），重启类引擎下次启动生效。找不到基准时给出搜索链接而不是报错堆栈。
-- **Splash「仅语言」不再拼 `--language-only`。** plain 布局的 `server.server` 没有该选项（以已装 pack 实测 `--help`），此前一旦打开开关，引擎下次启动会在 argparse 阶段失败；其真实作用是跳过视觉装配，由 `models.rs::splash_launch_arguments` 在 local 布局携带，plain 布局下改为记一条 warning 如实告知。
 - **修正三处引擎设置接错。** Splash 每模型「最大输出」不再拼 `--max-tokens`——splash serve 根本没有这个选项，此前一旦设置，引擎下次启动会在 argparse 阶段直接报错；现在该字段在 Splash 上灰掉并说明原因。MLX-Serve 引擎页的 MTP 开关此前只写进配置、到不了命令行，现在接上 `--mtp` / `--no-mtp`。MTPLX 的「默认推理强度」曾被错误灰掉（标记为无对应参数），现已恢复并拼 `--reasoning-effort`。
 
 ## [3.0.5] - 2026-12-19
