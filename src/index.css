@@ -70,6 +70,8 @@
   --family-flux: #db2777;
   --family-liquid: #0e7490;
   --family-minimax: #dc2626;
+  --family-krea: #d97706;
+  --family-inkling: #1e3a8a;
   --family-other: #64748b;
   /* 引擎与日志来源的品牌色：与 native 引擎标识一致，夜间单独调亮。 */
   --engine-splash: #d26a20;
@@ -148,6 +150,8 @@
   --family-flux: #f472b6;
   --family-liquid: #38bdf8;
   --family-minimax: #f87171;
+  --family-krea: #fbbf24;
+  --family-inkling: #60a5fa;
   --family-other: #94a3b8;
   --engine-splash: #e8873f;
   --engine-omlx: #2fa8ae;

@@ -111,6 +111,20 @@ const glyphs: Partial<Record<ModelFamilyId, ReactNode>> = {
       </g>
     </g>
   ),
+  krea: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.7">
+      <circle cx="9.3" cy="12" r="5.6" />
+      <circle cx="14.7" cy="12" r="5.6" />
+    </g>
+  ),
+  inkling: (
+    <g fill="currentColor">
+      <circle cx="10.8" cy="13.2" r="5" />
+      <circle cx="17.8" cy="7.2" r="1.9" />
+      <circle cx="5.6" cy="7" r="1.3" />
+      <circle cx="17.2" cy="16.8" r="1.1" />
+    </g>
+  ),
   other: (
     <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
       <path d="m12 2.8 8 4.5v9.4l-8 4.5-8-4.5V7.3l8-4.5Z" />
