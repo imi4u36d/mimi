@@ -42,10 +42,14 @@ pack 发布。
 | 内存上限、ANE 开关 | 允许模型自带代码 |
 | 日志级别 | 别名、隐藏 |
 
-Splash 的 43 个 `serve` 选项里只有 6 个跟模型有关
+Splash 的 `serve` 选项在 1.7.x 是 43 个、1.8.2 是 52 个（新增
+`--gpu-share`、`--loop-adapter`、`--ple-file-cache`、`--strict-thinking`）；
+其中只有 6 个跟模型有关
 （`--max-context`、`--max-memory`、`--idle-release`、`--language-only`、
-`--loop-adapter`、`--weights`），其余 37 个全是进程级：一个进程只有一份端口、
-一个队列长度、一份 SSD 缓存目录。这些**不能**按模型存。
+`--loop-adapter`、`--weights`，最后一个 1.8.2 新增），其余全是进程级：
+一个进程只有一份端口、一个队列长度、一份 SSD 缓存目录。这些**不能**按模型存。
+Splash serve 没有每模型「最大输出」选项（`--max-tokens` 不存在，
+以已装 pack 的 `serve --help` 实测），该字段在 Splash 上灰掉。
 
 重排前的引擎设置面板把两者混在一个列表里——「落盘前缀缓存」是进程级的 SSD 配额，
 但它和模型的 PLE 表预算并排显示。现在引擎页只留进程级旋钮，模型级设置收进模型页
@@ -208,8 +212,8 @@ manifest 没有传 `--api-key`，读到 key 时带上即可，没有 key 时靠�
 | 概念 | Splash | MTPLX | MLX-Serve | oMLX |
 | --- | --- | --- | --- | --- |
 | 上下文窗口 | `--max-context` | `--context-window` | `--ctx-size` | `max_context_window` |
-| 最大输出 | `--max-tokens` | `--max-tokens` | `--max-tokens` | `max_tokens` |
-| 默认推理强度 | `--default-reasoning-effort` | 无 | 无 | `enable_thinking` |
+| 最大输出 | 无（灰掉） | `--max-tokens` | `--max-tokens` | `max_tokens` |
+| 默认推理强度 | `--default-reasoning-effort` | `--reasoning-effort` | 无 | `enable_thinking` |
 | 思考预算 | `--thinking-token-budget` | 无 | `--reasoning-budget` | `thinking_budget_tokens` |
 
 flag 逐条抄自上游自己的 parser（Splash `serve_options.py`、MTPLX `cli.py` 的
@@ -236,8 +240,10 @@ flag 逐条抄自上游自己的 parser（Splash `serve_options.py`、MTPLX `cli
 - 每模型的采样默认值。四个引擎都做不到，原因是网关每次都发采样参数，见上文。
 - oMLX 的加速与内存节省区（`dflash_*`、`mtp_*`、`turboquant_*`、ANE 调优）。它们
   确实能生效，但全是模型家族专属，且要等 `options` 元数据进来才适合逐个暴露。
-- oMLX 的配置档（profiles）与 benchmark 最优设置（`GET /settings/optimal`）。
-  两者都是上游已有的好功能，但属于「更多」而不是「补齐」，留到之后。
+- oMLX 的配置档（profiles）仍是「更多」，留到之后。benchmark 最优设置已经有了
+  单一入口：引擎行菜单的「应用最优预设」——oMLX 走
+  `GET/POST /admin/api/models/{id}/settings/optimal`（解码吞吐优先），其余三引擎
+  恢复 `engine/preset.rs` 里策展的进程级最优值；入口只有一个，不平铺旋钮。
 - oMLX 的多模型能力：`is_pinned`、`is_default`、多份权重同时驻留。咪咪按
   单模型使用，这些不进入界面。
 - 把 `hidden` 从前端 `useState` 挪到持久化。这是 oMLX 试点的一部分（上游有

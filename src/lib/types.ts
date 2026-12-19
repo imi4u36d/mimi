@@ -228,6 +228,17 @@ export interface OmlxSettingsResult {
   reloadDeferred: boolean;
 }
 
+/// The single preset entry's result: oMLX applies an omlx.ai benchmark
+/// snapshot per model; the other engines restore curated process-level values.
+export interface OptimalPresetResult {
+  kind: "omlx" | "curated";
+  model?: string;
+  benchmarkId?: string;
+  fields?: { key: string; value: unknown }[];
+  restartRequired?: boolean;
+  summary: string;
+}
+
 /// One per-model setting for an engine that stores them in engines.json.
 /// `flag` is null when that engine has no argument for it, which the page shows
 /// as unavailable rather than hiding — a field that silently does nothing is

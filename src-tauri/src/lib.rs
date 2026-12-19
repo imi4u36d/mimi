@@ -235,6 +235,7 @@ pub fn run() {
             commands::omlx_model_settings,
             commands::update_omlx_model_settings,
             commands::reset_omlx_model_settings,
+            commands::apply_optimal_preset,
             commands::model_settings_fields,
             commands::update_model_settings,
             commands::reset_model_settings,

@@ -5,6 +5,7 @@ pub mod descriptor;
 pub mod manifest;
 pub mod model_settings;
 pub mod omlx_admin;
+pub mod preset;
 pub mod runtime;
 pub mod store;
 
