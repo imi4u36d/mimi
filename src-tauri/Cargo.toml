@@ -1,6 +1,6 @@
 [package]
 name = "mimi"
-version = "3.0.4"
+version = "3.0.5"
 description = "MIMI — local inference engines, chat and a dual-dialect gateway"
 edition = "2021"
 rust-version = "1.85"
