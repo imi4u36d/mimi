@@ -116,6 +116,7 @@ export default {
   extraArgumentsDetail: "按 shell 规则分词，直接追加到启动命令",
   presetMenu: "应用最优预设",
   presetToast: "{{name}}：{{detail}}",
+  presetRestartHint: "下次启动生效",
   // PackSheet
   packSheetTitle: "{{name}} 运行时",
   close: "关闭",

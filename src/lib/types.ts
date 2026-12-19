@@ -234,7 +234,6 @@ export interface OptimalPresetResult {
   kind: "omlx" | "curated";
   model?: string;
   benchmarkId?: string;
-  fields?: { key: string; value: unknown }[];
   restartRequired?: boolean;
   summary: string;
 }

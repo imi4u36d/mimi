@@ -309,7 +309,10 @@ export function EnginesPage() {
         engine.runtime.model ?? engine.lastModel,
       );
       await refresh();
-      toast("success", t("engines.presetToast", { name: engine.name, detail: result.summary }));
+      const detail = result.restartRequired
+        ? `${result.summary} · ${t("engines.presetRestartHint")}`
+        : result.summary;
+      toast("success", t("engines.presetToast", { name: engine.name, detail }));
     } catch (error) {
       toast("error", errorMessage(error));
     } finally {

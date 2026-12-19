@@ -116,6 +116,7 @@ export default {
   extraArgumentsDetail: "Split by shell rules and appended directly to the launch command",
   presetMenu: "Apply optimal preset",
   presetToast: "{{name}}: {{detail}}",
+  presetRestartHint: "takes effect on next launch",
   // PackSheet
   packSheetTitle: "{{name}} runtime",
   close: "Close",

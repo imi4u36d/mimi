@@ -224,7 +224,6 @@ pub async fn reset(state: &AppState, port: u16, model: &str) -> Result<OmlxSetti
 #[serde(rename_all = "camelCase")]
 pub struct OptimalCandidates {
     pub found: bool,
-    pub model_name: String,
     pub by_pp: Vec<Value>,
     pub by_tg: Vec<Value>,
     pub search_url: Option<String>,
@@ -242,10 +241,11 @@ pub async fn optimal_candidates(
         port,
         encode(model)
     );
-    let value = get(state, &url).await?;
+    // oMLX proxies two serial omlx.ai lookups here (worst case ~20s), so this
+    // GET needs a longer leash than the generic 15s read.
+    let value = get_timed(state, &url, 30).await?;
     Ok(OptimalCandidates {
         found: value.get("found").and_then(Value::as_bool).unwrap_or(false),
-        model_name: text(&value, "model_name").unwrap_or_default(),
         by_pp: value
             .get("by_pp")
             .and_then(Value::as_array)
@@ -314,7 +314,11 @@ pub async fn apply_optimal(
 }
 
 async fn get(state: &AppState, url: &str) -> Result<Value, String> {
-    let mut request = state.http.get(url).timeout(Duration::from_secs(15));
+    get_timed(state, url, 15).await
+}
+
+async fn get_timed(state: &AppState, url: &str, seconds: u64) -> Result<Value, String> {
+    let mut request = state.http.get(url).timeout(Duration::from_secs(seconds));
     if let Some(key) = api_key(state) {
         request = request.header("Authorization", format!("Bearer {key}"));
     }
@@ -511,7 +515,6 @@ mod tests {
     fn decode_rows_come_before_prefill_rows() {
         let candidates = OptimalCandidates {
             found: true,
-            model_name: "model".into(),
             by_pp: vec![serde_json::json!({ "id": "pp-1" })],
             by_tg: vec![serde_json::json!({ "id": "tg-1" })],
             search_url: None,

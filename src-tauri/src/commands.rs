@@ -1617,10 +1617,6 @@ pub async fn apply_optimal_preset(
     let fields = crate::engine::preset::apply_curated(&state, &engine)?;
     Ok(json!({
         "kind": "curated",
-        "fields": fields
-            .iter()
-            .map(|(key, value)| json!({ "key": key, "value": value }))
-            .collect::<Vec<_>>(),
         "restartRequired": crate::engine::preset::restarts(&engine),
         "summary": crate::engine::preset::summary(&fields),
     }))

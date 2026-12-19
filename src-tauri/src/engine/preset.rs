@@ -34,10 +34,10 @@ pub fn curated(engine: &str) -> Option<Vec<(&'static str, Value)>> {
     }
 }
 
-/// Engines that restart to change models read their tuning at launch, so the
-/// preset only lands on the next start there.
+/// Every curated engine reads its tuning at launch, so the preset only lands
+/// on the next start; oMLX applies per model through its own API instead.
 pub fn restarts(engine: &str) -> bool {
-    matches!(engine, "splash" | "mtplx")
+    matches!(engine, "splash" | "mtplx" | "mlx-serve")
 }
 
 fn label(key: &str) -> &str {
@@ -62,6 +62,30 @@ pub fn summary(fields: &[(&str, Value)]) -> String {
         .join("、")
 }
 
+/// Apply curated values to a tuning struct. Pure so tests can assert the argv
+/// a preset actually produces, not just its summary text.
+pub fn apply_fields(tuning: &mut Tuning, fields: &[(&str, Value)]) {
+    for (key, value) in fields {
+        match *key {
+            "dflash" => tuning.dflash = value.as_bool(),
+            "pleSsdOffload" => {
+                tuning.ple_ssd_offload = value.as_bool();
+                // `ple_memory` wins over `ple_ssd_offload` in `Tuning::arguments`:
+                // a stored budget would keep the preset from taking effect while
+                // the summary still claims it applied.
+                if tuning.ple_ssd_offload == Some(true) {
+                    tuning.ple_memory = None;
+                }
+            }
+            "loadMtp" => tuning.load_mtp = value.as_bool(),
+            "prefixCacheDiskGb" => {
+                tuning.prefix_cache_disk_gb = value.as_u64().map(|value| value as u32);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Write the curated values into one engine's stored tuning.
 pub fn apply_curated(
     state: &Arc<AppState>,
@@ -69,18 +93,7 @@ pub fn apply_curated(
 ) -> Result<Vec<(&'static str, Value)>, String> {
     let fields = curated(engine).ok_or_else(|| format!("{engine} 没有最优预设"))?;
     state.update_engine_config(engine, |entry| {
-        let tuning = entry.tuning.get_or_insert_with(Tuning::default);
-        for (key, value) in &fields {
-            match *key {
-                "dflash" => tuning.dflash = value.as_bool(),
-                "pleSsdOffload" => tuning.ple_ssd_offload = value.as_bool(),
-                "loadMtp" => tuning.load_mtp = value.as_bool(),
-                "prefixCacheDiskGb" => {
-                    tuning.prefix_cache_disk_gb = value.as_u64().map(|value| value as u32);
-                }
-                _ => {}
-            }
-        }
+        apply_fields(entry.tuning.get_or_insert_with(Tuning::default), &fields);
     })?;
     state.log_line(
         engine,
@@ -92,6 +105,8 @@ pub fn apply_curated(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -107,11 +122,23 @@ mod tests {
     }
 
     #[test]
-    fn only_the_restart_engines_need_a_restart_note() {
+    fn every_curated_engine_reads_its_tuning_at_launch() {
         assert!(restarts("splash"));
         assert!(restarts("mtplx"));
-        assert!(!restarts("mlx-serve"));
+        assert!(restarts("mlx-serve"));
         assert!(!restarts("omlx"));
+    }
+
+    #[test]
+    fn preset_clears_a_stored_ple_budget_so_the_argv_really_changes() {
+        let mut tuning = Tuning {
+            ple_memory: Some("off".into()),
+            ..Default::default()
+        };
+        apply_fields(&mut tuning, &curated("splash").unwrap());
+        let argv = tuning.arguments("splash", Path::new("/tmp/mimi-cache"));
+        let position = argv.iter().position(|arg| arg == "--ple-memory").unwrap();
+        assert_eq!(argv.get(position + 1), Some(&"auto".to_string()));
     }
 
     #[test]
