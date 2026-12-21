@@ -168,24 +168,8 @@ export function Topbar() {
       >
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <div className="topbar-cluster flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
-            {/* 状态点只在运行/启动中/异常时出现：停止与未安装时 ▶ 图标已经
-                说明状态，一枚灰色静态点只是多余装饰。 */}
-            {statusPhase === "running" ||
-            statusPhase === "starting" ||
-            statusPhase === "failed" ? (
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "ml-2.5 shrink-0 rounded-full",
-                  showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
-                  statusPhase === "running"
-                    ? "bg-good breathing-dot"
-                    : statusPhase === "starting"
-                      ? "bg-warn breathing-dot"
-                      : "bg-bad",
-                )}
-              />
-            ) : null}
+            {/* 状态不再单独占一枚点：颜色信号并入右侧启停按钮的图标色
+                （见 StatusGlyph），簇里只剩读数与按钮。 */}
             <RateReadout tps={readoutTps} show={showRate} />
             {showRate ? (
               <span
@@ -365,8 +349,10 @@ function RateReadout({ tps, show }: { tps: number | null; show: boolean }) {
 }
 
 /// 顶栏的引擎开关：图标直接就是动作——运行中是停止，停止时是启动，异常是
-/// 重启，启动中显示转圈。悬浮时按钮向左延展出当前引擎名，不再弹浮层：是哪台
-/// 引擎、能不能点，已经由名字和图标说清楚了，多一层卡片只会挡视线。
+/// 重启，启动中显示转圈；图标颜色同时是状态灯（运行绿、启动中黄、异常红、
+/// 停止中性），原先独立的顶栏状态点已并入这里。悬浮时按钮向左延展出当前
+/// 引擎名，不再弹浮层：是哪台引擎、能不能点，已经由名字和图标说清楚了，
+/// 多一层卡片只会挡视线。
 function StatusGlyph({
   phase,
   running,
@@ -416,12 +402,15 @@ function StatusGlyph({
       : phase === "failed"
         ? "refresh"
         : "play";
+  // 图标颜色即状态灯：运行绿、启动中黄、异常红、停止/未安装中性。
   const tone =
-    phase === "starting"
-      ? "text-warn"
-      : phase === "failed"
-        ? "text-bad"
-        : "text-ink2";
+    phase === "running"
+      ? "text-good"
+      : phase === "starting"
+        ? "text-warn"
+        : phase === "failed"
+          ? "text-bad"
+          : "text-ink2";
 
   const act = () => {
     if (phase === "none") onOpenEngines();
