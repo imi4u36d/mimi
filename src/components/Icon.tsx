@@ -59,8 +59,7 @@ export type IconName =
   | "dots"
   | "filter"
   | "slash"
-  | "heart"
-  | "persona";
+  | "heart";
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
   name: IconName;
@@ -304,12 +303,6 @@ const paths: Record<IconName, ReactNode> = {
   ),
   heart: (
     <path d="M12 20.2s-7.2-4.6-8.6-9.2C2.4 7.7 4.5 4.8 7.6 4.8c1.9 0 3.5 1 4.4 2.5.9-1.5 2.5-2.5 4.4-2.5 3.1 0 5.2 2.9 4.2 6.2-1.4 4.6-8.6 9.2-8.6 9.2Z" />
-  ),
-  persona: (
-    <>
-      <circle cx="12" cy="8.2" r="3.4" />
-      <path d="M5.2 19.6c0-3.3 3-5.6 6.8-5.6s6.8 2.3 6.8 5.6" />
-    </>
   ),
 };
 

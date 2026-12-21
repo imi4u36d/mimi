@@ -115,9 +115,8 @@ pub struct ChatThread {
     pub updated_at: f64,
     pub pinned_at: Option<f64>,
     pub workspace_id: Option<String>,
-    pub persona_id: Option<String>,
-    /// Per-conversation voice replies. The composer switch writes this, and
-    /// every assistant turn in the thread speaks its final answer.
+    /// Per-conversation voice replies: every assistant turn in the thread
+    /// speaks its final answer.
     pub voice_replies: bool,
     pub messages: Vec<ChatMessage>,
 }
@@ -130,7 +129,6 @@ impl Default for ChatThread {
             updated_at: 0.0,
             pinned_at: None,
             workspace_id: None,
-            persona_id: None,
             voice_replies: false,
             messages: Vec::new(),
         }
@@ -151,7 +149,6 @@ pub struct SendReceipt {
     pub thread_id: String,
     pub turn_id: String,
     pub workspace_id: Option<String>,
-    pub persona_id: Option<String>,
     pub user: ChatMessage,
     pub assistant: ChatMessage,
 }
@@ -164,13 +161,7 @@ struct ChatState {
 }
 
 /// Folders whose files a message points at by absolute path.
-const MEDIA_DIRS: [&str; 5] = [
-    "images",
-    "videos",
-    "audio",
-    "pasted-images",
-    "identity-images",
-];
+const MEDIA_DIRS: [&str; 4] = ["images", "videos", "audio", "pasted-images"];
 
 /// Generated media is stored absolute. When the support directory is renamed
 /// (flashCat → MIMI) or the home directory moves, history keeps the old root,
@@ -541,39 +532,6 @@ impl ChatStore {
         self.persist_threads(&threads);
     }
 
-    pub fn set_persona(&self, thread_id: &str, persona_id: Option<String>) {
-        let mut state = self.state.lock();
-        if let Some(thread) = state
-            .threads
-            .iter_mut()
-            .find(|thread| thread.id == thread_id)
-        {
-            thread.persona_id = persona_id;
-        }
-        let threads = state.threads.clone();
-        drop(state);
-        self.persist_threads(&threads);
-    }
-
-    /// Unbind every thread that was using `persona_id`; returns whether
-    /// anything changed so callers can decide to emit a chat snapshot.
-    pub fn clear_persona(&self, persona_id: &str) -> bool {
-        let mut state = self.state.lock();
-        let mut changed = false;
-        for thread in state.threads.iter_mut() {
-            if thread.persona_id.as_deref() == Some(persona_id) {
-                thread.persona_id = None;
-                changed = true;
-            }
-        }
-        let threads = state.threads.clone();
-        drop(state);
-        if changed {
-            self.persist_threads(&threads);
-        }
-        changed
-    }
-
     pub fn set_voice_replies(&self, thread_id: &str, enabled: bool) {
         let mut state = self.state.lock();
         if let Some(thread) = state
@@ -630,15 +588,6 @@ impl ChatStore {
 
     pub fn forget_cancel(&self, turn_id: &str) {
         self.state.lock().cancellations.remove(turn_id);
-    }
-
-    pub fn thread_persona(&self, thread_id: &str) -> Option<String> {
-        self.state
-            .lock()
-            .threads
-            .iter()
-            .find(|thread| thread.id == thread_id)
-            .and_then(|thread| thread.persona_id.clone())
     }
 
     pub fn thread_title(&self, thread_id: &str) -> Option<String> {
@@ -1150,16 +1099,6 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
     while rounds < 8 {
         rounds += 1;
         let mut settings = state.settings.read().value.clone();
-        // Re-read on every round: a tool call in round 1 can create, update,
-        // or switch the active persona for subsequent rounds in the same turn.
-        let active_persona = crate::personas::active_persona(state, request.thread_id);
-        if let Some(persona) = &active_persona {
-            persona.apply_to_settings(&mut settings);
-        }
-        let active_identity = active_persona
-            .as_ref()
-            .map(|persona| persona.identity.clone())
-            .unwrap_or_default();
         let mut tool_definitions: Vec<Value> = Vec::new();
         if let Some(tool) = &image_tool {
             tool_definitions.push(tool.clone());
@@ -1167,17 +1106,8 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         if let Some(tool) = &speech_tool {
             tool_definitions.push(tool.clone());
         }
-        tool_definitions.extend(crate::personas::tool_definitions());
-        tool_definitions.extend(crate::voices::tool_definitions());
-        tool_definitions.extend(crate::personas::identity_tool_definitions());
         let tools_enabled = !tool_definitions.is_empty();
         let mut blocks = vec![current_time_context()];
-        if let Some(identity_block) = active_identity.prompt_block(
-            active_persona.as_ref().map(|persona| persona.name.as_str()),
-            image_tool.is_some(),
-        ) {
-            blocks.push(identity_block);
-        }
         if image_tool.is_some() {
             blocks.push(crate::images::guidance(&image_models, tool_capable));
         }
@@ -1187,9 +1117,6 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         if request.voice_replies {
             blocks.push(crate::tts::voice_reply_guidance());
         }
-        blocks.push(crate::personas::guidance(tool_capable));
-        blocks.push(crate::voices::guidance(tool_capable));
-        blocks.push(crate::personas::identity_guidance(tool_capable));
         if !blocks.is_empty() {
             settings.system_prompt = merge_prompt(&settings.system_prompt, &blocks);
         }
@@ -1560,10 +1487,7 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
             }
             // Helper calls ran on their own runtime; the foreground engine was
             // never swapped, so only the phase line needs clearing.
-            if call.name == crate::images::TOOL_NAME
-                || call.name == crate::tts::TOOL_NAME
-                || call.name == crate::voices::TOOL_PREVIEW
-            {
+            if call.name == crate::images::TOOL_NAME || call.name == crate::tts::TOOL_NAME {
                 state.emit(
                     "chat://phase",
                     json!({"threadId": request.thread_id, "turnId": request.turn_id, "phase": ""}),
@@ -1736,14 +1660,9 @@ async fn execute_call(
         .await
         {
             Ok(generated) => {
-                let extra_identity = if generated.auto_saved_identity {
-                    "已同时把第一张成图与该 seed/模型锁定为你的官方形象照证据。"
-                } else {
-                    ""
-                };
                 CallOutcome {
                     content: format!(
-                        "已生成 {} 张图片（{}；seed: {}；模型: {}）：{}。{extra_identity}图片已自动附在你的回复里，不要重复调用。",
+                        "已生成 {} 张图片（{}；seed: {}；模型: {}）：{}。图片已自动附在你的回复里，不要重复调用。",
                         generated.paths.len(),
                         generated.note,
                         generated.seed,
@@ -1800,39 +1719,6 @@ async fn execute_call(
             },
             Err(error) => CallOutcome::text(format!("语音生成失败：{error}")),
         };
-    }
-    if crate::personas::is_persona_tool(&call.name) {
-        return CallOutcome::text(crate::personas::execute_tool(state, thread_id, call));
-    }
-    if crate::voices::is_voice_tool(&call.name) {
-        let outcome = crate::voices::execute_tool(
-            state,
-            thread_id,
-            turn_id,
-            speech_allowance,
-            voice_replies,
-            call,
-            cancel,
-        )
-        .await;
-        return CallOutcome {
-            content: outcome.content,
-            images: Vec::new(),
-            note: None,
-            image_seed: None,
-            image_model: None,
-            speech: outcome.speech,
-            speech_note: outcome.speech_note,
-            speech_text: outcome.speech_text,
-        };
-    }
-    if crate::personas::is_identity_tool(&call.name) {
-        return CallOutcome::text(crate::personas::execute_identity_tool(
-            state,
-            thread_id,
-            turn_images,
-            call,
-        ));
     }
     // 工具箱配方是之前唯一的兜底分支；它随插件能力一起移除了。没有工具认领的
     // 调用要说清楚，不能让模型以为调用成功了。

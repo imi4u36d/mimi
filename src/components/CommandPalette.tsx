@@ -161,30 +161,6 @@ export function CommandPalette() {
         },
       },
       {
-        id: "action:manage-personas",
-        group: "快捷操作",
-        label: t("palette.managePersonas"),
-        subtitle: t("palette.managePersonasSubtitle"),
-        keywords: "persona 人格 预设 角色 去AI味 提示词",
-        icon: "persona",
-        run: () => {
-          setSettingsSection("personas");
-          setPage("settings");
-        },
-      },
-      {
-        id: "action:manage-voices",
-        group: "快捷操作",
-        label: t("palette.manageVoices"),
-        subtitle: t("palette.manageVoicesSubtitle"),
-        keywords: "voice speech tts 声音 音色 语音 预设",
-        icon: "speaker",
-        run: () => {
-          setSettingsSection("voice");
-          setPage("settings");
-        },
-      },
-      {
         id: "action:copy-gateway",
         group: "快捷操作",
         label: t("palette.copyGateway"),

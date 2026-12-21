@@ -37,92 +37,8 @@ export interface Settings {
   lastPage: PageId;
   reduceMotion: boolean;
   settingsVersion: number;
-  defaultPersonaId: string | null;
   activeVoiceId: string | null;
   speechStyle: string;
-}
-
-export interface SelfIdentity {
-  name: string;
-  genderAge: string;
-  body: string;
-  appearance: string;
-  style: string;
-  imagePrompt: string;
-  imageSeed: number | null;
-  imageModel: string | null;
-  referenceImages: string[];
-}
-
-export type PersonaIconName =
-  | "persona"
-  | "chat"
-  | "heart"
-  | "bolt"
-  | "terminal"
-  | "book"
-  | "spark";
-
-export interface Persona {
-  id: string;
-  name: string;
-  tagline: string;
-  icon: PersonaIconName | string;
-  systemPrompt: string;
-  temperature: number | null;
-  topP: number | null;
-  topK: number | null;
-  minP: number | null;
-  presencePenalty: number | null;
-  repetitionPenalty: number | null;
-  thinkingMode: "off" | "on" | null;
-  reasoningEffort: "low" | "medium" | "high" | "xhigh" | null;
-  identity: SelfIdentity;
-  builtin: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface PersonaDraft {
-  name: string;
-  tagline: string;
-  icon: string;
-  systemPrompt: string;
-  temperature: number | null;
-  topP: number | null;
-  topK: number | null;
-  minP: number | null;
-  presencePenalty: number | null;
-  repetitionPenalty: number | null;
-  thinkingMode: "off" | "on" | null;
-  reasoningEffort: "low" | "medium" | "high" | "xhigh" | null;
-  identity?: SelfIdentity;
-}
-
-export type VoiceGender = "female" | "male" | "other";
-
-export interface VoicePreset {
-  id: string;
-  name: string;
-  gender: VoiceGender | string;
-  tagline: string;
-  style: string;
-  voice: string | null;
-  seed: number | null;
-  sampleText: string;
-  builtin: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface VoiceDraft {
-  name: string;
-  gender: VoiceGender | string;
-  tagline: string;
-  style: string;
-  voice: string | null;
-  seed: number | null;
-  sampleText: string;
 }
 
 export interface PackView {
@@ -492,7 +408,6 @@ export interface ChatThread {
   updatedAt: number;
   pinnedAt: number | null;
   workspaceId: string | null;
-  personaId: string | null;
   voiceReplies: boolean;
   messages: ChatMessage[];
 }
@@ -648,8 +563,6 @@ export interface AppSnapshot {
   defaultEngine: string | null;
   chat: ChatSnapshot;
   workspaces: Workspace[];
-  personas: Persona[];
-  voices: VoicePreset[];
   downloads: DownloadTask[];
   gateway: GatewayView;
   metrics: MetricsSnapshot;
@@ -696,7 +609,6 @@ export interface SendReceipt {
   threadId: string;
   turnId: string;
   workspaceId?: string | null;
-  personaId?: string | null;
   user: ChatMessage;
   assistant: ChatMessage;
 }

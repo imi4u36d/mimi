@@ -63,8 +63,6 @@ pub struct AppSnapshot {
     pub default_engine: Option<String>,
     pub chat: ChatSnapshot,
     pub workspaces: Vec<Workspace>,
-    pub personas: Vec<crate::personas::Persona>,
-    pub voices: Vec<crate::voices::VoicePreset>,
     pub downloads: Vec<crate::downloads::DownloadTask>,
     pub gateway: GatewayView,
     pub metrics: MetricsSnapshot,
@@ -91,7 +89,6 @@ pub struct AppState {
     pub gateway_cancel: parking_lot::Mutex<Option<tokio_util::sync::CancellationToken>>,
     pub downloads: Arc<DownloadManager>,
     pub packs_installer: Arc<crate::packs::PackInstaller>,
-    pub personas: crate::personas::PersonaStore,
     pub voices: crate::voices::VoiceStore,
     pub workspaces: WorkspaceStore,
     pub upstream: crate::upstream::UpstreamChecker,
@@ -110,7 +107,6 @@ impl AppState {
         let meter = Meter::new(&paths);
         let chat = ChatStore::load(&paths);
         let downloads = Arc::new(DownloadManager::load(&paths));
-        let personas = crate::personas::PersonaStore::load(&paths);
         let voices = crate::voices::VoiceStore::load(&paths);
         let workspaces = WorkspaceStore::load(&paths);
         let upstream = crate::upstream::UpstreamChecker::new(&paths);
@@ -139,7 +135,6 @@ impl AppState {
             gateway_cancel: parking_lot::Mutex::new(None),
             downloads,
             packs_installer: Arc::new(crate::packs::PackInstaller::new()),
-            personas,
             voices,
             workspaces,
             upstream,
@@ -292,8 +287,6 @@ impl AppState {
         let settings = self.settings.read().value.clone();
         let chat = self.chat.snapshot();
         let workspaces = self.workspaces.list();
-        let personas = self.personas.list();
-        let voices = self.voices.list();
         let downloads = self.downloads.list();
         let gateway = self.gateway.read().clone();
         let metrics = self.meter.snapshot();
@@ -327,8 +320,6 @@ impl AppState {
             default_engine,
             chat,
             workspaces,
-            personas,
-            voices,
             downloads,
             gateway,
             metrics,

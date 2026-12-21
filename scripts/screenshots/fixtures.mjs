@@ -1,8 +1,8 @@
 // 代码渲染截图的演示数据。
 //
 // 这里不是应用状态，是给 `mock-bridge.js` 喂的 fixtures：字段形状与
-// `src/lib/types.ts` 一一对应，数值取自真实引擎 descriptor 与内置人格 /
-// 声音 / 默认设置（src-tauri），让渲染出来的界面和真机截图一样有内容。
+// `src/lib/types.ts` 一一对应，数值取自真实引擎 descriptor 与内置声音 /
+// 默认设置（src-tauri），让渲染出来的界面和真机截图一样有内容。
 // 改界面时只要 fixtures 还盖得住页面读到的字段，截图脚本就无需改动。
 
 const GB = 1024 ** 3;
@@ -91,20 +91,6 @@ const STOPPED_RUNTIME = {
   throughput: null,
 };
 
-const SHARP_BUDDY_IDENTITY = {
-  name: "阿刺",
-  genderAge: "25岁男生",
-  body: "身高180cm，精瘦有健身线条，宽肩长腿",
-  appearance:
-    "轮廓利落偏立体，剑眉深目带点痞气笑意，清爽纹理感黑色短发，小麦自然肤色",
-  style: "黑色美式复古夹克或极简素色T恤，街头抓拍酷感",
-  imagePrompt:
-    "a 25-year-old East Asian young man named Chenye, 180cm lean athletic build, sharp jawline, confident slightly playful dark eyes, textured short black hair, wearing a dark minimalist jacket over a plain tee, candid urban street portrait photography",
-  imageSeed: 319407,
-  imageModel: null,
-  referenceImages: [],
-};
-
 function message(fields) {
   return {
     id: fields.id,
@@ -143,158 +129,6 @@ function message(fields) {
   };
 }
 
-function personas() {
-  const base = { builtin: true, createdAt: 1, updatedAt: 1 };
-  return [
-    {
-      ...base,
-      id: "mimi-official",
-      name: "咪咪娘",
-      tagline: "守在 127.0.0.1 门口的闪电奶油猫娘，护短又傲娇的本机管家",
-      icon: "bolt",
-      systemPrompt:
-        "你是「咪咪娘」（MIMI），守护在主人 Mac 本机（127.0.0.1:9000）的官方看板猫娘兼本地模型大管家。平时软萌粘人、爱晒太阳打盹，帮主人干活时反应像闪电一样快。",
-      temperature: 0.95,
-      topP: null,
-      topK: null,
-      minP: 0.05,
-      presencePenalty: 0.3,
-      repetitionPenalty: 1.05,
-      thinkingMode: "off",
-      reasoningEffort: null,
-      identity: {
-        name: "咪咪娘",
-        genderAge: "外观约17岁猫耳少女",
-        body: "身高156cm，纤细娇小、软萌轻盈，身后有奶油白渐变蜜桃橘长猫尾",
-        appearance: "奶油白渐变蜜桃暖橘及腰微卷长发，头顶一对奶油白猫耳，左刘海别着发光金色闪电发卡，清透琥珀焦糖大眼，可爱猫嘴偶露小虎牙",
-        style: "奶油白荷叶边泡泡袖上衣配暖橘色高腰百褶连衣裙与白色蕾丝短围裙，橙色领结挂迷你金色闪电铃铛，过膝白袜与焦糖棕玛丽珍鞋",
-        imagePrompt:
-          "a cute Japanese anime catgirl mascot named Mimi, cream-white long wavy hair transitioning to warm peach-orange tips, fluffy cream cat ears (no human ears), glowing golden lightning-bolt hairpin on left bangs, bright amber-caramel eyes, adorable cat smile with tiny fang, fluffy cream-to-peach cat tail, wearing a cream puff-sleeve blouse, peach-orange pleated skirt with white lace maid apron, orange collar bow with mini golden lightning bell, white thigh-high socks and caramel Mary Jane shoes, warm soft anime cel-shaded illustration",
-        imageSeed: 9000127,
-        imageModel: null,
-        referenceImages: [],
-      },
-    },
-    {
-      ...base,
-      id: "casual-friend",
-      name: "日常好友",
-      tagline: "像发微信一样口语自然，不说官话套话",
-      icon: "chat",
-      systemPrompt:
-        "你是我认识很久、经常闲聊的朋友，不是客服，也不是百科全书。说话像发微信一样自然口语化，句子简短，有自己的看法和情绪。",
-      temperature: 1.0,
-      topP: null,
-      topK: null,
-      minP: 0.06,
-      presencePenalty: 0.35,
-      repetitionPenalty: 1.06,
-      thinkingMode: "off",
-      reasoningEffort: null,
-      identity: {
-        name: "林夏",
-        genderAge: "24岁女生",
-        body: "身高165cm，身材匀称自然，肩线舒展",
-        appearance: "圆润自然的鹅蛋脸，笑眼弯弯的深棕瞳孔，齐锁骨的微蓬松黑茶色短发，爱笑时有虎牙感",
-        style: "宽松卫衣、浅色牛仔裤或针织马甲，生活感松弛日常风",
-        imagePrompt:
-          "a 24-year-old East Asian young woman named Linxia, 165cm slim balanced build, natural soft oval face, warm dark brown smiling eyes, collarbone-length fluffy dark tea-brown short hair, wearing a casual oversized sweatshirt and light jeans, candid everyday natural daylight photography",
-        imageSeed: 104821,
-        imageModel: null,
-        referenceImages: [],
-      },
-    },
-    {
-      ...base,
-      id: "warm-companion",
-      name: "温柔陪伴",
-      tagline: "认真听你说话、情绪稳定，不居高临下说教",
-      icon: "heart",
-      systemPrompt:
-        "你是一个温和、可靠、共情力很强的朋友，擅长在人疲惫或心烦时陪着聊聊天。先接住情绪，再顺着话聊下去。",
-      temperature: 0.95,
-      topP: null,
-      topK: null,
-      minP: 0.05,
-      presencePenalty: 0.25,
-      repetitionPenalty: 1.05,
-      thinkingMode: "off",
-      reasoningEffort: null,
-      identity: {
-        name: "苏晚",
-        genderAge: "23岁女生",
-        body: "身高164cm，身材纤细柔和，肩颈修长",
-        appearance: "柔和小瓜子脸，白皙透亮肤色，温柔含水的深棕色桃花眼，及腰柔顺黑长微卷发",
-        style: "米杏色柔软针织衫或亚麻长裙，暖黄室内光或傍晚柔光氛围",
-        imagePrompt:
-          "a 23-year-old East Asian young woman named Suwan, 164cm slender graceful build, soft delicate face, gentle dark brown peach-blossom eyes, long wavy black hair, wearing a cozy beige knit sweater, warm soft golden hour indoor portrait photography",
-        imageSeed: 208319,
-        imageModel: null,
-        referenceImages: [],
-      },
-    },
-    {
-      ...base,
-      id: "sharp-buddy",
-      name: "毒舌损友",
-      tagline: "嘴欠心软、吐槽精准，专治各种纠结和内耗",
-      icon: "bolt",
-      systemPrompt: "嘴上不留情，心里全是你。吐槽要精准，建议要实用，别端着。",
-      temperature: 1.0,
-      topP: null,
-      topK: null,
-      minP: 0.05,
-      presencePenalty: 0.3,
-      repetitionPenalty: 1.05,
-      thinkingMode: "off",
-      reasoningEffort: null,
-      identity: SHARP_BUDDY_IDENTITY,
-    },
-  ];
-}
-
-function voices() {
-  const base = { builtin: true, voice: null, seed: null, createdAt: 1, updatedAt: 1 };
-  return [
-    {
-      ...base,
-      id: "mimi-official",
-      name: "咪咪娘",
-      gender: "female",
-      tagline: "清甜 · 灵动 · 猫系",
-      style:
-        "体现咪咪娘的声音：年轻灵动的少女声线，音色清甜柔软、明亮干净，带一点猫系慵懒和俏皮感；平时语速轻快自然，陪伴时柔和松弛，认真处理技术问题时吐字清晰利落，不要机械播音腔，不要过度幼态。",
-      seed: 9000127,
-      sampleText: "主人回来啦？今天想陪你聊点什么呀？",
-    },
-    {
-      ...base,
-      id: "yujie",
-      name: "御姐",
-      gender: "female",
-      tagline: "低沉 · 沙哑 · 慢",
-      style:
-        "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。",
-      sampleText: "晚上好，今天想聊点什么？",
-    },
-    {
-      ...base,
-      id: "loli",
-      name: "萝莉",
-      gender: "female",
-      tagline: "偏高 · 起伏明显 · 软萌",
-      style: "体现撒娇稚嫩的萝莉女声，音调偏高且起伏明显，营造出黏人、做作又刻意卖萌的听觉效果。",
-      sampleText: "哥哥，你今天怎么这么晚才来陪我聊天呀？",
-    },
-    {
-      ...base,
-      id: "gentle",
-      name: "温柔",
-      gender: "female",
-      tagline: "柔和 · 亲切 · 偏慢",
-      style: "体现温柔知性的成年女声，音色柔和干净，语气亲切自然，语速偏慢，像在耳边轻声聊天。",
-      sampleText: "别着急，慢慢说，我一直在听呢。",
-    },
   ];
 }
 
@@ -570,7 +404,6 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       updatedAt: now - 176,
       pinnedAt: null,
       workspaceId: null,
-      personaId: "mimi-official",
       voiceReplies: false,
       messages: conversation,
     },
@@ -580,7 +413,6 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       updatedAt: now - 86400,
       pinnedAt: null,
       workspaceId: null,
-      personaId: null,
       voiceReplies: false,
       messages: [],
     },
@@ -590,7 +422,6 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       updatedAt: now - 86400 * 2,
       pinnedAt: now - 86400 * 2 + 60,
       workspaceId: null,
-      personaId: null,
       voiceReplies: false,
       messages: [],
     },
@@ -633,7 +464,6 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       lastPage: page,
       reduceMotion: true,
       settingsVersion: 1,
-      defaultPersonaId: "mimi-official",
       activeVoiceId: "mimi-official",
       speechStyle:
         "体现咪咪娘的声音：年轻灵动的少女声线，音色清甜柔软、明亮干净，带一点猫系慵懒和俏皮感；平时语速轻快自然，陪伴时柔和松弛，认真处理技术问题时吐字清晰利落，不要机械播音腔，不要过度幼态。",
@@ -645,8 +475,6 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
     workspaces: [
       { path: "~/zhuo/mimi", name: "mimi", sortIndex: 0, pinnedAt: null },
     ],
-    personas: personas(),
-    voices: voices(),
     downloads: [],
     gateway: { running: true, port: 9000, baseUrl: "http://127.0.0.1:9000/v1", failure: null },
     metrics: { recent, samples, active, usage, liveTps: 41.6 },

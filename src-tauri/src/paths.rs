@@ -100,10 +100,6 @@ impl Paths {
         self.support.join("desktop-settings.json")
     }
 
-    pub fn personas_file(&self) -> PathBuf {
-        self.support.join("personas.json")
-    }
-
     pub fn voices_file(&self) -> PathBuf {
         self.support.join("voices.json")
     }
@@ -134,10 +130,6 @@ impl Paths {
         self.support.join("pasted-images")
     }
 
-    pub fn identity_images_dir(&self) -> PathBuf {
-        self.support.join("identity-images")
-    }
-
     pub fn ensure(&self) -> std::io::Result<()> {
         for dir in [
             &self.support,
@@ -146,7 +138,6 @@ impl Paths {
             &self.models_root(),
             &self.shared_models_dir(),
             &self.pasted_images_dir(),
-            &self.identity_images_dir(),
         ] {
             std::fs::create_dir_all(dir)?;
         }

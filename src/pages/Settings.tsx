@@ -4,15 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { convertFileSrc } from "@tauri-apps/api/core";
-
 import { Icon, type IconName } from "../components/Icon";
-import {
-  PersonaEditorModal,
-  resolvePersonaIcon,
-} from "../components/PersonaEditorModal";
-import { SwitcherList } from "../components/SwitcherList";
-import { VoiceEditorModal } from "../components/VoiceEditorModal";
 import {
   AppMark,
   Button,
@@ -20,28 +12,24 @@ import {
   Field,
   IconButton,
   Input,
-  LocalImage,
   Modal,
   Pill,
   Segmented,
   Select,
   Slider,
   Switch,
-  Tag,
   Textarea,
   cx,
 } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { accentPresets } from "../lib/accent";
 import {
-  DEFAULT_PERSONA_ID,
   DEFAULT_SETTINGS_VERSION,
   DEFAULT_SPEECH_STYLE,
   DEFAULT_VOICE_ID,
-  resolvePersonaId,
 } from "../lib/defaults";
 import { copyText } from "../lib/format";
-import type { Persona, Settings, TrayIconMode, VoicePreset } from "../lib/types";
+import type { Settings, TrayIconMode } from "../lib/types";
 import { EnginesPage } from "./Engines";
 import { GalleryPage } from "./Gallery";
 import { LogsPage } from "./Logs";
@@ -71,8 +59,6 @@ const sections = [
   { id: "source", label: "settings.navSource", icon: "globe" },
   { id: "interface", label: "settings.navInterface", icon: "link" },
   { id: "chat", label: "settings.navChat", icon: "chat" },
-  { id: "voice", label: "settings.navVoice", icon: "speaker" },
-  { id: "personas", label: "settings.navPersonas", icon: "persona" },
   { id: "about", label: "settings.navAbout", icon: "info" },
 ] as const;
 
@@ -98,8 +84,6 @@ const navGroups: Array<{
       { id: "source", label: "settings.navSource", icon: "globe" },
       { id: "interface", label: "settings.navInterface", icon: "link" },
       { id: "chat", label: "settings.navChat", icon: "chat" },
-      { id: "voice", label: "settings.navVoice", icon: "speaker" },
-      { id: "personas", label: "settings.navPersonas", icon: "persona" },
     ],
   },
   {
@@ -110,27 +94,17 @@ const navGroups: Array<{
   },
 ];
 
-const speechGroups = [
-  { id: "female", label: "settings.voiceGroupFemale" },
-  { id: "male", label: "settings.voiceGroupMale" },
-  { id: "other", label: "settings.voiceGroupOther" },
-] as const;
-
 export function SettingsPage() {
   const { t } = useTranslation();
   const settings = useApp((state) => state.snapshot?.settings);
   const enginesAll = useApp((state) => state.snapshot?.engines) ?? [];
   const gateway = useApp((state) => state.snapshot?.gateway);
-  const personas = useApp((state) => state.snapshot?.personas) ?? [];
-  const voices = useApp((state) => state.snapshot?.voices) ?? [];
   const supportDir = useApp((state) => state.snapshot?.supportDir) ?? "";
   const logsDir = useApp((state) => state.snapshot?.logsDir) ?? "";
   const version = useApp((state) => state.snapshot?.version) ?? "";
   const defaultEngine = useApp((state) => state.snapshot?.defaultEngine ?? null);
   const hardware = useApp((state) => state.snapshot?.hardware);
   const updateSettings = useApp((state) => state.updateSettings);
-  const setPage = useApp((state) => state.setPage);
-  const setComposerDraft = useApp((state) => state.setComposerDraft);
   const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
   const rawSection = useApp((state) => state.settingsSection);
@@ -144,18 +118,6 @@ export function SettingsPage() {
   const [fontPx, setFontPx] = useState(storedFontPx);
   const [fontDraft, setFontDraft] = useState(() => String(storedFontPx()));
   const [resetOpen, setResetOpen] = useState(false);
-  const [personaEditor, setPersonaEditor] = useState<{
-    open: boolean;
-    target: Persona | null;
-  }>({ open: false, target: null });
-  const [voiceEditor, setVoiceEditor] = useState<{
-    open: boolean;
-    target: VoicePreset | null;
-  }>({ open: false, target: null });
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [confirmVoiceDeleteId, setConfirmVoiceDeleteId] = useState<string | null>(
-    null,
-  );
 
   // draft 是全部分区共享的一份编辑副本，而保存或外部 settings://changed 都会换掉
   // settings 引用。这里只覆盖用户没改过的键：其它分区尚未保存的编辑不会被整体回退，
@@ -196,70 +158,8 @@ export function SettingsPage() {
 
   if (!settings || !draft || !gateway || !hardware) return null;
   const engines = enginesAll.filter((engine) => engine.installed);
-  const effectiveDefaultPersonaId = resolvePersonaId(
-    personas,
-    settings.defaultPersonaId,
-  );
-  const defaultPersona =
-    personas.find((item) => item.id === effectiveDefaultPersonaId) ?? null;
-  const selectedVoice =
-    voices.find(
-      (item) =>
-        item.id === draft.activeVoiceId &&
-        item.style.trim() === draft.speechStyle.trim(),
-    ) ??
-    voices.find((item) => item.style.trim() === draft.speechStyle.trim()) ??
-    null;
   const gatewayBase =
     gateway.baseUrl || `http://127.0.0.1:${settings.gatewayPort}/v1`;
-
-  const syncPersonas = (list: Persona[]) => {
-    const current = useApp.getState().snapshot;
-    if (current) {
-      useApp.setState({ snapshot: { ...current, personas: list } });
-    }
-  };
-
-  const syncVoices = (list: VoicePreset[]) => {
-    const current = useApp.getState().snapshot;
-    if (current) {
-      useApp.setState({ snapshot: { ...current, voices: list } });
-    }
-  };
-
-  const restoreBuiltinPersonas = async () => {
-    const before = personas.length;
-    try {
-      const list = await api.restoreBuiltinPersonas();
-      syncPersonas(list);
-      const restored = list.length - before;
-      toast(
-        "success",
-        restored > 0
-          ? t("settings.personaRestoreDone", { count: restored })
-          : t("settings.personaRestoreComplete"),
-      );
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
-  };
-
-  const restoreBuiltinVoices = async () => {
-    const before = voices.length;
-    try {
-      const list = await api.restoreBuiltinVoices();
-      syncVoices(list);
-      const restored = list.length - before;
-      toast(
-        "success",
-        restored > 0
-          ? t("settings.voiceRestoreDone", { count: restored })
-          : t("settings.voiceRestoreComplete"),
-      );
-    } catch (error) {
-      toast("error", errorMessage(error));
-    }
-  };
 
   const save = async (patch: Partial<Settings>, label = t("settings.saved")) => {
     try {
@@ -884,25 +784,7 @@ export function SettingsPage() {
               </SettingsCard>
 
               <SettingsCard>
-                <SettingRow
-                  title={t("settings.personaPresets")}
-                  detail={
-                    defaultPersona
-                      ? t("settings.defaultPersonaOn", { name: defaultPersona.name })
-                      : t("settings.defaultPersonaDetail")
-                  }
-                  control={
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      icon="persona"
-                      onClick={() => setSection("personas")}
-                    >
-                      {t("settings.managePersonas")}
-                    </Button>
-                  }
-                />
-                <div className="mt-4 flex justify-end gap-1.5 border-t border-line/70 pt-4">
+                <div className="flex justify-end gap-1.5">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -945,443 +827,6 @@ export function SettingsPage() {
                   </Button>
                 </div>
               </SettingsCard>
-            </div>
-          ) : null}
-
-          {section === "voice" ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <SectionTitle
-                  title={t("settings.voice")}
-                  detail={t("settings.voiceDetail")}
-                />
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="restore"
-                    onClick={() => void restoreBuiltinVoices()}
-                  >
-                    {t("settings.restoreBuiltin")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="spark"
-                    onClick={() => {
-                      setComposerDraft(t("settings.voiceCraftDraft"));
-                      setPage("chat");
-                      window.setTimeout(
-                        () => window.dispatchEvent(new Event("mimi:focus-composer")),
-                        90,
-                      );
-                    }}
-                  >
-                    {t("settings.aiCraft")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon="plus"
-                    onClick={() => setVoiceEditor({ open: true, target: null })}
-                  >
-                    {t("settings.newVoice")}
-                  </Button>
-                </div>
-              </div>
-              <SettingsCard>
-                <SwitcherList
-                  label={t("settings.voicePresets")}
-                  listClassName=""
-                  groups={speechGroups.map((group) => ({
-                    key: group.id,
-                    name: t(group.label),
-                    rows: voices
-                      .filter((preset) => preset.gender === group.id)
-                      .map((preset) => {
-                        const active =
-                          (draft.activeVoiceId
-                            ? draft.activeVoiceId === preset.id
-                            : draft.speechStyle.trim() === preset.style.trim()) &&
-                          draft.speechStyle.trim() === preset.style.trim();
-                        const metaParts = [
-                          preset.builtin
-                            ? t("settings.builtin")
-                            : t("settings.custom"),
-                          preset.seed ? `seed ${preset.seed}` : null,
-                        ].filter(Boolean) as string[];
-                        return {
-                          key: preset.id,
-                          label: preset.name,
-                          meta: metaParts.length ? (
-                            <span className="num shrink-0 text-[10px] text-ink3">
-                              {metaParts.join(" · ")}
-                            </span>
-                          ) : undefined,
-                          selected: active,
-                          onSelect: () =>
-                            setDraft({
-                              ...draft,
-                              speechStyle: preset.style,
-                              activeVoiceId: preset.id,
-                            }),
-                          actions: (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setVoiceEditor({ open: true, target: preset })
-                                }
-                                className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] text-ink3 opacity-75 transition-colors hover:bg-well hover:text-ink"
-                              >
-                                {t("settings.edit")}
-                              </button>
-                              {!preset.builtin ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (confirmVoiceDeleteId !== preset.id) {
-                                      setConfirmVoiceDeleteId(preset.id);
-                                      return;
-                                    }
-                                    setConfirmVoiceDeleteId(null);
-                                    void api
-                                      .deleteVoice(preset.id)
-                                      .then((list) => {
-                                        syncVoices(list);
-                                        if (draft.activeVoiceId === preset.id) {
-                                          setDraft({
-                                            ...draft,
-                                            activeVoiceId: null,
-                                          });
-                                        }
-                                        toast(
-                                          "success",
-                                          t("settings.voiceDeleted", { name: preset.name }),
-                                        );
-                                      })
-                                      .catch((error) =>
-                                        toast("error", errorMessage(error)),
-                                      );
-                                  }}
-                                  className={cx(
-                                    "shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
-                                    confirmVoiceDeleteId === preset.id
-                                      ? "text-bad"
-                                      : "text-ink3 opacity-75 hover:text-ink",
-                                  )}
-                                >
-                                  {confirmVoiceDeleteId === preset.id
-                                    ? t("settings.confirmDelete")
-                                    : t("settings.delete")}
-                                </button>
-                              ) : null}
-                            </>
-                          ),
-                        };
-                      }),
-                  }))}
-                />
-              </SettingsCard>
-              <SettingsCard>
-                <Field
-                  label={t("settings.voiceStyle")}
-                  hint={t("settings.voiceStyleHint")}
-                >
-                  <Textarea
-                    rows={4}
-                    value={draft.speechStyle}
-                    placeholder={t("settings.voiceStylePlaceholder")}
-                    onChange={(event) => {
-                      const nextStyle = event.target.value;
-                      const matched = voices.find(
-                        (item) => item.style.trim() === nextStyle.trim(),
-                      );
-                      setDraft({
-                        ...draft,
-                        speechStyle: nextStyle,
-                        activeVoiceId: matched?.id ?? null,
-                      });
-                    }}
-                  />
-                </Field>
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/70 pt-4">
-                  <VoiceAuditionButton
-                    style={draft.speechStyle}
-                    voice={selectedVoice?.voice ?? null}
-                    seed={selectedVoice?.seed ?? null}
-                    sampleText={selectedVoice?.sampleText ?? null}
-                  />
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        const fallback =
-                          voices.find((item) => item.id === DEFAULT_VOICE_ID)
-                            ?.style ?? DEFAULT_SPEECH_STYLE;
-                        setDraft({
-                          ...draft,
-                          speechStyle: fallback,
-                          activeVoiceId: DEFAULT_VOICE_ID,
-                        });
-                      }}
-                    >
-                      {t("settings.restoreDefaults")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() =>
-                        void save({
-                          speechStyle: draft.speechStyle,
-                          activeVoiceId: selectedVoice?.id ?? null,
-                        })
-                      }
-                    >
-                      {t("settings.saveVoice")}
-                    </Button>
-                  </div>
-                </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-ink3">
-                  {t("settings.voiceNote")}
-                </p>
-              </SettingsCard>
-            </div>
-          ) : null}
-
-          {section === "personas" ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <SectionTitle
-                  title={t("settings.personaPresets")}
-                  detail={t("settings.personaPresetsDetail")}
-                />
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="restore"
-                    onClick={() => void restoreBuiltinPersonas()}
-                  >
-                    {t("settings.restoreBuiltin")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="spark"
-                    onClick={() => {
-                      setComposerDraft(t("settings.personaCraftDraft"));
-                      setPage("chat");
-                      window.setTimeout(
-                        () => window.dispatchEvent(new Event("mimi:focus-composer")),
-                        90,
-                      );
-                    }}
-                  >
-                    {t("settings.aiCraft")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon="plus"
-                    onClick={() => setPersonaEditor({ open: true, target: null })}
-                  >
-                    {t("settings.newPersona")}
-                  </Button>
-                </div>
-              </div>
-
-              <SettingsCard>
-                <SettingRow
-                  title={t("settings.defaultPersona")}
-                  detail={t("settings.defaultPersonaDetail")}
-                  control={
-                    <Select
-                      value={effectiveDefaultPersonaId}
-                      onChange={(value) =>
-                        void save(
-                          { defaultPersonaId: value },
-                          t("settings.defaultPersonaUpdated"),
-                        )
-                      }
-                      options={personas.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                      }))}
-                      menuWidth={220}
-                    />
-                  }
-                />
-              </SettingsCard>
-
-              <div className="space-y-2.5">
-                {personas.map((item) => {
-                  const isDefault = effectiveDefaultPersonaId === item.id;
-                  const confirming = confirmDeleteId === item.id;
-                  const avatarPath = item.identity?.referenceImages?.[0] ?? null;
-                  const paramSummary = [
-                    item.thinkingMode === "off"
-                      ? t("settings.thinkingOff")
-                      : item.thinkingMode === "on"
-                        ? t("settings.thinkingOn", { effort: item.reasoningEffort ?? "medium" })
-                        : null,
-                    item.temperature !== null ? t("settings.temperatureValue", { value: item.temperature.toFixed(2) }) : null,
-                    item.presencePenalty !== null
-                      ? t("settings.presencePenaltyValue", { value: item.presencePenalty.toFixed(2) })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={cx(
-                        "settings-card rounded-[14px] p-4 transition-colors",
-                        isDefault && "ring-1 ring-accent-line/70 bg-accent-soft/15 dark:bg-accent-soft/10",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          {avatarPath ? (
-                            <div className="mt-0.5 h-8 w-8 shrink-0 overflow-hidden rounded-[9px] border border-line bg-well">
-                              <LocalImage
-                                path={avatarPath}
-                                className="h-full w-full object-cover object-top"
-                              />
-                            </div>
-                          ) : (
-                            <span
-                              className={cx(
-                                "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]",
-                                isDefault
-                                  ? "bg-accent-soft text-accent"
-                                  : "bg-well text-ink2",
-                              )}
-                            >
-                              <Icon name={resolvePersonaIcon(item.icon)} size={15} />
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13.5px] font-semibold text-ink">
-                                {item.name}
-                              </span>
-                              {isDefault ? <Tag>{t("settings.default")}</Tag> : null}
-                              {item.builtin ? <Tag>{t("settings.builtin")}</Tag> : null}
-                              {item.identity?.name && item.identity.name !== item.name ? (
-                                <Tag>{item.identity.name}</Tag>
-                              ) : null}
-                              {item.identity?.referenceImages?.length ? (
-                                <Tag>{t("settings.imageCount", { count: item.identity.referenceImages.length })}</Tag>
-                              ) : null}
-                              {item.identity?.imageSeed ? (
-                                <span className="font-mono text-[10.5px] text-ink3">
-                                  seed {item.identity.imageSeed}
-                                </span>
-                              ) : null}
-                              {paramSummary ? (
-                                <span className="font-mono text-[10.5px] text-ink3">
-                                  {paramSummary}
-                                </span>
-                              ) : null}
-                            </div>
-                            {item.tagline ? (
-                              <div className="mt-0.5 text-[12px] text-ink2">
-                                {item.tagline}
-                              </div>
-                            ) : null}
-                            {item.systemPrompt ? (
-                              <div className="mt-1.5 line-clamp-2 text-[11.5px] leading-4.5 text-ink3">
-                                {item.systemPrompt}
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          {!isDefault ? (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() =>
-                                void save(
-                                  { defaultPersonaId: item.id },
-                                  t("settings.defaultSet", { name: item.name }),
-                                )
-                              }
-                            >
-                              {t("settings.setDefault")}
-                            </Button>
-                          ) : null}
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            onClick={() => setPersonaEditor({ open: true, target: item })}
-                          >
-                            {t("settings.edit")}
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => {
-                              void api
-                                .duplicatePersona(item.id)
-                                .then((list) => {
-                                  syncPersonas(list);
-                                  toast("success", t("settings.personaDuplicated", { name: item.name }));
-                                })
-                                .catch((error) => toast("error", errorMessage(error)));
-                            }}
-                          >
-                            {t("settings.duplicate")}
-                          </Button>
-                          {item.builtin ? (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => {
-                                void api
-                                  .resetPersona(item.id)
-                                  .then((list) => {
-                                    syncPersonas(list);
-                                    toast("success", t("settings.personaRestored", { name: item.name }));
-                                  })
-                                  .catch((error) => toast("error", errorMessage(error)));
-                              }}
-                            >
-                              {t("settings.restoreDefaults")}
-                            </Button>
-                          ) : null}
-                          {!item.builtin ? (
-                            <Button
-                              size="xs"
-                              variant={confirming ? "danger" : "ghost"}
-                              onClick={() => {
-                                if (!confirming) {
-                                  setConfirmDeleteId(item.id);
-                                  return;
-                                }
-                                setConfirmDeleteId(null);
-                                void api
-                                  .deletePersona(item.id)
-                                  .then((list) => {
-                                    syncPersonas(list);
-                                    toast("success", t("settings.personaDeleted", { name: item.name }));
-                                  })
-                                  .catch((error) => toast("error", errorMessage(error)));
-                              }}
-                            >
-                              {confirming ? t("settings.confirmDelete") : t("settings.delete")}
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           ) : null}
 
@@ -1478,7 +923,6 @@ export function SettingsPage() {
                   systemPrompt: "",
                   autoStartEngine: false,
                   settingsVersion: DEFAULT_SETTINGS_VERSION,
-                  defaultPersonaId: DEFAULT_PERSONA_ID,
                   activeVoiceId: DEFAULT_VOICE_ID,
                   speechStyle: DEFAULT_SPEECH_STYLE,
                 };
@@ -1497,41 +941,6 @@ export function SettingsPage() {
         </p>
       </Modal>
 
-      <PersonaEditorModal
-        open={personaEditor.open}
-        onClose={() => setPersonaEditor({ open: false, target: null })}
-        persona={personaEditor.target}
-        settings={settings}
-      />
-
-      <VoiceEditorModal
-        open={voiceEditor.open}
-        onClose={() => setVoiceEditor({ open: false, target: null })}
-        preset={voiceEditor.target}
-        onSaved={(list, saved) => {
-          const target = voiceEditor.target;
-          if (
-            target &&
-            !list.some((item) => item.id === target.id) &&
-            draft.activeVoiceId === target.id
-          ) {
-            setDraft((prev) =>
-              prev ? { ...prev, activeVoiceId: null } : prev,
-            );
-          }
-          if (saved && (!target || draft.activeVoiceId === saved.id)) {
-            setDraft((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    speechStyle: saved.style,
-                    activeVoiceId: saved.id,
-                  }
-                : prev,
-            );
-          }
-        }}
-      />
     </div>
   );
 }
@@ -1556,89 +965,6 @@ function SectionTitle({ title, detail }: { title: string; detail: string }) {
       <div className="text-[13.5px] font-semibold text-ink">{title}</div>
       <div className="mt-0.5 text-[11.5px] leading-4 text-ink3">{detail}</div>
     </div>
-  );
-}
-
-function VoiceAuditionButton({
-  style,
-  voice,
-  seed,
-  sampleText,
-}: {
-  style: string;
-  voice?: string | null;
-  seed?: number | null;
-  sampleText?: string | null;
-}) {
-  const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
-  const [busy, setBusy] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const signature = `${style}\0${voice ?? ""}\0${seed ?? ""}\0${sampleText ?? ""}`;
-  const signatureRef = useRef(signature);
-  signatureRef.current = signature;
-
-  // A new preset or an edited description must not reuse the previous clip:
-  // the player below otherwise just replays the old audio on the next click.
-  useEffect(() => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlaying(false);
-  }, [style, voice, seed, sampleText]);
-
-  useEffect(
-    () => () => {
-      audioRef.current?.pause();
-      audioRef.current = null;
-    },
-    [],
-  );
-
-  const toggle = async () => {
-    const audio = audioRef.current;
-    if (audio) {
-      if (audio.paused) {
-        void audio.play().catch(() => toast("error", t("settings.auditionFailed")));
-      } else {
-        audio.pause();
-      }
-      return;
-    }
-    setBusy(true);
-    const requested = signature;
-    try {
-      const path = await api.synthesizeSpeech({
-        text: sampleText?.trim() || "晚上好，今天想聊点什么？",
-        instructions: style.trim() || null,
-        voice: voice ?? null,
-        seed: seed ?? null,
-      });
-      // The user may have picked another preset while this render was queued.
-      if (signatureRef.current !== requested) return;
-      const next = new Audio(convertFileSrc(path));
-      next.addEventListener("play", () => setPlaying(true));
-      next.addEventListener("pause", () => setPlaying(false));
-      next.addEventListener("ended", () => setPlaying(false));
-      audioRef.current = next;
-      await next.play();
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      icon={playing ? "pause" : "speaker"}
-      disabled={busy}
-      onClick={() => void toggle()}
-    >
-      {busy ? t("settings.generating") : playing ? t("settings.pauseAudition") : t("settings.audition")}
-    </Button>
   );
 }
 

@@ -53,7 +53,6 @@ pub struct Settings {
     pub chat_column_width: f64,
     pub last_page: String,
     pub reduce_motion: bool,
-    pub default_persona_id: Option<String>,
     pub active_voice_id: Option<String>,
     /// VoiceDesign instructions for the default spoken voice. Empty falls back
     /// to [`DEFAULT_SPEECH_STYLE`].
@@ -89,7 +88,6 @@ impl Default for Settings {
             chat_column_width: 780.0,
             last_page: "overview".into(),
             reduce_motion: false,
-            default_persona_id: Some(crate::personas::DEFAULT_PERSONA_ID.into()),
             active_voice_id: Some(crate::voices::DEFAULT_VOICE_ID.into()),
             speech_style: DEFAULT_SPEECH_STYLE.into(),
         }
@@ -179,13 +177,6 @@ impl Settings {
             "modelScope" => "modelScope".into(),
             _ => "huggingFace".into(),
         };
-        self.default_persona_id = self
-            .default_persona_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .map(ToString::to_string)
-            .or_else(|| Some(crate::personas::DEFAULT_PERSONA_ID.into()));
         self.active_voice_id = self
             .active_voice_id
             .as_deref()
@@ -311,10 +302,6 @@ mod tests {
         assert_eq!(legacy.presence_penalty, 0.0);
         assert_eq!(legacy.repetition_penalty, 1.0);
         assert_eq!(
-            legacy.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
-        assert_eq!(
             legacy.active_voice_id.as_deref(),
             Some(crate::voices::DEFAULT_VOICE_ID)
         );
@@ -396,38 +383,6 @@ mod tests {
     }
 
     #[test]
-    fn default_persona_id_always_falls_back_to_mimi() {
-        let defaults = Settings::default();
-        assert_eq!(
-            defaults.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
-
-        let legacy: Settings = serde_json::from_str(r#"{"temperature":0.8}"#).unwrap();
-        assert_eq!(
-            legacy.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
-
-        let mut blank = Settings {
-            default_persona_id: Some("   ".into()),
-            ..Default::default()
-        };
-        blank.clamp();
-        assert_eq!(
-            blank.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
-
-        let mut valid = Settings {
-            default_persona_id: Some(" casual-friend ".into()),
-            ..Default::default()
-        };
-        valid.clamp();
-        assert_eq!(valid.default_persona_id.as_deref(), Some("casual-friend"));
-    }
-
-    #[test]
     fn active_voice_id_defaults_to_mimi_and_clamps_blank() {
         let defaults = Settings::default();
         assert_eq!(
@@ -459,17 +414,12 @@ mod tests {
     #[test]
     fn legacy_defaults_migrate_once_and_custom_choices_survive() {
         let legacy = serde_json::json!({
-            "defaultPersonaId": null,
             "activeVoiceId": "yujie",
             "speechStyle": LEGACY_DEFAULT_SPEECH_STYLE,
             "settingsVersion": 0,
         });
         let mut migrated: Settings = serde_json::from_value(legacy).unwrap();
         migrated.clamp();
-        assert_eq!(
-            migrated.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
         assert_eq!(
             migrated.active_voice_id.as_deref(),
             Some(crate::voices::DEFAULT_VOICE_ID)
@@ -485,14 +435,12 @@ mod tests {
         assert_eq!(migrated.speech_style, LEGACY_DEFAULT_SPEECH_STYLE);
 
         let legacy_custom = serde_json::json!({
-            "defaultPersonaId": "casual-friend",
             "activeVoiceId": "loli",
             "speechStyle": "萝莉音色",
             "settingsVersion": 0,
         });
         let mut custom: Settings = serde_json::from_value(legacy_custom).unwrap();
         custom.clamp();
-        assert_eq!(custom.default_persona_id.as_deref(), Some("casual-friend"));
         assert_eq!(custom.active_voice_id.as_deref(), Some("loli"));
         assert_eq!(custom.speech_style, "萝莉音色");
     }
@@ -502,7 +450,6 @@ mod tests {
         let paths = temp_paths();
         std::fs::create_dir_all(&paths.support).unwrap();
         let legacy = serde_json::json!({
-            "defaultPersonaId": null,
             "activeVoiceId": "yujie",
             "speechStyle": LEGACY_DEFAULT_SPEECH_STYLE,
             "assistantIdentity": {
@@ -518,10 +465,6 @@ mod tests {
         .unwrap();
 
         let store = SettingsStore::load(&paths);
-        assert_eq!(
-            store.value.default_persona_id.as_deref(),
-            Some(crate::personas::DEFAULT_PERSONA_ID)
-        );
         assert_eq!(
             store.value.active_voice_id.as_deref(),
             Some(crate::voices::DEFAULT_VOICE_ID)

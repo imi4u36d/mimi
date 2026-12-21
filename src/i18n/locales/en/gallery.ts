@@ -22,9 +22,5 @@ export default {
   prevItem: "Previous",
   nextItem: "Next",
   // Actions
-  currentPersona: "current persona",
-  identitySet: "Set as the portrait of “{{target}}”",
-  saving: "Saving…",
-  setPortrait: "Set as portrait",
   showFile: "Show file",
 };

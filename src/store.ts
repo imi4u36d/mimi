@@ -19,12 +19,10 @@ import type {
   LogLine,
   MetricsSnapshot,
   PageId,
-  Persona,
   RuntimeView,
   Settings,
   ToolActivity,
   ToolCall,
-  VoicePreset,
   Workspace,
 } from "./lib/types";
 
@@ -62,7 +60,6 @@ interface Payloads {
     threadId: string;
     turnId: string;
     workspaceId?: string | null;
-    personaId?: string | null;
     voiceReplies?: boolean;
     title?: string;
     user: ChatMessage;
@@ -117,8 +114,6 @@ interface Payloads {
   "engine://active": { engineId: string };
   "tray://copy-gateway": string;
   "metrics://live": { liveTps: number; active: number };
-  "personas://changed": Persona[];
-  "voices://changed": VoicePreset[];
 }
 
 interface AppStore {
@@ -164,12 +159,7 @@ interface AppStore {
   setFullscreenMode: (mode: FullscreenMode) => void;
   setActiveWorkspaceId: (id: string | null) => void;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
-  send: (
-    text: string,
-    images?: string[],
-    personaId?: string | null,
-    voiceReplies?: boolean,
-  ) => Promise<boolean>;
+  send: (text: string, images?: string[], voiceReplies?: boolean) => Promise<boolean>;
   generateVideo: (prompt: string, images?: string[]) => Promise<boolean>;
   stop: (turnId: string) => Promise<void>;
   toast: (kind: Toast["kind"], message: string) => void;
@@ -772,7 +762,6 @@ export const useApp = create<AppStore>((set, get) => ({
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: payload.workspaceId ?? null,
-                personaId: payload.personaId ?? null,
                 voiceReplies: payload.voiceReplies ?? false,
                 messages: [payload.user, payload.assistant],
               },
@@ -1043,16 +1032,6 @@ export const useApp = create<AppStore>((set, get) => ({
         // 后端只在没有活跃请求时发 0，且每 200ms 才发一次；引擎已停就清掉。
         if (active === 0) set({ liveDecodeTps: null });
       }),
-      on<Payloads["personas://changed"]>("personas://changed", (personas) => {
-        const { snapshot } = get();
-        if (!snapshot) return;
-        set({ snapshot: { ...snapshot, personas } });
-      }),
-      on<Payloads["voices://changed"]>("voices://changed", (voices) => {
-        const { snapshot } = get();
-        if (!snapshot) return;
-        set({ snapshot: { ...snapshot, voices } });
-      }),
     ]);
     const eventFailure = listeners.find(
       (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -1280,7 +1259,7 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  send: async (text, images = [], personaId, voiceReplies) => {
+  send: async (text, images = [], voiceReplies) => {
     const { snapshot, selectedEngine, selectedModel, activeWorkspaceId } = get();
     if (!snapshot || !selectedEngine) {
       get().toast("warning", i18n.t("app.needEngine"));
@@ -1302,7 +1281,6 @@ export const useApp = create<AppStore>((set, get) => ({
         text,
         images,
         workspaceId,
-        personaId: personaId ?? null,
         voiceReplies,
       });
       const current = get().snapshot;
@@ -1315,7 +1293,6 @@ export const useApp = create<AppStore>((set, get) => ({
               thread.id === receipt.threadId
                 ? {
                     ...thread,
-                    personaId: receipt.personaId ?? thread.personaId ?? null,
                     voiceReplies: voiceReplies ?? thread.voiceReplies,
                     messages: appendMessage(
                       appendMessage(thread.messages, receipt.user),
@@ -1331,7 +1308,6 @@ export const useApp = create<AppStore>((set, get) => ({
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: receipt.workspaceId ?? workspaceId ?? null,
-                personaId: receipt.personaId ?? personaId ?? null,
                 voiceReplies: voiceReplies ?? false,
                 messages: [receipt.user, receipt.assistant],
               },
@@ -1418,7 +1394,6 @@ export const useApp = create<AppStore>((set, get) => ({
                 updatedAt: Date.now() / 1000,
                 pinnedAt: null,
                 workspaceId: receipt.workspaceId ?? workspaceId ?? null,
-                personaId: receipt.personaId ?? null,
                 voiceReplies: false,
                 messages: [receipt.user, receipt.assistant],
               },

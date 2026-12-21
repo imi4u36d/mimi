@@ -142,7 +142,7 @@ Credentials come from `.../MIMI/control.json`; `MIMI_CONTROL_URL` and `MIMI_CONT
 
 **Mimi (咪咪娘)** is MIMI's official catgirl mascot guarding `127.0.0.1:9000` — cream-to-peach hair with a glowing golden lightning hairpin, cozy and slightly tsundere, yet fiercely protective of your local weights and privacy.
 
-She is bundled as the default built-in persona (`咪咪娘`), with the key visual as her default portrait reference and a matching default voice. See [docs/mascot.md](docs/mascot.md) for the key visual, character turnaround sheet, expression sheet, design spec, and system prompt.
+The app speaks with her matching built-in voice for voice replies and read-aloud. See [docs/mascot.md](docs/mascot.md) for the key visual, character turnaround sheet, expression sheet, design spec, and system prompt.
 
 <br clear="right" />
 

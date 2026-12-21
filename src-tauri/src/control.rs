@@ -416,7 +416,6 @@ async fn chat_send(
         body.text,
         body.images,
         body.workspace_id,
-        None,
         body.voice_replies,
     )
     .await
