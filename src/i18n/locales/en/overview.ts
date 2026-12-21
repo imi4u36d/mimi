@@ -58,6 +58,7 @@ export default {
   colTtft: "TTFT",
   colDecode: "Decode",
   colContext: "Context",
+  colDuration: "Duration",
   colTime: "Time",
   filterAll: "All",
   filterChat: "Chat",

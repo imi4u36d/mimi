@@ -58,6 +58,7 @@ export default {
   colTtft: "首字",
   colDecode: "解码",
   colContext: "上下文",
+  colDuration: "耗时",
   colTime: "时间",
   filterAll: "全部",
   filterChat: "对话",
