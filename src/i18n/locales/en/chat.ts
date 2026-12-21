@@ -72,7 +72,6 @@ export default {
   persona: "Persona",
   defaultTag: "Default",
   thinkingOffTag: "Thinking off",
-  customPersona: "Custom persona preset",
   editPersonaTitle: "Edit “{{name}}”",
   editPersonaAria: "Edit {{name}}",
   newPersona: "New persona",
@@ -135,6 +134,5 @@ export default {
   generationParamsEllipsis: "Generation params…",
   modelThinkingAria: "Model and thinking level: {{model}}, {{level}}",
   modelThinkingDialog: "Model and thinking level",
-  localModelCount: "{{count}} local models",
   manageModels: "Manage models & engines",
 };

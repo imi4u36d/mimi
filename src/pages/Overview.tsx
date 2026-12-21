@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
+import { SwitcherList } from "../components/SwitcherList";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import { Icon } from "../components/Icon";
 import {
@@ -614,95 +615,57 @@ export function OverviewPage() {
                           right: modelMenuAnchor.right,
                         }}
                       >
-                        <div className="px-2 pb-1 pt-0.5 text-[10.5px] font-medium tracking-[0.04em] text-ink3">
-                          {t("overview.switchTo")}
-                        </div>
-                        <div className="max-h-[320px] overflow-y-auto">
-                          {modelGroups.length === 0 ? (
+                        <SwitcherList
+                          label={t("overview.switchTo")}
+                          groups={modelGroups.map((group) => {
+                            const isCurrentEngine = group.engine.id === engine?.id;
+                            return {
+                              key: group.engine.id,
+                              icon: (
+                                <EngineMark
+                                  engine={group.engine.id}
+                                  accent={group.engine.accent}
+                                  size={12}
+                                />
+                              ),
+                              name: group.engine.name,
+                              badge: isCurrentEngine
+                                ? t("overview.current")
+                                : undefined,
+                              rows: group.models.map((row) => {
+                                const active = isCurrentEngine && row.id === model;
+                                const switching =
+                                  switchingModel?.engineId === group.engine.id &&
+                                  switchingModel.model === row.id;
+                                return {
+                                  key: row.id,
+                                  label: displayModel(row.id),
+                                  meta: row.quantization ? (
+                                    <span className="num shrink-0 text-[10px] text-ink3">
+                                      {row.quantization}
+                                    </span>
+                                  ) : undefined,
+                                  selected: active,
+                                  note: switching ? (
+                                    <span className="shrink-0 text-[10px] text-ink3">
+                                      {t("overview.switching")}
+                                    </span>
+                                  ) : undefined,
+                                  disabled: Boolean(switchingModel),
+                                  onSelect: () => {
+                                    setModelMenuOpen(false);
+                                    void switchModel(group.engine.id, row.id);
+                                  },
+                                };
+                              }),
+                            };
+                          })}
+                          empty={
                             <div className="px-2 py-2 text-[11.5px] text-ink3">
                               {t("overview.noChatModels")}
                             </div>
-                          ) : (
-                            modelGroups.map((group, index) => {
-                              const isCurrentEngine =
-                                group.engine.id === engine?.id;
-                              return (
-                                <div
-                                  key={group.engine.id}
-                                  className={cx(
-                                    "pb-0.5",
-                                    index > 0 &&
-                                      "mt-0.5 border-t border-line/70 pt-0.5",
-                                  )}
-                                >
-                                  <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-medium text-ink3">
-                                    <EngineMark
-                                      engine={group.engine.id}
-                                      accent={group.engine.accent}
-                                      size={12}
-                                    />
-                                    <span className="truncate">
-                                      {group.engine.name}
-                                    </span>
-                                    {isCurrentEngine ? (
-                                      <span className="ml-auto shrink-0 rounded-[5px] bg-well px-1.5 py-px text-[9.5px]">
-                                        {t("overview.current")}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  {group.models.map((row) => {
-                                    const active =
-                                      isCurrentEngine && row.id === model;
-                                    const switching =
-                                      switchingModel?.engineId ===
-                                        group.engine.id &&
-                                      switchingModel.model === row.id;
-                                    return (
-                                      <button
-                                        key={`${group.engine.id}:${row.id}`}
-                                        type="button"
-                                        disabled={Boolean(switchingModel)}
-                                        onClick={() => {
-                                          setModelMenuOpen(false);
-                                          void switchModel(
-                                            group.engine.id,
-                                            row.id,
-                                          );
-                                        }}
-                                        className={cx(
-                                          "flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[12px] transition-colors duration-150",
-                                          active
-                                            ? "bg-accent-soft text-accent"
-                                            : "text-ink2 hover:bg-well/70 hover:text-ink",
-                                        )}
-                                      >
-                                        <span className="min-w-0 flex-1 truncate">
-                                          {displayModel(row.id)}
-                                        </span>
-                                        {row.quantization ? (
-                                          <span className="num shrink-0 text-[10px] text-ink3">
-                                            {row.quantization}
-                                          </span>
-                                        ) : null}
-                                        {switching ? (
-                                          <span className="shrink-0 text-[10px] text-ink3">
-                                            {t("overview.switching")}
-                                          </span>
-                                        ) : active ? (
-                                          <Icon
-                                            name="check"
-                                            size={11}
-                                            className="shrink-0"
-                                          />
-                                        ) : null}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
+                          }
+                        />
                       </div>
                     </>,
                     document.body,

@@ -11,6 +11,7 @@ import {
   PersonaEditorModal,
   resolvePersonaIcon,
 } from "../components/PersonaEditorModal";
+import { SwitcherList } from "../components/SwitcherList";
 import { VoiceEditorModal } from "../components/VoiceEditorModal";
 import {
   AppMark,
@@ -989,129 +990,98 @@ export function SettingsPage() {
                 </div>
               </div>
               <SettingsCard>
-                <span className="mb-2.5 block text-[11.5px] font-medium text-ink2">{t("settings.voicePresets")}</span>
-                {speechGroups.map((group) => {
-                  const groupItems = voices.filter(
-                    (preset) => preset.gender === group.id,
-                  );
-                  if (groupItems.length === 0) return null;
-                  return (
-                    <div key={group.id} className="mb-3.5 last:mb-0">
-                      <span className="mb-1.5 block text-[10.5px] font-medium text-ink3">
-                        {t(group.label)}
-                      </span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {groupItems.map((preset) => {
-                          const active =
-                            (draft.activeVoiceId
-                              ? draft.activeVoiceId === preset.id
-                              : draft.speechStyle.trim() === preset.style.trim()) &&
-                            draft.speechStyle.trim() === preset.style.trim();
-                          return (
-                            <div
-                              key={preset.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() =>
-                                setDraft({
-                                  ...draft,
-                                  speechStyle: preset.style,
-                                  activeVoiceId: preset.id,
-                                })
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter" || event.key === " ") {
-                                  event.preventDefault();
-                                  setDraft({
-                                    ...draft,
-                                    speechStyle: preset.style,
-                                    activeVoiceId: preset.id,
-                                  });
+                <SwitcherList
+                  label={t("settings.voicePresets")}
+                  listClassName=""
+                  groups={speechGroups.map((group) => ({
+                    key: group.id,
+                    name: t(group.label),
+                    rows: voices
+                      .filter((preset) => preset.gender === group.id)
+                      .map((preset) => {
+                        const active =
+                          (draft.activeVoiceId
+                            ? draft.activeVoiceId === preset.id
+                            : draft.speechStyle.trim() === preset.style.trim()) &&
+                          draft.speechStyle.trim() === preset.style.trim();
+                        const metaParts = [
+                          preset.builtin
+                            ? t("settings.builtin")
+                            : t("settings.custom"),
+                          preset.seed ? `seed ${preset.seed}` : null,
+                        ].filter(Boolean) as string[];
+                        return {
+                          key: preset.id,
+                          label: preset.name,
+                          meta: metaParts.length ? (
+                            <span className="num shrink-0 text-[10px] text-ink3">
+                              {metaParts.join(" · ")}
+                            </span>
+                          ) : undefined,
+                          selected: active,
+                          onSelect: () =>
+                            setDraft({
+                              ...draft,
+                              speechStyle: preset.style,
+                              activeVoiceId: preset.id,
+                            }),
+                          actions: (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVoiceEditor({ open: true, target: preset })
                                 }
-                              }}
-                              className={cx(
-                                "group cursor-pointer rounded-[11px] border px-3.5 py-2.5 text-left transition-colors",
-                                active
-                                  ? "border-accent-line bg-accent-soft/55 ring-1 ring-accent-line/35"
-                                  : "border-line/75 bg-well/35 hover:border-line-strong hover:bg-well/70 dark:bg-white/[0.025] dark:hover:bg-white/[0.05]",
-                              )}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                  <span className="text-[12.5px] font-medium text-ink">
-                                    {preset.name}
-                                  </span>
-                                  <Tag>{preset.builtin ? t("settings.builtin") : t("settings.custom")}</Tag>
-                                  {preset.seed ? (
-                                    <span className="font-mono text-[10px] text-ink3">
-                                      seed {preset.seed}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      setVoiceEditor({ open: true, target: preset });
-                                    }}
-                                    className="rounded-[6px] px-1.5 py-0.5 text-[11px] text-ink3 opacity-75 transition-colors hover:bg-well hover:text-ink group-hover:opacity-100"
-                                  >
-                                    {t("settings.edit")}
-                                  </button>
-                                  {!preset.builtin ? (
-                                    <button
-                                      type="button"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        if (confirmVoiceDeleteId !== preset.id) {
-                                          setConfirmVoiceDeleteId(preset.id);
-                                          return;
+                                className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] text-ink3 opacity-75 transition-colors hover:bg-well hover:text-ink"
+                              >
+                                {t("settings.edit")}
+                              </button>
+                              {!preset.builtin ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (confirmVoiceDeleteId !== preset.id) {
+                                      setConfirmVoiceDeleteId(preset.id);
+                                      return;
+                                    }
+                                    setConfirmVoiceDeleteId(null);
+                                    void api
+                                      .deleteVoice(preset.id)
+                                      .then((list) => {
+                                        syncVoices(list);
+                                        if (draft.activeVoiceId === preset.id) {
+                                          setDraft({
+                                            ...draft,
+                                            activeVoiceId: null,
+                                          });
                                         }
-                                        setConfirmVoiceDeleteId(null);
-                                        void api
-                                          .deleteVoice(preset.id)
-                                          .then((list) => {
-                                            syncVoices(list);
-                                            if (draft.activeVoiceId === preset.id) {
-                                              setDraft({
-                                                ...draft,
-                                                activeVoiceId: null,
-                                              });
-                                            }
-                                            toast("success", t("settings.voiceDeleted", { name: preset.name }));
-                                          })
-                                          .catch((error) =>
-                                            toast("error", errorMessage(error)),
-                                          );
-                                      }}
-                                      className={cx(
-                                        "rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
-                                        confirmVoiceDeleteId === preset.id
-                                          ? "text-bad"
-                                          : "text-ink3 opacity-75 hover:text-ink group-hover:opacity-100",
-                                      )}
-                                    >
-                                      {confirmVoiceDeleteId === preset.id
-                                        ? t("settings.confirmDelete")
-                                        : t("settings.delete")}
-                                    </button>
-                                  ) : null}
-                                  {active ? (
-                                    <Icon name="check" size={13} className="text-accent" />
-                                  ) : null}
-                                </div>
-                              </div>
-                              <span className="mt-0.5 block truncate text-[11px] text-ink3">
-                                {preset.tagline || preset.style}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+                                        toast(
+                                          "success",
+                                          t("settings.voiceDeleted", { name: preset.name }),
+                                        );
+                                      })
+                                      .catch((error) =>
+                                        toast("error", errorMessage(error)),
+                                      );
+                                  }}
+                                  className={cx(
+                                    "shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
+                                    confirmVoiceDeleteId === preset.id
+                                      ? "text-bad"
+                                      : "text-ink3 opacity-75 hover:text-ink",
+                                  )}
+                                >
+                                  {confirmVoiceDeleteId === preset.id
+                                    ? t("settings.confirmDelete")
+                                    : t("settings.delete")}
+                                </button>
+                              ) : null}
+                            </>
+                          ),
+                        };
+                      }),
+                  }))}
+                />
               </SettingsCard>
               <SettingsCard>
                 <Field
