@@ -18,6 +18,7 @@ use crate::metrics::{Meter, MetricsSnapshot};
 use crate::models::{Hardware, ModelRow, Recommendation};
 use crate::paths::Paths;
 use crate::settings::{Settings, SettingsStore};
+use crate::tray::Render;
 use crate::workspaces::{Workspace, WorkspaceStore};
 
 #[derive(Clone, Serialize)]
@@ -95,6 +96,9 @@ pub struct AppState {
     /// The menu bar icon, kept for the whole run so the Settings toggle only has
     /// to change its visibility. `None` when the platform refused to build one.
     pub tray: parking_lot::Mutex<Option<tauri::tray::TrayIcon>>,
+    /// What the status item last showed, so the poller's once-a-second refresh
+    /// skips the main-thread dispatch when nothing changed.
+    pub tray_render: parking_lot::Mutex<Option<Render>>,
     pub started_at: f64,
 }
 
@@ -139,6 +143,7 @@ impl AppState {
             workspaces,
             upstream,
             tray: parking_lot::Mutex::new(None),
+            tray_render: parking_lot::Mutex::new(None),
             started_at: now_seconds(),
         });
         meter.spawn_sampler(state.app.clone());
