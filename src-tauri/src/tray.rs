@@ -61,7 +61,8 @@ pub fn install(app: &mut tauri::App) -> Option<tauri::tray::TrayIcon> {
                 ..
             } = event
             {
-                toggle_panel(tray.app_handle(), rect);
+                let scale = tray_screen_scale(tray);
+                toggle_panel(tray.app_handle(), rect, scale);
             }
         })
         .build(app)
@@ -96,6 +97,30 @@ pub fn apply_title_font(tray: &tauri::tray::TrayIcon) {
             button.setFont(Some(&font));
         });
     }
+}
+
+/// The scale of the display owning the status item, read straight from AppKit.
+/// The click event's rect is physical pixels times that display's scale, and
+/// with mixed-DPI monitors the physical intervals of different displays
+/// overlap, so only the owning display's scale turns the rect back into an
+/// unambiguous global point. `None` off macOS or when the chain is unavailable.
+#[cfg(target_os = "macos")]
+fn tray_screen_scale(tray: &tauri::tray::TrayIcon) -> Option<f64> {
+    tray.with_inner_tray_icon(|inner| {
+        let item = inner.ns_status_item()?;
+        let mtm = MainThreadMarker::new()?;
+        let button = item.button(mtm)?;
+        let window = button.window()?;
+        let screen = window.screen()?;
+        Some(screen.backingScaleFactor())
+    })
+    .ok()
+    .flatten()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tray_screen_scale(_tray: &tauri::tray::TrayIcon) -> Option<f64> {
+    None
 }
 
 /// Point the status item at the requested Dock / menu bar mode and render it.
@@ -192,7 +217,7 @@ pub fn refresh(state: &AppState) {
 
 /// Toggle the panel window under the status item: a click while it is visible
 /// hides it, otherwise position it beneath the clicked status item and focus.
-fn toggle_panel(app: &AppHandle, rect: Rect) {
+fn toggle_panel(app: &AppHandle, rect: Rect, tray_scale: Option<f64>) {
     let Some(panel) = app.get_webview_window("panel") else {
         return;
     };
@@ -200,7 +225,7 @@ fn toggle_panel(app: &AppHandle, rect: Rect) {
         let _ = panel.hide();
         return;
     }
-    position_panel(&panel, rect);
+    position_panel(&panel, rect, tray_scale);
     let _ = panel.show();
     let _ = panel.set_focus();
 }
@@ -208,34 +233,40 @@ fn toggle_panel(app: &AppHandle, rect: Rect) {
 /// Place the panel centered beneath the status item's rect, clamped into the
 /// status item's monitor work area. Falls back to the primary display's
 /// top-right corner below the menu bar when the rect is unavailable.
-fn position_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>, rect: Rect) {
-    // The rect is physical pixels on whichever display owns the menu bar: pick
-    // that monitor first and convert with its own scale, so a mixed-Retina
-    // desktop doesn't divide by the panel window's (possibly different) scale.
+fn position_panel<R: tauri::Runtime>(
+    panel: &tauri::WebviewWindow<R>,
+    rect: Rect,
+    tray_scale: Option<f64>,
+) {
+    let monitors = panel.available_monitors().unwrap_or_default();
     let position = rect.position.to_physical::<f64>(1.0);
     let size = rect.size.to_physical::<u32>(1.0);
     let has_rect = size.width > 0 && size.height > 0;
-    let center_x = position.x + size.width as f64 / 2.0;
-    let center_y = position.y + size.height as f64 / 2.0;
-    let monitor = if has_rect {
-        panel
-            .available_monitors()
-            .unwrap_or_default()
-            .into_iter()
-            .find(|monitor| {
-                let scale = monitor.scale_factor();
-                let bounds = monitor.position();
-                let extent = monitor.size();
-                center_x >= bounds.x as f64 * scale
-                    && center_x < (bounds.x as f64 + extent.width as f64) * scale
-                    && center_y >= bounds.y as f64 * scale
-                    && center_y < (bounds.y as f64 + extent.height as f64) * scale
-            })
+    // The owning display's scale turns the physical rect back into the global
+    // point space, where each display's logical bounds are disjoint.
+    let scale = tray_scale.unwrap_or(1.0);
+    let point = (
+        (position.x + size.width as f64 / 2.0) / scale,
+        (position.y + size.height as f64) / scale,
+    );
+    let bounds: Vec<(f64, f64, f64, f64, f64)> = monitors
+        .iter()
+        .map(|monitor| {
+            (
+                monitor.scale_factor(),
+                monitor.position().x as f64,
+                monitor.position().y as f64,
+                monitor.size().width as f64,
+                monitor.size().height as f64,
+            )
+        })
+        .collect();
+    let owned = if has_rect {
+        monitor_index_for_point(&bounds, point).map(|index| monitors[index].clone())
     } else {
         None
-    }
-    .or_else(|| panel.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else {
+    };
+    let Some(monitor) = owned.or_else(|| panel.primary_monitor().ok().flatten()) else {
         return;
     };
     let work = monitor.work_area();
@@ -252,11 +283,34 @@ fn position_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>, rect: Rect
     let _ = panel.set_position(position);
 }
 
+/// Pure display matching: `monitors` carries each display's physical bounds
+/// and scale, `point` the tray's global point. Mixed-DPI displays overlap in
+/// physical pixels, so match in point space, where their logical bounds are
+/// disjoint and the match is unique.
+fn monitor_index_for_point(
+    monitors: &[(f64, f64, f64, f64, f64)],
+    point: (f64, f64),
+) -> Option<usize> {
+    monitors.iter().position(|(scale, x, y, width, height)| {
+        point.0 >= x / scale
+            && point.0 < (x + width) / scale
+            && point.1 >= y / scale
+            && point.1 < (y + height) / scale
+    })
+}
+
 /// Pure placement geometry: center the panel under the status item's rect at
 /// the target monitor's scale, or fall back to the work area's top-right
 /// corner; clamp both axes into the work area so the panel stays reachable.
 fn panel_position(rect: &Rect, work: (f64, f64, f64, f64), scale: f64) -> LogicalPosition<f64> {
-    let (work_x, work_y, work_width, work_height) = work;
+    // The work area and the rect are physical pixels of the target display;
+    // the placement math runs in its logical points.
+    let (work_x, work_y, work_width, work_height) = (
+        work.0 / scale,
+        work.1 / scale,
+        work.2 / scale,
+        work.3 / scale,
+    );
     let position = rect.position.to_physical::<f64>(1.0);
     let size = rect.size.to_physical::<u32>(1.0);
     let has_rect = size.width > 0 && size.height > 0;
@@ -435,34 +489,61 @@ mod tests {
 
     #[test]
     fn panel_position_follows_the_monitor_scale_and_clamps() {
-        let work = (0.0, 0.0, 1512.0, 945.0);
-        // The same physical rect lands at different logical places on a 2x and
-        // a 1x monitor: the monitor's scale decides, not the panel's own.
+        // Real physical work areas: a 2x display's 3024x1890 panel space is
+        // 1512x945 logical points, a 1x display's 1512x945 is the same in
+        // points. Passing logical values here would mask the unit bug.
+        let work_2x = (0.0, 50.0, 3024.0, 1890.0);
+        let work_1x = (0.0, 50.0, 1512.0, 945.0);
         let rect = Rect {
             position: tauri::PhysicalPosition::new(600.0, 48.0).into(),
             size: tauri::PhysicalSize::new(40u32, 54u32).into(),
         };
-        let two_x = panel_position(&rect, work, 2.0);
+        // The same physical rect lands at different logical places on a 2x and
+        // a 1x monitor: the monitor's scale decides, not the panel's own.
+        let two_x = panel_position(&rect, work_2x, 2.0);
         assert!((two_x.x - (620.0 / 2.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
         assert!((two_x.y - ((48.0 + 54.0) / 2.0 + PANEL_TOP_GAP)).abs() < 1e-9);
-        let one_x = panel_position(&rect, work, 1.0);
+        let one_x = panel_position(&rect, work_1x, 1.0);
         assert!((one_x.x - (620.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
         assert!((one_x.y - (48.0 + 54.0 + PANEL_TOP_GAP)).abs() < 1e-9);
-        // Rects at the work area's edges clamp into it on both axes.
+        // A tray at the 2x display's right edge clamps inside its logical
+        // width instead of hanging off the screen.
         let edge = Rect {
-            position: tauri::PhysicalPosition::new(2980.0, 48.0).into(),
+            position: tauri::PhysicalPosition::new(2900.0, 48.0).into(),
             size: tauri::PhysicalSize::new(40u32, 54u32).into(),
         };
-        let clamped = panel_position(&edge, (0.0, 0.0, 1512.0, 600.0), 2.0);
-        assert!(clamped.x <= 1512.0 - PANEL_WIDTH + 1e-9);
-        assert!(clamped.y <= 600.0 - PANEL_HEIGHT + 1e-9);
-        // No rect at all: the work area's top-right corner.
+        let clamped = panel_position(&edge, work_2x, 2.0);
+        assert!((clamped.x - (1512.0 - PANEL_WIDTH)).abs() < 1e-9);
+        // A work area too short for the panel clamps y the same way.
+        let short = panel_position(&rect, (0.0, 50.0, 3024.0, 1160.0), 2.0);
+        assert!((short.y - (50.0 / 2.0 + (1160.0 / 2.0 - PANEL_HEIGHT))).abs() < 1e-9);
+        // No rect at all: the work area's top-right corner in logical points.
         let none = Rect {
             position: tauri::PhysicalPosition::new(0.0, 0.0).into(),
             size: tauri::PhysicalSize::new(0u32, 0u32).into(),
         };
-        let corner = panel_position(&none, work, 1.0);
-        assert!((corner.x - (1512.0 - PANEL_WIDTH - PANEL_EDGE_MARGIN)).abs() < 1e-9);
-        assert!((corner.y - PANEL_TOP_GAP).abs() < 1e-9);
+        let corner = panel_position(&none, work_2x, 2.0);
+        assert!((corner.x - (3024.0 / 2.0 - PANEL_WIDTH - PANEL_EDGE_MARGIN)).abs() < 1e-9);
+        assert!((corner.y - (50.0 / 2.0 + PANEL_TOP_GAP)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn monitor_matching_resolves_mixed_scale_displays() {
+        // A 2x built-in display and a 1x external display whose physical
+        // intervals overlap ([0,3024] vs [1512,4072]): matching in point
+        // space keeps the two displays' logical bounds disjoint.
+        let monitors = [
+            (2.0, 0.0, 0.0, 3024.0, 1890.0),
+            (1.0, 1512.0, 0.0, 2560.0, 1440.0),
+        ];
+        // A tray on the external display (point 2000) matches only it.
+        assert_eq!(monitor_index_for_point(&monitors, (2000.0, 100.0)), Some(1));
+        // A tray on the built-in display (point 700) matches only it.
+        assert_eq!(monitor_index_for_point(&monitors, (700.0, 100.0)), Some(0));
+        // The point-space edge 1512 belongs to the external display, matching
+        // the half-open [x, x + width) bounds.
+        assert_eq!(monitor_index_for_point(&monitors, (1512.0, 100.0)), Some(1));
+        // Nothing on any display matches nowhere.
+        assert_eq!(monitor_index_for_point(&monitors, (-10.0, 100.0)), None);
     }
 }
