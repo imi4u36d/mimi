@@ -1071,8 +1071,11 @@ export function ModelThinkingPicker({
                 <button
                   type="button"
                   className="cmp-icon-button"
-                  aria-label={t("chat.thinkingLevel")}
-                  onClick={() => setView("slider")}
+                  aria-label={t("chat.generationParams")}
+                  onClick={() => {
+                    requestClose(false);
+                    onOpenParams();
+                  }}
                 >
                   <Icon name="sliders" size={16} strokeWidth={1.5} />
                 </button>
@@ -1140,32 +1143,6 @@ export function ModelThinkingPicker({
                     </div>
                   }
                 />
-              </div>
-              <div className="cmp-list-footer">
-                <button
-                  type="button"
-                  className="cmp-footer-action cmp-footer-action--start"
-                  onClick={() => {
-                    requestClose(false);
-                    onOpenParams();
-                  }}
-                >
-                  <Icon name="sliders" size={12} strokeWidth={1.5} />
-                  <span>{t("chat.generationParamsEllipsis")}</span>
-                </button>
-                {onGoModels ? (
-                  <button
-                    type="button"
-                    className="cmp-footer-action"
-                    onClick={() => {
-                      requestClose(false);
-                      onGoModels();
-                    }}
-                  >
-                    <span>{t("chat.manageModels")}</span>
-                    <Icon name="chevronRight" size={10} strokeWidth={1.5} />
-                  </button>
-                ) : null}
               </div>
             </section>
           </div>
