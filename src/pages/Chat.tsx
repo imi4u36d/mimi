@@ -461,11 +461,11 @@ export function ChatPage() {
             {threadTitle}
           </h2>
         ) : null}
-        <div className="chat-toolbar-group absolute left-3 top-2.5 z-30 flex w-[32px] flex-col rounded-full p-[3px]">
+        <div className="chat-toolbar-group absolute left-3 top-2.5 z-30 flex w-[32px] flex-col rounded-[11px] p-[3px]">
           {historyOpen ? (
             <span
               aria-hidden="true"
-              className="chat-toolbar-thumb absolute left-[3px] top-[29px] h-[26px] w-[26px] rounded-full"
+              className="chat-toolbar-thumb absolute left-[3px] top-[29px] h-[26px] w-[26px] rounded-[8px]"
             />
           ) : null}
           <button
@@ -476,7 +476,7 @@ export function ChatPage() {
             }}
             title={t("chat.newChatTooltip")}
             aria-label={t("chat.newChatAction")}
-            className="relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-full text-ink3 transition-colors duration-[250ms] hover:text-ink2 tactile"
+            className="relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-ink3 transition-colors duration-[250ms] hover:text-ink2 tactile"
           >
             <Icon name="compose" size={13} className="shrink-0 opacity-75" />
           </button>
@@ -487,7 +487,7 @@ export function ChatPage() {
             aria-label={historyOpen ? t("chat.collapseHistory") : t("chat.history")}
             aria-pressed={historyOpen}
             className={cx(
-              "relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-full transition-colors duration-[250ms] tactile",
+              "relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-[7px] transition-colors duration-[250ms] tactile",
               historyOpen ? "text-ink" : "text-ink3 hover:text-ink2",
             )}
           >
