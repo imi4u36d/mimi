@@ -6,7 +6,11 @@
 export type PageId = "chat" | "overview" | "settings";
 
 /// Where the app shows an icon outside its window.
-export type TrayIconMode = "dock" | "dock+menubar";
+export type TrayIconMode = "dock" | "dock+menubar" | "menubar";
+
+/// What the menu bar item carries: the icon alone, the icon with the engine's
+/// prefill / decode rate, or the rate on its own.
+export type TrayContentMode = "icon" | "icon+speed" | "speed";
 
 export interface Settings {
   appearance: "system" | "light" | "dark";
@@ -16,8 +20,9 @@ export interface Settings {
   autoStartEngine: boolean;
   launchAtLogin: boolean;
   /// `"dock"` shows only the Dock icon; `"dock+menubar"` also shows one in the
-  /// macOS menu bar.
+  /// macOS menu bar; `"menubar"` drops the Dock icon.
   trayIcon: TrayIconMode;
+  trayContent: TrayContentMode;
   defaultEngine: string | null;
   defaultModel: string | null;
   temperature: number;

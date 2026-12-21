@@ -20,6 +20,7 @@ mod settings;
 mod sharing;
 mod state;
 mod text_tools;
+mod tray;
 mod tts;
 mod upstream;
 mod videos;
@@ -28,9 +29,7 @@ mod workspaces;
 
 use std::sync::Arc;
 
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 use crate::paths::Paths;
 use crate::state::AppState;
@@ -58,108 +57,6 @@ fn install_termination_cleanup(state: Arc<AppState>) {
     });
 }
 
-/// Build the menu bar icon. The icon exists for the whole run and only its
-/// visibility follows the setting, so flipping "仅 Dock / Dock + 菜单栏"
-/// in Settings takes effect without a restart.
-fn install_tray(app: &mut tauri::App, state: Arc<AppState>) -> Option<tauri::tray::TrayIcon> {
-    let Ok(show) = MenuItemBuilder::with_id("show", "显示 咪咪").build(app) else {
-        return None;
-    };
-    let Ok(toggle) = MenuItemBuilder::with_id("toggle", "启动 / 停止默认引擎").build(app)
-    else {
-        return None;
-    };
-    let Ok(copy) = MenuItemBuilder::with_id("copy", "复制网关地址").build(app) else {
-        return None;
-    };
-    let Ok(quit) = MenuItemBuilder::with_id("quit", "退出 咪咪").build(app) else {
-        return None;
-    };
-    let Ok(menu) = MenuBuilder::new(app)
-        .items(&[&show, &toggle])
-        .separator()
-        .items(&[&copy, &quit])
-        .build()
-    else {
-        return None;
-    };
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))
-        .ok()
-        .map(|image| image.to_owned());
-    // Read before the builder's event closure moves `state`.
-    let tray_visible = state.settings.read().value.tray_icon != "dock";
-    let mut builder = TrayIconBuilder::with_id("mimi-tray")
-        .menu(&menu)
-        .tooltip("MIMI")
-        .show_menu_on_left_click(true);
-    if let Some(icon) = icon {
-        builder = builder.icon(icon);
-    }
-    let tray = builder
-        .on_menu_event(move |app, event| match event.id.as_ref() {
-            "show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
-            "toggle" => {
-                let state = state.clone();
-                tauri::async_runtime::spawn(async move {
-                    let engine = state
-                        .config
-                        .read()
-                        .active_id()
-                        .or_else(|| state.config.read().default_id())
-                        .unwrap_or_else(|| "splash".into());
-                    if state.runtime.engine_running(&engine) {
-                        let _ = state.runtime.stop(&state, &engine).await;
-                    } else {
-                        let model = state.config.read().config(&engine).last_model;
-                        let _ = state.runtime.start(&state, &engine, model).await;
-                    }
-                });
-            }
-            "copy" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let base = state.gateway.read().base_url.clone();
-                    let _ = window.emit("tray://copy-gateway", base);
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
-            "quit" => {
-                state.runtime.kill_all_now(&state);
-                app.exit(0);
-            }
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                let app = tray.app_handle();
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
-        })
-        .build(app)
-        .ok();
-    // "仅 Dock" hides the menu bar item instead of never creating it: the icon
-    // stays registered, so toggling the setting later needs no restart.
-    if let Some(icon) = &tray {
-        let _ = icon.with_inner_tray_icon(move |inner| {
-            let _ = inner.set_visible(tray_visible);
-        });
-    }
-    tray
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -185,8 +82,12 @@ pub fn run() {
 
             // The icon outlives the window: Settings can hide it later without
             // a restart, so the handle is kept on the state.
-            if let Some(tray) = install_tray(app, state.clone()) {
+            if let Some(tray) = tray::install(app, &state) {
                 *state.tray.lock() = Some(tray);
+            }
+            let mode = state.settings.read().value.tray_icon.clone();
+            if let Err(error) = tray::apply_mode(&state, &mode) {
+                state.log_line("app", "warning", &format!("菜单栏初始化失败：{error}"));
             }
 
             let auto = state.engine_launch_candidates();
@@ -288,6 +189,7 @@ pub fn run() {
             commands::paste_image_from_clipboard,
             commands::set_launch_at_login,
             commands::set_tray_icon,
+            commands::set_tray_content,
             commands::open_path,
             commands::reveal_path,
             commands::fullscreen_mode,

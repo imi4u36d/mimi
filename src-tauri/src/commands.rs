@@ -1338,15 +1338,20 @@ fn write_pasted_bytes(
     Ok(path)
 }
 
-/// Show or hide the menu bar icon. `"dock+menubar"` keeps it, `"dock"` hides it
-/// and leaves only the Dock icon. The icon stays registered either way, so this
-/// takes effect without restarting the app.
+/// Show or hide the menu bar icon and keep the Dock icon in step with it.
+/// `"dock"` keeps only the Dock icon, `"dock+menubar"` shows both, and
+/// `"menubar"` drops the Dock icon. The icon stays registered either way, so
+/// this takes effect without restarting the app.
 #[tauri::command]
 pub fn set_tray_icon(state: Shared<'_>, mode: String) -> Result<(), String> {
-    if !matches!(mode.as_str(), "dock" | "dock+menubar") {
-        return Err("菜单栏图标模式应为 dock 或 dock+menubar".into());
-    }
-    state.set_tray_visible(mode == "dock+menubar")
+    crate::tray::apply_mode(&state, &mode)
+}
+
+/// What the menu bar item carries: icon only, icon plus the engine's speed,
+/// or speed only. Applies immediately; the caller records the setting.
+#[tauri::command]
+pub fn set_tray_content(state: Shared<'_>, content: String) -> Result<(), String> {
+    crate::tray::apply_content(&state, &content)
 }
 
 #[tauri::command]

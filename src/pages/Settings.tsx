@@ -29,7 +29,7 @@ import {
   DEFAULT_VOICE_ID,
 } from "../lib/defaults";
 import { copyText } from "../lib/format";
-import type { Settings, TrayIconMode } from "../lib/types";
+import type { Settings, TrayContentMode, TrayIconMode } from "../lib/types";
 import { EnginesPage } from "./Engines";
 import { GalleryPage } from "./Gallery";
 import { LogsPage } from "./Logs";
@@ -192,6 +192,17 @@ export function SettingsPage() {
     try {
       await api.setTrayIcon(mode);
       await updateSettings({ trayIcon: mode });
+    } catch (error) {
+      toast("error", errorMessage(error));
+    }
+  };
+
+  /// Same ordering as the tray icon: the native item changes first, so a
+  /// failed call cannot leave the setting promising content that is not shown.
+  const toggleTrayContent = async (content: TrayContentMode) => {
+    try {
+      await api.setTrayContent(content);
+      await updateSettings({ trayContent: content });
     } catch (error) {
       toast("error", errorMessage(error));
     }
@@ -471,6 +482,22 @@ export function SettingsPage() {
                       options={[
                         { value: "dock", label: t("settings.trayDockOnly") },
                         { value: "dock+menubar", label: t("settings.trayDockMenubar") },
+                        { value: "menubar", label: t("settings.trayMenubarOnly") },
+                      ]}
+                    />
+                  }
+                />
+                <SettingRow
+                  title={t("settings.trayContent")}
+                  detail={t("settings.trayContentDetail")}
+                  control={
+                    <Segmented
+                      value={settings.trayContent}
+                      onChange={(value) => void toggleTrayContent(value)}
+                      options={[
+                        { value: "icon", label: t("settings.trayContentIcon") },
+                        { value: "icon+speed", label: t("settings.trayContentIconSpeed") },
+                        { value: "speed", label: t("settings.trayContentSpeed") },
                       ]}
                     />
                   }

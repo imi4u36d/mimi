@@ -697,6 +697,7 @@ impl RuntimeManager {
             slot
         };
         state.emit("engine://status", json!({"engineId": id, "runtime": view}));
+        crate::tray::refresh(state);
     }
 
     /// The frontend mirrors the active engine (toolbar label, chat target) from

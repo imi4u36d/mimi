@@ -31,10 +31,17 @@ pub struct Settings {
     pub auto_start_engine: bool,
     pub launch_at_login: bool,
     /// Where the app shows an icon outside its window: `"dock"` keeps only the
-    /// Dock icon, `"dock+menubar"` also puts one in the macOS menu bar. The
+    /// Dock icon, `"dock+menubar"` also puts one in the macOS menu bar, and
+    /// `"menubar"` drops the Dock icon and keeps only the menu bar item. The
     /// menu bar item is created either way and shown or hidden at runtime, so
     /// flipping this does not need a restart.
     pub tray_icon: String,
+    /// What the menu bar item carries: `"icon"` shows the icon alone,
+    /// `"icon+speed"` puts the active engine's prefill / decode rate beside
+    /// it, and `"speed"` replaces the icon with the rate. With no rate to
+    /// show, `"speed"` falls back to the icon so the item stays visible and
+    /// its menu stays reachable.
+    pub tray_content: String,
     pub default_engine: Option<String>,
     pub default_model: Option<String>,
     pub temperature: f64,
@@ -70,6 +77,7 @@ impl Default for Settings {
             auto_start_engine: false,
             launch_at_login: false,
             tray_icon: "dock+menubar".into(),
+            tray_content: "icon".into(),
             default_engine: None,
             default_model: None,
             temperature: 1.0,
@@ -144,8 +152,11 @@ impl Settings {
         ) {
             self.accent_preset = "iconOrange".into();
         }
-        if !matches!(self.tray_icon.as_str(), "dock" | "dock+menubar") {
+        if !matches!(self.tray_icon.as_str(), "dock" | "dock+menubar" | "menubar") {
             self.tray_icon = "dock+menubar".into();
+        }
+        if !matches!(self.tray_content.as_str(), "icon" | "icon+speed" | "speed") {
+            self.tray_content = "icon".into();
         }
         if self.gateway_port == 0 {
             self.gateway_port = DEFAULT_GATEWAY_PORT;
@@ -310,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn clamp_accepts_only_the_two_tray_icon_modes() {
+    fn clamp_accepts_only_the_known_tray_icon_modes() {
         let mut settings = Settings {
             tray_icon: "menubar-only".into(),
             ..Default::default()
@@ -323,7 +334,32 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(dock.tray_icon, "dock");
+        let menubar = Settings {
+            tray_icon: "menubar".into(),
+            ..Default::default()
+        };
+        assert_eq!(menubar.tray_icon, "menubar");
         assert_eq!(Settings::default().tray_icon, "dock+menubar");
+    }
+
+    #[test]
+    fn clamp_accepts_only_the_known_tray_content_modes() {
+        let mut settings = Settings {
+            tray_content: "icon+speed+kv".into(),
+            ..Default::default()
+        };
+        settings.clamp();
+        assert_eq!(settings.tray_content, "icon");
+
+        for mode in ["icon", "icon+speed", "speed"] {
+            let mut kept = Settings {
+                tray_content: mode.into(),
+                ..Default::default()
+            };
+            kept.clamp();
+            assert_eq!(kept.tray_content, mode);
+        }
+        assert_eq!(Settings::default().tray_content, "icon");
     }
 
     #[test]
