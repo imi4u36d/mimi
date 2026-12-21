@@ -2054,15 +2054,8 @@ function Composer({
                     key: "personas",
                     rows: personas.map((item) => {
                       const selected = activePersona?.id === item.id;
-                      const metaParts = [
-                        item.tagline || null,
-                        defaultPersonaId === item.id
-                          ? t("chat.defaultTag")
-                          : null,
-                        item.thinkingMode === "off"
-                          ? t("chat.thinkingOffTag")
-                          : null,
-                      ].filter(Boolean) as string[];
+                      const isDefault = defaultPersonaId === item.id;
+                      const thinkingOff = item.thinkingMode === "off";
                       return {
                         key: item.id,
                         label: item.name,
@@ -2078,11 +2071,23 @@ function Composer({
                             className="shrink-0"
                           />
                         ),
-                        meta: metaParts.length ? (
-                          <span className="max-w-[110px] shrink-0 truncate text-[10px] text-ink3">
-                            {metaParts.join(" · ")}
-                          </span>
-                        ) : undefined,
+                        // 标签独立 shrink-0，不参与截断；tagline 不进单行列表，
+                        // 触发按钮 tooltip 与预设编辑器里仍可见。
+                        meta:
+                          isDefault || thinkingOff ? (
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {isDefault ? (
+                                <Tag className="text-[9.5px]">
+                                  {t("chat.defaultTag")}
+                                </Tag>
+                              ) : null}
+                              {thinkingOff ? (
+                                <Tag className="text-[9.5px]">
+                                  {t("chat.thinkingOffTag")}
+                                </Tag>
+                              ) : null}
+                            </span>
+                          ) : undefined,
                         selected,
                         onSelect: () => {
                           onSelectPersona(item.id);

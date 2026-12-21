@@ -40,6 +40,8 @@ export function SwitcherList({
   empty?: ReactNode;
   listClassName?: string;
 }) {
+  // 空分组（无行）不渲染组头与分隔线：设置页音色等按固定分组映射时会出现空组。
+  const visibleGroups = groups.filter((group) => group.rows.length > 0);
   return (
     <div className="flex min-h-0 flex-col">
       {label ? (
@@ -47,60 +49,75 @@ export function SwitcherList({
           {label}
         </div>
       ) : null}
-      <div className={listClassName}>
-        {groups.length === 0 ? (
+      <div
+        className={listClassName}
+        role="listbox"
+        aria-label={typeof label === "string" ? label : undefined}
+      >
+        {visibleGroups.length === 0 ? (
           empty ?? null
         ) : (
-          groups.map((group, index) => (
-            <div
-              key={group.key}
-              className={cx(
-                "pb-0.5",
-                index > 0 && "mt-0.5 border-t border-line/70 pt-0.5",
-              )}
-            >
-              {group.icon || group.name || group.badge ? (
-                <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-medium text-ink3">
-                  {group.icon}
-                  {group.name ? <span className="truncate">{group.name}</span> : null}
-                  {group.badge ? (
-                    <span className="ml-auto shrink-0 rounded-[5px] bg-well px-1.5 py-px text-[9.5px]">
-                      {group.badge}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-              {group.rows.map((row) => (
-                <div
-                  key={row.key}
-                  aria-current={row.selected || undefined}
-                  className={cx(
-                    "group/row flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[12px] transition-colors duration-150",
-                    row.selected
-                      ? "bg-accent-soft text-accent"
-                      : "text-ink2 hover:bg-well/70 hover:text-ink",
-                  )}
-                >
-                  <button
-                    type="button"
-                    data-switcher-row=""
-                    disabled={row.disabled}
-                    onClick={row.onSelect}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          visibleGroups.map((group, index) => {
+            const selectedIdx = group.rows.findIndex((row) => row.selected);
+            return (
+              <div
+                key={group.key}
+                className={cx(
+                  "pb-0.5",
+                  index > 0 && "mt-0.5 border-t border-line/70 pt-0.5",
+                )}
+              >
+                {group.icon || group.name || group.badge ? (
+                  <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-medium text-ink3">
+                    {group.icon}
+                    {group.name ? (
+                      <span className="truncate">{group.name}</span>
+                    ) : null}
+                    {group.badge ? (
+                      <span className="ml-auto shrink-0 rounded-[5px] bg-well px-1.5 py-px text-[9.5px]">
+                        {group.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                {group.rows.map((row, rowIndex) => (
+                  <div
+                    key={row.key}
+                    className={cx(
+                      "group/row flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[12px] transition-colors duration-150",
+                      row.selected
+                        ? "bg-accent-soft text-accent"
+                        : "text-ink2 hover:bg-well/70 hover:text-ink",
+                    )}
                   >
-                    {row.icon}
-                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                    {row.meta}
-                  </button>
-                  {row.note ??
-                    (row.selected ? (
-                      <Icon name="check" size={11} className="shrink-0" />
-                    ) : null)}
-                  {row.actions}
-                </div>
-              ))}
-            </div>
-          ))
+                    <button
+                      type="button"
+                      role="option"
+                      aria-checked={Boolean(row.selected)}
+                      tabIndex={
+                        rowIndex === (selectedIdx === -1 ? 0 : selectedIdx)
+                          ? 0
+                          : -1
+                      }
+                      data-switcher-row=""
+                      disabled={row.disabled}
+                      onClick={row.onSelect}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      {row.icon}
+                      <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                      {row.meta}
+                    </button>
+                    {row.note ??
+                      (row.selected ? (
+                        <Icon name="check" size={11} className="shrink-0" />
+                      ) : null)}
+                    {row.actions}
+                  </div>
+                ))}
+              </div>
+            );
+          })
         )}
       </div>
     </div>

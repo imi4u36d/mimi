@@ -1032,7 +1032,7 @@ export function SettingsPage() {
                                 onClick={() =>
                                   setVoiceEditor({ open: true, target: preset })
                                 }
-                                className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] text-ink3 opacity-0 transition-[opacity,color] hover:bg-well hover:text-ink group-hover/row:opacity-100 focus-visible:opacity-100"
+                                className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] text-ink3 opacity-75 transition-colors hover:bg-well hover:text-ink"
                               >
                                 {t("settings.edit")}
                               </button>
@@ -1065,10 +1065,10 @@ export function SettingsPage() {
                                       );
                                   }}
                                   className={cx(
-                                    "shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] transition-[opacity,color] hover:bg-well",
+                                    "shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors hover:bg-well",
                                     confirmVoiceDeleteId === preset.id
-                                      ? "text-bad opacity-100"
-                                      : "text-ink3 opacity-0 hover:text-ink group-hover/row:opacity-100 focus-visible:opacity-100",
+                                      ? "text-bad"
+                                      : "text-ink3 opacity-75 hover:text-ink",
                                   )}
                                 >
                                   {confirmVoiceDeleteId === preset.id
