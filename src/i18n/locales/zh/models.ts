@@ -193,7 +193,6 @@ export default {
   pickerNoWeightsHint: "先在「设置 → 模型」下载一个权重；下载完成后这里会直接列出来。",
   goDownloadModels: "去下载模型",
   resident: "常驻",
-  localWeights: "本地权重",
 
   // Hub sheet
   sortMostDownloads: "下载最多",

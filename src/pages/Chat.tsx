@@ -23,6 +23,7 @@ import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
 import { Icon } from "../components/Icon";
 import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
+import { SwitcherList } from "../components/SwitcherList";
 import {
   PersonaEditorModal,
   resolvePersonaIcon,
@@ -2046,76 +2047,66 @@ function Composer({
               direction="up"
               className="absolute bottom-[calc(100%+10px)] left-0 z-30 w-[304px] p-2"
             >
-              <div className="max-h-[320px] space-y-0.5 overflow-y-auto pr-0.5">
-                {personas.map((item) => {
-                  const selected = activePersona?.id === item.id;
-                  const isDefault = defaultPersonaId === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className={cx(
-                        "group/item flex items-center gap-1.5 rounded-[9px] pr-1 transition-colors",
-                        selected
-                          ? "bg-accent-soft/75"
-                          : "hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
+              <SwitcherList
+                label={t("chat.switchPersona")}
+                groups={[
+                  {
+                    key: "personas",
+                    rows: personas.map((item) => {
+                      const selected = activePersona?.id === item.id;
+                      const metaParts = [
+                        item.tagline || null,
+                        defaultPersonaId === item.id
+                          ? t("chat.defaultTag")
+                          : null,
+                        item.thinkingMode === "off"
+                          ? t("chat.thinkingOffTag")
+                          : null,
+                      ].filter(Boolean) as string[];
+                      return {
+                        key: item.id,
+                        label: item.name,
+                        icon: item.identity?.referenceImages?.[0] ? (
+                          <LocalImage
+                            path={item.identity.referenceImages[0]}
+                            className="h-4 w-4 shrink-0 rounded-full object-cover object-top"
+                          />
+                        ) : (
+                          <Icon
+                            name={resolvePersonaIcon(item.icon)}
+                            size={12.5}
+                            className="shrink-0"
+                          />
+                        ),
+                        meta: metaParts.length ? (
+                          <span className="max-w-[110px] shrink-0 truncate text-[10px] text-ink3">
+                            {metaParts.join(" · ")}
+                          </span>
+                        ) : undefined,
+                        selected,
+                        onSelect: () => {
                           onSelectPersona(item.id);
                           setPersonaOpen(false);
-                        }}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
-                      >
-                        <span
-                          className={cx(
-                            "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px]",
-                            selected ? "bg-surface text-accent" : "bg-well text-ink3",
-                          )}
-                        >
-                          {item.identity?.referenceImages?.[0] ? (
-                            <LocalImage
-                              path={item.identity.referenceImages[0]}
-                              className="h-full w-full object-cover object-top"
-                            />
-                          ) : (
-                            <Icon name={resolvePersonaIcon(item.icon)} size={13.5} />
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
-                            <span className="truncate">{item.name}</span>
-                            {isDefault ? <Tag className="text-[10px]">{t("chat.defaultTag")}</Tag> : null}
-                            {item.thinkingMode === "off" ? (
-                              <Tag className="text-[10px]">{t("chat.thinkingOffTag")}</Tag>
-                            ) : null}
-                          </span>
-                          <span className="block truncate text-[11px] text-ink3">
-                            {item.tagline || t("chat.customPersona")}
-                          </span>
-                        </span>
-                        {selected ? (
-                          <Icon name="check" size={13} className="shrink-0 text-accent" />
-                        ) : null}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setPersonaOpen(false);
-                          onEditPersona(item);
-                        }}
-                        title={t("chat.editPersonaTitle", { name: item.name })}
-                        aria-label={t("chat.editPersonaAria", { name: item.name })}
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-ink3 opacity-0 transition-[opacity,background-color,color] hover:bg-surface hover:text-ink group-hover/item:opacity-100"
-                      >
-                        <Icon name="sliders" size={12} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                        },
+                        actions: (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPersonaOpen(false);
+                              onEditPersona(item);
+                            }}
+                            title={t("chat.editPersonaTitle", { name: item.name })}
+                            aria-label={t("chat.editPersonaAria", { name: item.name })}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-ink3 opacity-0 transition-[opacity,background-color,color] hover:bg-surface hover:text-ink group-hover/row:opacity-100 focus-visible:opacity-100"
+                          >
+                            <Icon name="sliders" size={12} />
+                          </button>
+                        ),
+                      };
+                    }),
+                  },
+                ]}
+              />
 
               <div className="mt-1.5 flex items-center justify-between gap-1 border-t border-line pt-1.5">
                 <button

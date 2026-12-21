@@ -193,7 +193,6 @@ export default {
   pickerNoWeightsHint: "Download a weight in Settings → Models first; it will be listed here once the download completes.",
   goDownloadModels: "Download models",
   resident: "Resident",
-  localWeights: "Local weights",
 
   // Hub sheet
   sortMostDownloads: "Most downloads",

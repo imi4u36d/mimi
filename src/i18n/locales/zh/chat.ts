@@ -72,7 +72,6 @@ export default {
   persona: "人格",
   defaultTag: "默认",
   thinkingOffTag: "思考关",
-  customPersona: "自定义人格预设",
   editPersonaTitle: "编辑「{{name}}」",
   editPersonaAria: "编辑 {{name}}",
   newPersona: "新建人格",
@@ -135,6 +134,5 @@ export default {
   generationParamsEllipsis: "生成参数…",
   modelThinkingAria: "模型与思考等级：{{model}}，{{level}}",
   modelThinkingDialog: "模型与思考等级",
-  localModelCount: "{{count}} 个本地模型",
   manageModels: "管理模型与引擎",
 };
