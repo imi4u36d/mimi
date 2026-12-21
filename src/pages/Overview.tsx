@@ -1291,6 +1291,7 @@ type DoneRow = {
   decodeTps: number | null;
   ctxTokens: number;
   completionTokens: number;
+  durationMs: number;
 };
 
 function buildDoneRows(recent: RequestRecord[]): DoneRow[] {
@@ -1305,6 +1306,7 @@ function buildDoneRows(recent: RequestRecord[]): DoneRow[] {
     decodeTps: row.decodeTps,
     ctxTokens: row.promptTokens,
     completionTokens: row.completionTokens,
+    durationMs: row.durationMs,
   }));
 }
 
@@ -1468,7 +1470,7 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
       <div
         className="grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 text-[10.5px] font-medium text-ink3/85"
         style={{
-          gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 44px",
+          gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 54px 44px",
         }}
       >
         <span />
@@ -1477,6 +1479,7 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
         <span className="truncate text-right">{t("overview.colTtft")}</span>
         <span className="truncate text-right">{t("overview.colDecode")}</span>
         <span className="truncate text-right">{t("overview.colContext")}</span>
+        <span className="truncate text-right">{t("overview.colDuration")}</span>
         <span className="truncate text-right">{t("overview.colTime")}</span>
       </div>
       <div
@@ -1530,7 +1533,7 @@ function DoneRequestRow({
         animate && "request-row-in",
       )}
       style={{
-        gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 44px",
+        gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 54px 44px",
       }}
       title={t("overview.copySummaryHint")}
     >
@@ -1571,6 +1574,9 @@ function DoneRequestRow({
       </span>
       <span className="num truncate text-right text-[10.5px] text-ink3">
         {row.failed ? "—" : tokens(row.ctxTokens)}
+      </span>
+      <span className="num truncate text-right text-[10.5px] text-ink3">
+        {duration(row.durationMs / 1000)}
       </span>
       <span className="num truncate text-right text-[10.5px] text-ink3/75">
         {relativeTime(row.at)}
