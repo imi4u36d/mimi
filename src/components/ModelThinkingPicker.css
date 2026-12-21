@@ -21,7 +21,6 @@
   --cmp-tick-passed: rgba(255, 255, 255, 0.34);
   --cmp-check: #0285ff;
   --cmp-focus: #4a99ff;
-  --cmp-focus-halo: rgba(2, 133, 255, 0.18);
   --cmp-tooltip-bg: #262626;
   --cmp-tooltip-ink: #ffffff;
   --cmp-scrollbar: rgba(0, 0, 0, 0.16);
@@ -58,7 +57,6 @@
   --cmp-tick-passed: rgba(255, 255, 255, 0.34);
   --cmp-check: #66b5ff;
   --cmp-focus: #66b5ff;
-  --cmp-focus-halo: rgba(102, 181, 255, 0.2);
   --cmp-tooltip-bg: #f1f1f1;
   --cmp-tooltip-ink: #222222;
   --cmp-scrollbar: rgba(255, 255, 255, 0.18);
@@ -676,7 +674,7 @@
 
 .cmp-search {
   display: flex;
-  height: 34px;
+  height: 28px;
   flex: 1 1 auto;
   align-items: center;
   padding: 0 9px;
@@ -685,12 +683,11 @@
   border-radius: 10px;
   background: var(--cmp-search-bg);
   color: var(--cmp-text-tertiary);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease;
 }
 
 .cmp-search:focus-within {
   border-color: color-mix(in oklab, #0285ff 42%, transparent);
-  box-shadow: 0 0 0 3px var(--cmp-focus-halo);
 }
 
 .cmp-search > svg {
@@ -722,8 +719,8 @@
 
 .cmp-icon-button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   padding: 0;
   place-items: center;
@@ -775,60 +772,6 @@
   font-size: 11.5px;
   font-weight: 550;
   cursor: pointer;
-}
-
-.cmp-list-footer {
-  display: flex;
-  align-items: center;
-  margin-top: 7px;
-  padding-top: 7px;
-  gap: 4px;
-  border-top: 1px solid var(--cmp-divider);
-}
-
-.cmp-footer-action {
-  display: flex;
-  height: 32px;
-  min-width: 0;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 7px;
-  gap: 5px;
-  border: 0;
-  border-radius: 9px;
-  outline: 0;
-  background: transparent;
-  color: var(--cmp-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.cmp-footer-action > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cmp-footer-action:hover {
-  background: var(--cmp-hover-bg);
-  color: var(--cmp-text);
-}
-
-.cmp-footer-action:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--cmp-focus);
-}
-
-.cmp-footer-action--start {
-  justify-content: flex-start;
-  gap: 6px;
-}
-
-.cmp-footer-action svg {
-  flex: 0 0 auto;
-  opacity: 0.76;
 }
 
 @media (prefers-reduced-motion: reduce) {
