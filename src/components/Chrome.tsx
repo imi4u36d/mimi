@@ -168,20 +168,24 @@ export function Topbar() {
       >
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <div className="topbar-cluster flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
-            <span
-              aria-hidden="true"
-              className={cx(
-                "ml-2.5 shrink-0 rounded-full",
-                showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
-                statusPhase === "running"
-                  ? "bg-good breathing-dot"
-                  : statusPhase === "starting"
-                    ? "bg-warn breathing-dot"
-                    : statusPhase === "failed"
-                      ? "bg-bad"
-                      : "bg-ink3/50",
-              )}
-            />
+            {/* 状态点只在运行/启动中/异常时出现：停止与未安装时 ▶ 图标已经
+                说明状态，一枚灰色静态点只是多余装饰。 */}
+            {statusPhase === "running" ||
+            statusPhase === "starting" ||
+            statusPhase === "failed" ? (
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "ml-2.5 shrink-0 rounded-full",
+                  showRate ? "mr-1.5 h-1.5 w-1.5" : "mr-0.5 h-1.5 w-1.5",
+                  statusPhase === "running"
+                    ? "bg-good breathing-dot"
+                    : statusPhase === "starting"
+                      ? "bg-warn breathing-dot"
+                      : "bg-bad",
+                )}
+              />
+            ) : null}
             <RateReadout tps={readoutTps} show={showRate} />
             {showRate ? (
               <span
