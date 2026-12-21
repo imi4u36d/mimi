@@ -1,12 +1,13 @@
 // 用真实前端代码渲染应用截图：构建产物 `dist/` 原样起静态服务，注入
 // mock-bridge.js 替掉 Tauri 桥，Playwright 按真机窗口尺寸出图。
 //
-//   node scripts/screenshots/render.mjs                 # 全部六张
+//   node scripts/screenshots/render.mjs                 # 全部七张
 //   node scripts/screenshots/render.mjs --only overview,chat
 //   node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
 //
-// 产物写到 `shots/app/<name>.png`（2x，1320×860 视口），供 README 与发布材料
-// 使用。界面改版后跑一遍即可重新出图，不再需要 screencapture 真窗口。
+// 产物写到 `shots/app/<name>.png`（2x；主窗口 1320×860，面板 380×560），供
+// README 与发布材料使用。界面改版后跑一遍即可重新出图，不再需要
+// screencapture 真窗口。
 
 import { chromium } from "playwright";
 import http from "node:http";
@@ -26,6 +27,8 @@ const SHOTS = [
   { name: "settings", page: "settings", theme: "light" },
   { name: "chat-dark", page: "chat", theme: "dark" },
   { name: "settings-dark", page: "settings", theme: "dark" },
+  // 菜单栏面板：无边框透明窗口，按面板自己的 380×560 尺寸渲染。
+  { name: "panel", page: "overview", theme: "light", window: "panel", width: 380, height: 560 },
 ];
 
 const MIME = {
@@ -87,14 +90,19 @@ async function main() {
 
   for (const shot of shots) {
     const context = await browser.newContext({
-      viewport: { width: args.width, height: args.height },
+      viewport: { width: shot.width ?? args.width, height: shot.height ?? args.height },
       deviceScaleFactor: args.scale,
       locale: "zh-CN",
       colorScheme: shot.theme === "dark" ? "dark" : "light",
     });
     const page = await context.newPage();
     page.on("pageerror", (error) => problems.push(`${shot.name}: pageerror ${error.message}`));
-    const fixtures = buildFixtures({ theme: shot.theme, page: shot.page, version });
+    const fixtures = buildFixtures({
+      theme: shot.theme,
+      page: shot.page,
+      version,
+      windowLabel: shot.window,
+    });
     await page.addInitScript({
       content: `window.__MIMI_FIXTURES__ = ${JSON.stringify(fixtures)};\n${bridgeSource}`,
     });
