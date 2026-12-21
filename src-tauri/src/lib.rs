@@ -86,6 +86,11 @@ pub fn run() {
                 tray::apply_title_font(&tray);
                 *state.tray.lock() = Some(tray);
             }
+            // 面板要能跟着用户出现在任何空间（含别的应用全屏时的空间），
+            // 否则在全屏空间点托盘图标看不到面板。
+            if let Some(panel) = app.get_webview_window("panel") {
+                tray::configure_panel_spaces(&panel);
+            }
             let mode = state.settings.read().value.tray_icon.clone();
             if let Err(error) = tray::apply_mode(&state, &mode) {
                 state.log_line("app", "warning", &format!("菜单栏初始化失败：{error}"));

@@ -216,6 +216,37 @@ pub fn refresh(state: &AppState) {
     }
 }
 
+/// Make the panel follow the user across spaces, including a fullscreen one.
+/// The panel is created hidden on the space that was active at launch; a plain
+/// window stays on that space, so clicking the status item while another app
+/// is fullscreen shows it behind the fullscreen window — invisible. Joining
+/// all spaces puts it on whatever space is active, and the fullscreen
+/// auxiliary behavior lets it float over the fullscreen window instead of
+/// being pulled into its tile.
+pub fn configure_panel_spaces<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+        let Ok(raw) = panel.ns_window() else {
+            return;
+        };
+        if raw.is_null() {
+            return;
+        }
+        // NSWindow is a pointer-sized wrapper around the Objective-C object,
+        // so the raw handle borrows as a reference for the window's lifetime.
+        let window = unsafe { &*(raw as *const NSWindow) };
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = panel;
+    }
+}
+
 /// Toggle the panel window under the status item: a click while it is visible
 /// hides it, otherwise position it beneath the clicked status item and focus.
 fn toggle_panel(app: &AppHandle, rect: Rect, tray_scale: Option<f64>) {
