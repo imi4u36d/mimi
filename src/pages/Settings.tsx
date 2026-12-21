@@ -802,7 +802,7 @@ export function SettingsPage() {
                 </div>
                 <Field label={t("settings.systemPrompt")} hint={t("settings.systemPromptHint")}>
                   <Textarea
-                    rows={3}
+                    rows={8}
                     value={draft.systemPrompt}
                     placeholder={t("settings.systemPromptPlaceholder")}
                     onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })}
