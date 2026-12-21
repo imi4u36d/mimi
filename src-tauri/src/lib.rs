@@ -16,7 +16,6 @@ mod metrics;
 mod models;
 mod packs;
 mod paths;
-mod personas;
 mod settings;
 mod sharing;
 mod state;
@@ -269,7 +268,6 @@ pub fn run() {
             commands::rename_chat,
             commands::pin_chat,
             commands::move_chat,
-            commands::set_chat_persona,
             commands::set_chat_voice,
             commands::clear_chat,
             commands::send_message,
@@ -293,24 +291,6 @@ pub fn run() {
             commands::open_path,
             commands::reveal_path,
             commands::fullscreen_mode,
-            commands::personas,
-            commands::create_persona,
-            commands::update_persona,
-            commands::duplicate_persona,
-            commands::delete_persona,
-            commands::restore_builtin_personas,
-            commands::reset_persona,
-            commands::voices,
-            commands::create_voice,
-            commands::update_voice,
-            commands::duplicate_voice,
-            commands::delete_voice,
-            commands::restore_builtin_voices,
-            commands::reset_voice,
-            commands::select_voice,
-            commands::save_identity_image,
-            commands::set_identity_reference,
-            commands::generate_identity_portrait,
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" {

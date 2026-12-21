@@ -13,7 +13,6 @@ import logsEn from "./locales/en/logs";
 import modelsEn from "./locales/en/models";
 import overviewEn from "./locales/en/overview";
 import paletteEn from "./locales/en/palette";
-import profilesEn from "./locales/en/profiles";
 import settingsEn from "./locales/en/settings";
 import appZh from "./locales/zh/app";
 import commonZh from "./locales/zh/common";
@@ -24,7 +23,6 @@ import logsZh from "./locales/zh/logs";
 import modelsZh from "./locales/zh/models";
 import overviewZh from "./locales/zh/overview";
 import paletteZh from "./locales/zh/palette";
-import profilesZh from "./locales/zh/profiles";
 import settingsZh from "./locales/zh/settings";
 
 export const LANGUAGES = [
@@ -58,7 +56,6 @@ void i18n.use(initReactI18next).init({
         models: modelsZh,
         engines: enginesZh,
         settings: settingsZh,
-        profiles: profilesZh,
         logs: logsZh,
         gallery: galleryZh,
       },
@@ -73,7 +70,6 @@ void i18n.use(initReactI18next).init({
         models: modelsEn,
         engines: enginesEn,
         settings: settingsEn,
-        profiles: profilesEn,
         logs: logsEn,
         gallery: galleryEn,
       },

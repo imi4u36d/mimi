@@ -618,12 +618,7 @@ pub fn chat_snapshot(state: Shared<'_>) -> ChatSnapshot {
 
 #[tauri::command]
 pub fn new_chat(state: Shared<'_>, workspace_id: Option<String>) -> ChatSnapshot {
-    let thread = state.chat.new_thread(workspace_id);
-    if let Some(default_persona) =
-        crate::personas::default_persona(state.inner()).map(|persona| persona.id)
-    {
-        state.chat.set_persona(&thread.id, Some(default_persona));
-    }
+    state.chat.new_thread(workspace_id);
     let snapshot = state.chat.snapshot();
     state.emit("chat://threads", &snapshot);
     snapshot
@@ -677,22 +672,6 @@ pub fn move_chat(
 }
 
 #[tauri::command]
-pub fn set_chat_persona(
-    state: Shared<'_>,
-    thread_id: String,
-    persona_id: Option<String>,
-) -> ChatSnapshot {
-    let valid = persona_id
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty() && state.personas.get(id).is_some())
-        .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id));
-    state.chat.set_persona(&thread_id, valid);
-    let snapshot = state.chat.snapshot();
-    state.emit("chat://threads", &snapshot);
-    snapshot
-}
-
-#[tauri::command]
 pub fn set_chat_voice(state: Shared<'_>, thread_id: String, enabled: bool) -> ChatSnapshot {
     state.chat.set_voice_replies(&thread_id, enabled);
     let snapshot = state.chat.snapshot();
@@ -717,7 +696,6 @@ pub async fn send_message(
     text: String,
     images: Option<Vec<String>>,
     workspace_id: Option<String>,
-    persona_id: Option<String>,
     voice_replies: Option<bool>,
 ) -> Result<SendReceipt, String> {
     let state = state.inner().clone();
@@ -728,7 +706,6 @@ pub async fn send_message(
         text,
         images,
         workspace_id,
-        Some(persona_id),
         voice_replies,
     )
     .await
@@ -742,7 +719,6 @@ pub async fn send_chat_impl(
     text: String,
     images: Option<Vec<String>>,
     workspace_id: Option<String>,
-    persona_override: Option<Option<String>>,
     voice_replies: Option<bool>,
 ) -> Result<SendReceipt, String> {
     if model.trim().is_empty() {
@@ -765,30 +741,7 @@ pub async fn send_chat_impl(
     }
     let mut thread = state.chat.ensure_thread(workspace_id);
     let first_turn = thread.messages.is_empty();
-    if thread.messages.is_empty() {
-        let resolved = match persona_override {
-            Some(explicit) => explicit
-                .map(|id| id.trim().to_string())
-                .filter(|id| !id.is_empty() && state.personas.get(id).is_some())
-                .or_else(|| {
-                    thread
-                        .persona_id
-                        .clone()
-                        .filter(|id| state.personas.get(id).is_some())
-                })
-                .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id)),
-            None => thread
-                .persona_id
-                .clone()
-                .filter(|id| state.personas.get(id).is_some())
-                .or_else(|| crate::personas::default_persona(&state).map(|persona| persona.id)),
-        };
-        if resolved != thread.persona_id {
-            state.chat.set_persona(&thread.id, resolved.clone());
-            thread.persona_id = resolved;
-        }
-    }
-    // The composer switch is per conversation. Persist the value alongside the
+    // Voice replies are per conversation. Persist the value alongside the
     // first message too, so a brand-new thread keeps the choice.
     if let Some(enabled) = voice_replies {
         if thread.voice_replies != enabled {
@@ -817,7 +770,6 @@ pub async fn send_chat_impl(
             "threadId": thread.id,
             "turnId": turn_id,
             "workspaceId": thread.workspace_id,
-            "personaId": thread.persona_id,
             "voiceReplies": voice_replies,
             "title": title,
             "user": user,
@@ -1040,7 +992,6 @@ pub async fn send_chat_impl(
         thread_id: thread.id,
         turn_id,
         workspace_id: thread.workspace_id,
-        persona_id: thread.persona_id,
         user,
         assistant,
     })
@@ -1091,7 +1042,6 @@ pub async fn generate_video(
             "threadId": thread.id,
             "turnId": turn_id,
             "workspaceId": thread.workspace_id,
-            "personaId": thread.persona_id,
             "title": title,
             "user": user,
             "assistant": assistant,
@@ -1163,7 +1113,6 @@ pub async fn generate_video(
         thread_id: thread.id,
         turn_id,
         workspace_id: thread.workspace_id,
-        persona_id: thread.persona_id,
         user,
         assistant,
     })
@@ -1715,317 +1664,6 @@ pub fn fullscreen_mode(app: tauri::AppHandle) -> String {
             }
         })
         .unwrap_or_else(|| "none".into())
-}
-
-#[tauri::command]
-pub fn personas(state: Shared<'_>) -> Vec<crate::personas::Persona> {
-    state.personas.list()
-}
-
-#[tauri::command]
-pub fn create_persona(
-    state: Shared<'_>,
-    draft: crate::personas::PersonaDraft,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    state.personas.create(draft)?;
-    let list = state.personas.list();
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn update_persona(
-    state: Shared<'_>,
-    id: String,
-    draft: crate::personas::PersonaDraft,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    state.personas.update(&id, draft)?;
-    let list = state.personas.list();
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn duplicate_persona(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    state.personas.duplicate(&id)?;
-    let list = state.personas.list();
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn delete_persona(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    state.personas.delete(&id)?;
-    if state.chat.clear_persona(&id) {
-        let snapshot = state.chat.snapshot();
-        state.emit("chat://threads", &snapshot);
-    }
-    let clear_default = {
-        let settings = state.settings.read();
-        settings.value.default_persona_id.as_deref() == Some(id.as_str())
-    };
-    if clear_default {
-        let updated = {
-            let mut store = state.settings.write();
-            let mut next = store.value.clone();
-            next.default_persona_id = Some(crate::personas::DEFAULT_PERSONA_ID.into());
-            store.update(next)?
-        };
-        state.emit("settings://changed", &updated);
-    }
-    let list = state.personas.list();
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn restore_builtin_personas(
-    state: Shared<'_>,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    let list = state.personas.restore_builtins()?;
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn reset_persona(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::personas::Persona>, String> {
-    state.personas.reset_builtin(&id)?;
-    let list = state.personas.list();
-    state.emit("personas://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn voices(state: Shared<'_>) -> Vec<crate::voices::VoicePreset> {
-    state.voices.list()
-}
-
-#[tauri::command]
-pub fn create_voice(
-    state: Shared<'_>,
-    draft: crate::voices::VoiceDraft,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    state.voices.create(draft)?;
-    let list = state.voices.list();
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn update_voice(
-    state: Shared<'_>,
-    id: String,
-    draft: crate::voices::VoiceDraft,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    let updated = state.voices.update(&id, draft)?;
-    crate::voices::sync_active_voice_if_needed(&state, &updated)?;
-    let list = state.voices.list();
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn duplicate_voice(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    state.voices.duplicate(&id)?;
-    let list = state.voices.list();
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn delete_voice(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    state.voices.delete(&id)?;
-    let clear_active = {
-        let settings = state.settings.read();
-        settings.value.active_voice_id.as_deref() == Some(id.as_str())
-    };
-    if clear_active {
-        let updated = {
-            let mut store = state.settings.write();
-            let mut next = store.value.clone();
-            next.active_voice_id = None;
-            store.update(next)?
-        };
-        state.emit("settings://changed", &updated);
-    }
-    let list = state.voices.list();
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn restore_builtin_voices(
-    state: Shared<'_>,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    let list = state.voices.restore_builtins()?;
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn reset_voice(
-    state: Shared<'_>,
-    id: String,
-) -> Result<Vec<crate::voices::VoicePreset>, String> {
-    let restored = state.voices.reset_builtin(&id)?;
-    crate::voices::sync_active_voice_if_needed(&state, &restored)?;
-    let list = state.voices.list();
-    state.emit("voices://changed", &list);
-    Ok(list)
-}
-
-#[tauri::command]
-pub fn select_voice(state: Shared<'_>, id: String) -> Result<crate::settings::Settings, String> {
-    let preset = state
-        .voices
-        .get(&id)
-        .ok_or_else(|| "音色预设不存在".to_string())?;
-    crate::voices::apply_voice_in_settings(&state, &preset)
-}
-
-#[tauri::command]
-pub fn save_identity_image(state: Shared<'_>, path: String) -> Result<String, String> {
-    crate::personas::persist_identity_image(&state.paths, &path)
-}
-
-#[tauri::command]
-pub fn set_identity_reference(
-    state: Shared<'_>,
-    persona_id: Option<String>,
-    path: String,
-    seed: Option<u64>,
-    model: Option<String>,
-    set_primary: Option<bool>,
-) -> Result<serde_json::Value, String> {
-    let target_persona_id = persona_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToString::to_string);
-    let (saved_path, resolved_persona_id, identity) = crate::personas::lock_reference_image(
-        &state,
-        target_persona_id.as_deref(),
-        &path,
-        seed.filter(|value| *value > 0),
-        model.as_deref(),
-        set_primary.unwrap_or(true),
-        false,
-        &[],
-    )?;
-    Ok(json!({
-        "path": saved_path,
-        "identity": identity,
-        "personaId": resolved_persona_id,
-    }))
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn generate_identity_portrait(
-    state: Shared<'_>,
-    persona_id: Option<String>,
-    prompt: Option<String>,
-    seed: Option<u64>,
-    model: Option<String>,
-    use_existing_reference: Option<bool>,
-    reference_images: Option<Vec<String>>,
-) -> Result<serde_json::Value, String> {
-    let state = state.inner().clone();
-    let target_persona_id = persona_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToString::to_string);
-    let identity = if let Some(pid) = target_persona_id.as_deref() {
-        state
-            .personas
-            .get(pid)
-            .ok_or_else(|| "人格预设不存在".to_string())?
-            .identity
-    } else {
-        // Creating/editing an unsaved persona passes its own reference_images list;
-        // do not accidentally inherit another persona's seed or reference photos.
-        crate::personas::SelfIdentity::default()
-    };
-
-    let final_prompt = prompt
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| identity.effective_portrait_prompt(None));
-    let resolved_seed = seed
-        .filter(|value| *value > 0)
-        .or_else(|| identity.image_seed.filter(|value| *value > 0))
-        .unwrap_or_else(crate::images::random_seed);
-    let existing_refs = if use_existing_reference.unwrap_or(false) {
-        if let Some(explicit_refs) = reference_images {
-            explicit_refs
-                .into_iter()
-                .map(|item| item.trim().to_string())
-                .filter(|item| {
-                    !item.is_empty()
-                        && std::path::Path::new(item).is_file()
-                        && crate::paths::contains(std::path::Path::new(item), &state.paths.support)
-                })
-                .take(crate::personas::MAX_REFERENCE_IMAGES)
-                .collect()
-        } else {
-            identity.existing_reference_images()
-        }
-    } else {
-        Vec::new()
-    };
-    let model_hint = model
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToString::to_string)
-        .or_else(|| identity.image_model.clone());
-    let cancel = tokio_util::sync::CancellationToken::new();
-    let options = crate::images::GenerateOptions {
-        model_hint: model_hint.as_deref(),
-        reference_paths: existing_refs,
-        reference_mode: crate::images::ReferenceMode::Edit,
-        strength: None,
-        seed: Some(resolved_seed),
-        size: "1024x1024",
-    };
-    let generated = crate::images::generate_with_options(
-        &state,
-        &final_prompt,
-        options,
-        "identity",
-        "identity",
-        &cancel,
-    )
-    .await?;
-    let first_path = generated
-        .paths
-        .first()
-        .ok_or_else(|| "没有生成图片".to_string())?;
-    let persisted = crate::personas::persist_identity_image(&state.paths, first_path)?;
-    Ok(json!({
-        "path": persisted,
-        "seed": generated.seed,
-        "model": generated.model,
-        "usedReference": generated.used_reference,
-    }))
 }
 
 fn estimate_tokens(text: &str) -> u64 {

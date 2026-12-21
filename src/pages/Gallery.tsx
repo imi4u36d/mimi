@@ -17,7 +17,6 @@ import {
   cx,
 } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
-import { resolvePersonaId } from "../lib/defaults";
 import { shortModel } from "../lib/format";
 import { useApp } from "../store";
 
@@ -28,24 +27,18 @@ interface GalleryItem {
   note: string;
   createdAt: number | null;
   kind: "image" | "video";
-  imageSeed: number | null;
-  imageModel: string | null;
-  personaId: string | null;
 }
 
 export function GalleryPage() {
   const { t } = useTranslation();
-  // 只订阅对话、人格与设置：日志 / 引擎状态推送不会让整面画廊重渲染。
+  // 只订阅对话：日志 / 引擎状态推送不会让整面画廊重渲染。
   const threads = useApp((state) => state.snapshot?.chat.threads);
-  const personas = useApp((state) => state.snapshot?.personas ?? []);
-  const settings = useApp((state) => state.snapshot?.settings);
   const toast = useApp((state) => state.toast);
   const setPage = useApp((state) => state.setPage);
   const refresh = useApp((state) => state.refresh);
   const supportDir = useApp((state) => state.snapshot?.supportDir);
   const [tab, setTab] = useState<"image" | "video">("image");
   const [active, setActive] = useState<GalleryItem | null>(null);
-  const [locking, setLocking] = useState(false);
 
   const items = useMemo(() => {
     const rows: GalleryItem[] = [];
@@ -66,9 +59,6 @@ export function GalleryPage() {
             note: message.imageNote ?? "",
             createdAt: message.createdAt,
             kind: "image",
-            imageSeed: message.imageSeed ?? null,
-            imageModel: message.imageModel ?? null,
-            personaId: thread.personaId ?? null,
           });
         }
         if (message.videoPath) {
@@ -79,9 +69,6 @@ export function GalleryPage() {
             note: message.videoNote ?? "",
             createdAt: message.createdAt,
             kind: "video",
-            imageSeed: null,
-            imageModel: null,
-            personaId: thread.personaId ?? null,
           });
         }
       }
@@ -106,9 +93,6 @@ export function GalleryPage() {
   }, [tab, hasImages, hasVideos]);
   const visible = useMemo(() => items.filter((item) => item.kind === tab), [items, tab]);
   const activeIndex = active ? visible.findIndex((item) => item.id === active.id) : -1;
-  const activePersonaId = active
-    ? resolvePersonaId(personas, active.personaId, settings?.defaultPersonaId)
-    : null;
 
   useEffect(() => {
     if (!active || visible.length <= 1) return;
@@ -303,48 +287,6 @@ export function GalleryPage() {
               <span className="font-mono">{active.model}</span>
               {active.note ? <span>· {active.note}</span> : null}
               <div className="ml-auto flex items-center gap-3">
-                {active.kind === "image" ? (
-                  <button
-                    type="button"
-                    disabled={locking || !activePersonaId}
-                    onClick={async () => {
-                      if (!activePersonaId) return;
-                      setLocking(true);
-                      try {
-                        const res = await api.setIdentityReference({
-                          personaId: activePersonaId,
-                          path: active.path,
-                          seed: active.imageSeed,
-                          model: active.imageModel,
-                          setPrimary: true,
-                        });
-                        const targetLabel =
-                          personas.find((item) => item.id === res.personaId)?.name ??
-                          t("gallery.currentPersona");
-                        const current = useApp.getState().snapshot;
-                        if (current) {
-                          useApp.setState({
-                            snapshot: {
-                              ...current,
-                              personas: current.personas.map((item) =>
-                                item.id === res.personaId ? { ...item, identity: res.identity } : item,
-                              ),
-                            },
-                          });
-                        }
-                        toast("success", t("gallery.identitySet", { target: targetLabel }));
-                      } catch (error) {
-                        toast("error", errorMessage(error));
-                      } finally {
-                        setLocking(false);
-                      }
-                    }}
-                    className={cx("inline-flex items-center gap-1 text-accent hover:underline tactile disabled:opacity-50")}
-                  >
-                    <Icon name="persona" size={11} />
-                    {locking ? t("gallery.saving") : t("gallery.setPortrait")}
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   onClick={() => reveal(active.path)}

@@ -60,7 +60,6 @@ pub struct GeneratedImage {
     pub seed: u64,
     pub model: String,
     pub used_reference: bool,
-    pub auto_saved_identity: bool,
 }
 
 pub fn random_seed() -> u64 {
@@ -147,11 +146,7 @@ pub fn tool_definition(models: &[ModelRow], default: Option<&str>) -> Option<Val
                     },
                     "seed": {
                         "type": "integer",
-                        "description": "随机种子（正整数）。同一 seed 配合相同特征描述可保持同一角色与画风；当 useSelfReference 为 true 且省略时自动复用锁定 seed。"
-                    },
-                    "useSelfReference": {
-                        "type": "boolean",
-                        "description": "画你自己（自拍、日常照、全身照、换装、特定场景中的你）时必须设为 true；会自动附带已存档形象照作为参考并复用固定 seed 与模型；若尚无存档形象照，会自动将第一张成图锁定为形象证据。"
+                        "description": "随机种子（正整数）。同一 seed 配合相同特征描述可保持同一角色与画风。"
                     },
                     "reference": {
                         "type": "boolean",
@@ -164,15 +159,11 @@ pub fn tool_definition(models: &[ModelRow], default: Option<&str>) -> Option<Val
                     "referenceMode": {
                         "type": "string",
                         "enum": ["auto", "edit", "variation"],
-                        "description": "参考模式：variation 按 strength 重绘（useSelfReference 默认 0.9，换姿势/换场景优先）；edit 尽量保持原构图只改局部。"
+                        "description": "参考模式：variation 按 strength 重绘（换姿势/换场景优先）；edit 尽量保持原构图只改局部。"
                     },
                     "strength": {
                         "type": "number",
-                        "description": "variation 重绘强度 0.1~0.95；自拍参考默认 0.9，普通底图默认 0.55~0.60。"
-                    },
-                    "saveAsSelfReference": {
-                        "type": "boolean",
-                        "description": "显式将本次生成的第一张图连同 seed 与模型保存为当前角色的主形象照证据。"
+                        "description": "variation 重绘强度 0.1~0.95；普通底图默认 0.55~0.60。"
                     },
                     "model": {
                         "type": "string",
@@ -201,7 +192,6 @@ pub fn guidance(models: &[ModelRow], native: bool) -> String {
         "决定要画时，先想清楚这张图怎么做：主体与动作、场景与构图、画风与质感、光线与色调、画面比例；在思考里定好这些，再把结论写成完整、可独立执行的 prompt。不要先问「要不要画」，也不要明明该画却只回复一段画面描述而不调用工具。"
             .to_string(),
         format!("可用图像模型：{ids}。"),
-        "画你自己的照片（自拍、日常照、穿搭照、换场景）时，请务必传入 `useSelfReference: true`：系统会自动附带你的已存档形象照作为参考，默认以 0.9 强度按提示词重绘（保留脸和发型，姿势/场景/动作跟随 prompt），并复用固定 seed 与锁定模型；如果还没有形象照证据，首次生成也会自动把第一张照片与 seed 锁定存档。".to_string(),
         "生图由本机独立的图像引擎完成，不会打断你正在使用的对话模型；第一次调用会加载图像模型，需要更久一些。"
             .to_string(),
         "画一组系列图时，把每一幕写成一条 prompt 一次调用完，整组共用同一随机种子（也可显式传 seed）；生成需要几十秒，画完图片会自动附在你的回复里，不要重复调用。"
@@ -236,10 +226,10 @@ fn parse_reference_mode(args: &Value) -> ReferenceMode {
     {
         "edit" => ReferenceMode::Edit,
         "variation" => ReferenceMode::Variation,
-        // A persona selfie is usually a *new* scene or pose. The engine's edit
-        // mode keeps the reference composition almost unchanged, so a full
-        // scene prompt comes back as the same photo; variation with a high
-        // strength keeps the face while actually following the prompt.
+        // A reference redraw is usually a *new* scene or pose. The engine's
+        // edit mode keeps the reference composition almost unchanged, so a
+        // full scene prompt comes back as the same photo; variation keeps the
+        // subject while actually following the prompt.
         _ => ReferenceMode::Variation,
     }
 }
@@ -257,9 +247,8 @@ fn is_allowed_tool_reference(state: &AppState, path: &str, turn_references: &[St
         || turn_references.iter().any(|item| item.trim() == trimmed)
 }
 
-/// One tool call: resolve prompts/model/seed/reference, draw prompts
-/// concurrently, and optionally lock the first generated image as self-identity
-/// evidence.
+/// One tool call: resolve prompts/model/seed/reference, and draw prompts
+/// concurrently.
 #[allow(clippy::too_many_arguments)]
 pub async fn run_tool(
     state: &Arc<AppState>,
@@ -286,18 +275,6 @@ pub async fn run_tool(
     let engine = image_engine(state)
         .ok_or_else(|| format!("{IMAGE_ENGINE} 还没有安装运行时，无法生成图像"))?;
 
-    let (active_persona, active_identity) =
-        crate::personas::resolve_active_identity(state, thread_id);
-    let persona_id = active_persona.as_ref().map(|persona| persona.id.clone());
-    let use_self_reference = args
-        .get("useSelfReference")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let existing_self_refs_before = active_identity.existing_reference_images();
-    let reference_identity = &active_identity;
-    let existing_refs_before = &existing_self_refs_before;
-    let wants_portrait_reference = use_self_reference;
-
     let model = match args
         .get("model")
         .and_then(Value::as_str)
@@ -318,18 +295,7 @@ pub async fn run_tool(
                         .join("、")
                 )
             })?,
-        None => {
-            if wants_portrait_reference {
-                reference_identity
-                    .image_model
-                    .as_deref()
-                    .and_then(|locked| models.iter().find(|row| row.id == locked).cloned())
-                    .or_else(|| default_image_model(state, &models))
-                    .unwrap_or_else(|| models[0].clone())
-            } else {
-                default_image_model(state, &models).unwrap_or_else(|| models[0].clone())
-            }
-        }
+        None => default_image_model(state, &models).unwrap_or_else(|| models[0].clone()),
     };
 
     let size = sanitize_size(args.get("size").and_then(Value::as_str));
@@ -350,8 +316,6 @@ pub async fn run_tool(
             ));
         }
         vec![path.to_string()]
-    } else if wants_portrait_reference && !existing_refs_before.is_empty() {
-        existing_refs_before.clone()
     } else if reference_flag {
         references
             .first()
@@ -368,19 +332,8 @@ pub async fn run_tool(
         .get("strength")
         .and_then(Value::as_f64)
         .filter(|value| value.is_finite())
-        .map(|value| value.clamp(0.1, 0.95))
-        // 0.65 still copied the reference pose in testing; 0.9 follows the new
-        // scene while keeping the face. Explicit `strength` always wins.
-        .or_else(|| wants_portrait_reference.then_some(0.9));
-    let resolved_seed = parse_seed_arg(args)
-        .or_else(|| {
-            if wants_portrait_reference {
-                reference_identity.image_seed.filter(|seed| *seed > 0)
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(random_seed);
+        .map(|value| value.clamp(0.1, 0.95));
+    let resolved_seed = parse_seed_arg(args).unwrap_or_else(random_seed);
 
     if cancel.is_cancelled() {
         return Err("没有画出图片".into());
@@ -449,28 +402,6 @@ pub async fn run_tool(
         return Err(failure.unwrap_or_else(|| "没有画出图片".into()));
     }
 
-    let save_as_self_ref = args.get("saveAsSelfReference").and_then(Value::as_bool);
-    let should_save_self =
-        save_as_self_ref.unwrap_or(use_self_reference && existing_self_refs_before.is_empty());
-    let mut auto_saved_identity = false;
-    if let Some(first_path) = paths.first() {
-        if should_save_self
-            && crate::personas::lock_reference_image(
-                state,
-                persona_id.as_deref(),
-                first_path,
-                Some(resolved_seed),
-                Some(&model.id),
-                true,
-                true,
-                references,
-            )
-            .is_ok()
-        {
-            auto_saved_identity = true;
-        }
-    }
-
     let mut note_parts = vec![size.clone()];
     if paths.len() > 1 {
         note_parts.push(format!("{} 张", paths.len()));
@@ -489,7 +420,6 @@ pub async fn run_tool(
         seed: resolved_seed,
         model: model.id,
         used_reference,
-        auto_saved_identity,
     })
 }
 
@@ -917,7 +847,6 @@ async fn decode_response(
         seed,
         model: model.to_string(),
         used_reference,
-        auto_saved_identity: false,
     })
 }
 
@@ -992,11 +921,9 @@ mod tests {
         assert_eq!(tool["function"]["parameters"]["required"][0], "prompts");
         let props = &tool["function"]["parameters"]["properties"];
         assert!(props.get("seed").is_some());
-        assert!(props.get("useSelfReference").is_some());
         assert!(props.get("referenceImage").is_some());
         assert!(props.get("referenceMode").is_some());
         assert!(props.get("strength").is_some());
-        assert!(props.get("saveAsSelfReference").is_some());
         assert!(tool["function"]["description"]
             .as_str()
             .unwrap()
@@ -1039,7 +966,6 @@ mod tests {
                     seed: 1,
                     model: "image-model".into(),
                     used_reference: false,
-                    auto_saved_identity: false,
                 })
             }
         })

@@ -22,9 +22,5 @@ export default {
   prevItem: "上一张",
   nextItem: "下一张",
   // Actions
-  currentPersona: "当前人格",
-  identitySet: "已设为「{{target}}」的形象照",
-  saving: "保存中…",
-  setPortrait: "设为形象照",
   showFile: "显示文件",
 };

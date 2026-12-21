@@ -37,8 +37,6 @@
     // 设置页各分区与命令面板会顺手拉的列表。
     all_models: allModels,
     models: allModels,
-    personas: () => snapshot.personas ?? [],
-    voices: () => snapshot.voices ?? [],
     workspaces: () => snapshot.workspaces ?? [],
     download_tasks: () => snapshot.downloads ?? [],
     pack_tasks: () => [],

@@ -94,48 +94,6 @@ pub fn speech_models(state: &AppState) -> Vec<ModelRow> {
     rows
 }
 
-#[derive(Debug, Clone)]
-pub struct SpeechModelInfo {
-    pub id: String,
-    pub variant: &'static str,
-    pub custom_voices: Vec<String>,
-    pub is_default: bool,
-}
-
-fn variant_label(value: Variant) -> &'static str {
-    match value {
-        Variant::VoiceDesign => "VoiceDesign",
-        Variant::CustomVoice => "CustomVoice",
-        Variant::Base => "Base",
-        Variant::Kokoro => "Kokoro",
-        Variant::Ming => "Ming",
-        Variant::Unknown => "Unknown",
-    }
-}
-
-pub fn speech_model_summary(state: &AppState) -> Vec<SpeechModelInfo> {
-    let models = speech_models(state);
-    let default_id = default_speech_model(state, &models).map(|row| row.id);
-    models
-        .into_iter()
-        .map(|row| {
-            let kind = variant(&row);
-            let custom_voices = if kind == Variant::CustomVoice {
-                custom_voices(&row)
-            } else {
-                Vec::new()
-            };
-            let is_default = default_id.as_deref() == Some(row.id.as_str());
-            SpeechModelInfo {
-                id: row.id,
-                variant: variant_label(kind),
-                custom_voices,
-                is_default,
-            }
-        })
-        .collect()
-}
-
 /// The speech model a call should use when it did not name one. The last
 /// model served by the helper wins, so a restart reuses the user's choice.
 pub fn default_speech_model(state: &AppState, models: &[ModelRow]) -> Option<ModelRow> {
@@ -427,41 +385,6 @@ pub async fn synthesize_for_gateway(
         }
     }
     result
-}
-
-/// Synthesize a voice preset preview clip for the `voice.preview` tool.
-#[allow(clippy::too_many_arguments)]
-pub async fn synthesize_preview(
-    state: &Arc<AppState>,
-    text: &str,
-    instructions: Option<&str>,
-    voice: Option<&str>,
-    seed: Option<u64>,
-    allowance: usize,
-    thread_id: &str,
-    turn_id: &str,
-    cancel: &CancellationToken,
-) -> Result<GeneratedSpeech, String> {
-    if allowance == 0 {
-        return Err(format!(
-            "这一轮已经生成 {MAX_SPEECH_PER_CALL} 条语音了，先把语音交给用户。"
-        ));
-    }
-    let text = prepare_text(text);
-    if text.is_empty() {
-        return Err("试听台词是空的".into());
-    }
-    synthesize(
-        state,
-        &text,
-        None,
-        instructions,
-        voice,
-        seed,
-        Some((thread_id, turn_id)),
-        cancel,
-    )
-    .await
 }
 
 /// Everything that stays constant across the segments of one spoken reply.
@@ -797,9 +720,9 @@ async fn run_pipeline(
     mut receiver: mpsc::UnboundedReceiver<PipelineJob>,
 ) -> PipelinedSpeech {
     let engine = tts_engine(&state).unwrap_or_else(|| TTS_ENGINE.to_string());
-    // Resolve the speech plan lazily on the first spoken sentence so round-1
-    // voice tools (`voice.create` / `voice.update` / `voice.switch`) apply to
-    // the streamed reply in the same turn.
+    // Resolve the speech plan lazily on the first spoken sentence: the
+    // streamed reply speaks with whatever voice settings are in effect when
+    // speech actually starts.
     let mut plan: Option<SpeechPlan> = None;
     let mut out = PipelinedSpeech::default();
     let mut prepared = false;

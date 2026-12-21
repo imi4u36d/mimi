@@ -23,11 +23,6 @@ import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
 import { Icon } from "../components/Icon";
 import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
-import { SwitcherList } from "../components/SwitcherList";
-import {
-  PersonaEditorModal,
-  resolvePersonaIcon,
-} from "../components/PersonaEditorModal";
 import { TypedTextarea } from "../components/TypedTextarea";
 import {
   AppMark,
@@ -38,7 +33,6 @@ import {
   LocalImage,
   Modal,
   Pill,
-  Popover,
   PulseDot,
   Segmented,
   Slider,
@@ -46,18 +40,15 @@ import {
   Tag,
   Textarea,
   cx,
-  useClickOutside,
   usePresence,
 } from "../components/ui";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { resolvePersonaId } from "../lib/defaults";
 import { basicModel, copyText, duration, maskToolMarkup, stateLabel } from "../lib/format";
 import type {
   ChatMessage,
   EngineView,
   ModelRow,
-  Persona,
   Settings,
 } from "../lib/types";
 import { useApp, type StreamState } from "../store";
@@ -87,7 +78,6 @@ export function ChatPage() {
   // 分开订阅热字段：日志、下载进度和引擎状态不再带动整段对话重渲染。
   const chat = useApp((state) => state.snapshot?.chat);
   const engines = useApp((state) => state.snapshot?.engines) ?? [];
-  const personas = useApp((state) => state.snapshot?.personas) ?? [];
   const workspaces = useApp((state) => state.snapshot?.workspaces) ?? [];
   const activeEngineId = useApp((state) => state.snapshot?.activeEngine);
   const settings = useApp((state) => state.snapshot?.settings);
@@ -95,7 +85,6 @@ export function ChatPage() {
   const selectedModel = useApp((state) => state.selectedModel);
   const switchModel = useApp((state) => state.switchModel);
   const switchingModel = useApp((state) => state.switchingModel);
-  const setPage = useApp((state) => state.setPage);
   const openSettingsSection = useApp((state) => state.openSettingsSection);
   const applyChat = useApp((state) => state.applyChat);
   const startNewChat = useApp((state) => state.startNewChat);
@@ -110,7 +99,6 @@ export function ChatPage() {
   const conversation = chat?.conversation ?? [];
   const activeThreadId = chat?.activeThreadId ?? null;
   const activeThread = chat?.threads.find((thread) => thread.id === activeThreadId) ?? null;
-  const defaultPersonaId = resolvePersonaId(personas, settings?.defaultPersonaId);
   const engine =
     engines.find((row) => row.id === selectedEngineId) ??
     engines.find((row) => row.active) ??
@@ -163,14 +151,6 @@ export function ChatPage() {
   useEffect(() => {
     if (!voiceCapable) setVoiceMode(false);
   }, [voiceCapable]);
-  const [draftPersonaId, setDraftPersonaId] = useState<string>(
-    () => resolvePersonaId(personas, activeThread?.personaId, settings?.defaultPersonaId),
-  );
-  const [personaEditor, setPersonaEditor] = useState<{
-    open: boolean;
-    target: Persona | null;
-    selectOnCreate: boolean;
-  }>({ open: false, target: null, selectOnCreate: false });
   // 对话页切走后仍常驻以复用已渲染的 DOM；挂在 body 上的弹层与历史面板
   // 需要手动复位，维持原来「离开即关闭」的语义。
   useEffect(() => {
@@ -184,11 +164,6 @@ export function ChatPage() {
       setPickerOpen(false);
       setParamsOpen(false);
       setSwitchPrompt(null);
-      setPersonaEditor((current) =>
-        current.open
-          ? { open: false, target: null, selectOnCreate: false }
-          : current,
-      );
     });
   }, []);
 
@@ -222,22 +197,8 @@ export function ChatPage() {
     [conversation],
   );
 
-  useEffect(() => {
-    if (!activeThread || activeThread.messages.length === 0) {
-      setDraftPersonaId(
-        resolvePersonaId(personas, activeThread?.personaId, settings?.defaultPersonaId),
-      );
-    }
-  }, [
-    activeThreadId,
-    activeThread?.personaId,
-    activeThread?.messages.length,
-    personas,
-    settings?.defaultPersonaId,
-  ]);
-
-  // 语音 / 人格这些开关都存在会话上。如果进入对话页时还没有会话，
-  // 先落一个草稿会话，否则这些开关没有地方存，切页后就会被重置。
+  // 语音开关存在会话上。如果进入对话页时还没有会话，
+  // 先落一个草稿会话，否则这个开关没有地方存，切页后就会被重置。
   const ensuringDraftRef = useRef(false);
   useEffect(() => {
     if (!chat || activeThreadId || ensuringDraftRef.current) return;
@@ -273,42 +234,6 @@ export function ChatPage() {
     }
   };
 
-  const activePersonaId =
-    activeThread && activeThread.messages.length > 0
-      ? resolvePersonaId(personas, activeThread.personaId, settings?.defaultPersonaId)
-      : resolvePersonaId(
-          personas,
-          draftPersonaId,
-          activeThread?.personaId,
-          settings?.defaultPersonaId,
-        );
-  const activePersona = useMemo(
-    () => personas.find((item) => item.id === activePersonaId) ?? null,
-    [personas, activePersonaId],
-  );
-
-  const handleSelectPersona = async (personaId: string) => {
-    if (activeThread && activeThread.messages.length > 0) {
-      try {
-        const next = await api.setChatPersona(activeThread.id, personaId);
-        applyChat(next);
-      } catch (error) {
-        toast("error", errorMessage(error));
-      }
-      return;
-    }
-    setDraftPersonaId(personaId);
-    if (activeThread) {
-      try {
-        const next = await api.setChatPersona(activeThread.id, personaId);
-        applyChat(next);
-      } catch (error) {
-        toast("error", errorMessage(error));
-      }
-    }
-    await useApp.getState().updateSettings({ defaultPersonaId: personaId });
-  };
-
   const toggleVoiceMode = async () => {
     if (!voiceCapable) {
       toast("warning", t("chat.needVoiceModel"));
@@ -331,7 +256,7 @@ export function ChatPage() {
     sendingRef.current = true;
     setSending(true);
     try {
-      const ok = await send(text, attachments, activePersonaId, voiceMode);
+      const ok = await send(text, attachments, voiceMode);
       if (ok) {
         setDraft("");
         setImages([]);
@@ -597,27 +522,12 @@ export function ChatPage() {
           </div>
         ) : (
           <div className="chat-column pb-6 pt-14">
-            {workspaceName || activePersona ? (
+            {workspaceName ? (
               <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
-                {workspaceName ? (
-                  <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-line/70 bg-well/80 px-2.5 text-[11px] font-medium text-ink3">
-                    <Icon name="folder" size={11} />
-                    {workspaceName}
-                  </span>
-                ) : null}
-                {activePersona ? (
-                  <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-accent-line/55 bg-accent-soft/80 px-2.5 text-[11px] font-medium text-accent">
-                    {activePersona.identity?.referenceImages?.[0] ? (
-                      <LocalImage
-                        path={activePersona.identity.referenceImages[0]}
-                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover object-top"
-                      />
-                    ) : (
-                      <Icon name={resolvePersonaIcon(activePersona.icon)} size={11} />
-                    )}
-                    {activePersona.name}
-                  </span>
-                ) : null}
+                <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-line/70 bg-well/80 px-2.5 text-[11px] font-medium text-ink3">
+                  <Icon name="folder" size={11} />
+                  {workspaceName}
+                </span>
               </div>
             ) : null}
             {visibleMessages.map((message) =>
@@ -631,12 +541,6 @@ export function ChatPage() {
                   engine={engine}
                   voiceMode={voiceMode}
                   stage={message.id === activeTurnId ? (livePhase ?? inferPhase(runtime)) : null}
-                  activePersonaId={activePersona?.id ?? activePersonaId}
-                  activeIdentityName={
-                    activePersona
-                      ? activePersona.identity?.name || activePersona.name
-                      : t("chat.persona")
-                  }
                   scrollRef={scrollRef}
                   stickRef={stickRef}
                 />
@@ -693,64 +597,20 @@ export function ChatPage() {
               onOpenParams={() => setParamsOpen(true)}
               textareaRef={textareaRef}
               onKeyDown={onKeyDown}
-              thinkingMode={activePersona?.thinkingMode ?? settings.thinkingMode}
-              reasoningEffort={activePersona?.reasoningEffort ?? settings.reasoningEffort}
+              thinkingMode={settings.thinkingMode}
+              reasoningEffort={settings.reasoningEffort}
               videoMode={videoMode}
               videoCapable={videoCapable}
               supportsChat={supportsChat}
               onToggleVideoMode={() => setVideoMode((value) => !value)}
               onExitMediaMode={() => setVideoMode(false)}
               voiceMode={voiceMode}
-              voiceCapable={voiceCapable}
               onToggleVoiceMode={() => void toggleVoiceMode()}
               onThinkingChange={(mode, effort) => {
-                if (activePersona && activePersona.thinkingMode !== null) {
-                  void api
-                    .updatePersona(activePersona.id, {
-                      name: activePersona.name,
-                      tagline: activePersona.tagline,
-                      icon: activePersona.icon,
-                      systemPrompt: activePersona.systemPrompt,
-                      temperature: activePersona.temperature,
-                      topP: activePersona.topP,
-                      topK: activePersona.topK,
-                      minP: activePersona.minP,
-                      presencePenalty: activePersona.presencePenalty,
-                      repetitionPenalty: activePersona.repetitionPenalty,
-                      thinkingMode: mode,
-                      reasoningEffort:
-                        mode === "on"
-                          ? (effort ?? activePersona.reasoningEffort ?? settings.reasoningEffort)
-                          : null,
-                      identity: activePersona.identity,
-                    })
-                    .then((list) => {
-                      const current = useApp.getState().snapshot;
-                      if (current) {
-                        useApp.setState({ snapshot: { ...current, personas: list } });
-                      }
-                    })
-                    .catch((error) => toast("error", errorMessage(error)));
-                  return;
-                }
                 void useApp.getState().updateSettings({
                   thinkingMode: mode,
                   ...(effort ? { reasoningEffort: effort } : {}),
                 });
-              }}
-              personas={personas}
-              activePersona={activePersona}
-              defaultPersonaId={defaultPersonaId}
-              onSelectPersona={(personaId) => void handleSelectPersona(personaId)}
-              onCreatePersona={() =>
-                setPersonaEditor({ open: true, target: null, selectOnCreate: true })
-              }
-              onEditPersona={(persona) =>
-                setPersonaEditor({ open: true, target: persona, selectOnCreate: false })
-              }
-              onOpenPersonaSettings={() => {
-                useApp.getState().setSettingsSection("personas");
-                setPage("settings");
               }}
             />
           </div>
@@ -799,26 +659,7 @@ export function ChatPage() {
         open={paramsOpen}
         onClose={() => setParamsOpen(false)}
         settings={settings}
-        activePersona={activePersona}
-        onEditPersona={(persona) => {
-          setParamsOpen(false);
-          setPersonaEditor({ open: true, target: persona, selectOnCreate: false });
-        }}
         onSave={(patch) => void useApp.getState().updateSettings(patch)}
-      />
-
-      <PersonaEditorModal
-        open={personaEditor.open}
-        onClose={() =>
-          setPersonaEditor({ open: false, target: null, selectOnCreate: false })
-        }
-        persona={personaEditor.target}
-        settings={settings}
-        onSaved={(_list, savedId) => {
-          if (personaEditor.selectOnCreate && savedId) {
-            void handleSelectPersona(savedId);
-          }
-        }}
       />
       </div>
     </div>
@@ -989,8 +830,6 @@ const AssistantMessage = memo(function AssistantMessage({
   engine,
   voiceMode,
   stage,
-  activePersonaId,
-  activeIdentityName,
   scrollRef,
   stickRef,
 }: {
@@ -1001,8 +840,6 @@ const AssistantMessage = memo(function AssistantMessage({
   voiceMode: boolean;
   /** 启动 / 准备阶段（与原生 chatStartupStage 对齐）；有工作步骤后不再显示。 */
   stage: string | null;
-  activePersonaId: string;
-  activeIdentityName: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   stickRef: RefObject<boolean>;
 }) {
@@ -1131,11 +968,7 @@ const AssistantMessage = memo(function AssistantMessage({
         />
       ) : null}
 
-      <MessageMedia
-        message={message}
-        activePersonaId={activePersonaId}
-        activeIdentityName={activeIdentityName}
-      />
+      <MessageMedia message={message} />
 
       {speechChunks.length ? (
         <div className="mb-2 space-y-1.5">
@@ -1289,18 +1122,9 @@ function ReasoningRow({
   );
 }
 
-function MessageMedia({
-  message,
-  activePersonaId,
-  activeIdentityName,
-}: {
-  message: ChatMessage;
-  activePersonaId: string;
-  activeIdentityName: string;
-}) {
+function MessageMedia({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   const toast = useApp((state) => state.toast);
-  const [lockingPath, setLockingPath] = useState<string | null>(null);
   const paths = message.imagePaths.length
     ? message.imagePaths
     : message.imagePath
@@ -1312,37 +1136,6 @@ function MessageMedia({
   if (!paths.length && !message.videoPath) return null;
   const open = (path: string) => {
     void api.openPath(path).catch((error) => toast("error", errorMessage(error)));
-  };
-  const lockPortrait = async (path: string) => {
-    setLockingPath(path);
-    try {
-      const res = await api.setIdentityReference({
-        personaId: activePersonaId,
-        path,
-        seed: message.imageSeed ?? null,
-        model: message.imageModel ?? null,
-        setPrimary: true,
-      });
-      const current = useApp.getState().snapshot;
-      if (current) {
-        useApp.setState({
-          snapshot: {
-            ...current,
-            personas: current.personas.map((item) =>
-              item.id === res.personaId ? { ...item, identity: res.identity } : item,
-            ),
-          },
-        });
-      }
-      const seedHint = res.identity.imageSeed
-        ? t("chat.seedSuffix", { seed: res.identity.imageSeed })
-        : "";
-      toast("success", t("chat.portraitSet", { name: activeIdentityName, seedHint }));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setLockingPath(null);
-    }
   };
   return (
     <div className="mb-2">
@@ -1386,21 +1179,6 @@ function MessageMedia({
                 <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-black/45 px-1.5 py-px font-mono text-[9px] text-white">
                   {index + 1}
                 </span>
-              ) : null}
-              {!sticker ? (
-                <button
-                  type="button"
-                  disabled={lockingPath === path}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void lockPortrait(path);
-                  }}
-                  title={t("chat.setPortraitEvidenceTitle", { name: activeIdentityName })}
-                  className="absolute bottom-2 right-2 inline-flex h-[24px] items-center gap-1 rounded-full bg-black/60 px-2.5 text-[10.5px] font-medium text-white opacity-0 backdrop-blur-sm transition-opacity duration-150 hover:bg-black/80 group-hover:opacity-100 disabled:opacity-60"
-                >
-                  <Icon name="persona" size={11} />
-                  <span>{lockingPath === path ? t("chat.saving") : t("chat.setPortrait")}</span>
-                </button>
               ) : null}
             </div>
           ))}
@@ -1781,16 +1559,8 @@ function Composer({
   onToggleVideoMode,
   onExitMediaMode,
   voiceMode,
-  voiceCapable,
   onToggleVoiceMode,
   onThinkingChange,
-  personas,
-  activePersona,
-  defaultPersonaId,
-  onSelectPersona,
-  onCreatePersona,
-  onEditPersona,
-  onOpenPersonaSettings,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -1822,31 +1592,10 @@ function Composer({
   onToggleVideoMode: () => void;
   onExitMediaMode: () => void;
   voiceMode: boolean;
-  voiceCapable: boolean;
   onToggleVoiceMode: () => void;
   onThinkingChange: (mode: Settings["thinkingMode"], effort?: Settings["reasoningEffort"]) => void;
-  personas: Persona[];
-  activePersona: Persona | null;
-  defaultPersonaId: string;
-  onSelectPersona: (personaId: string) => void;
-  onCreatePersona: () => void;
-  onEditPersona: (persona: Persona) => void;
-  onOpenPersonaSettings: () => void;
 }) {
   const { t } = useTranslation();
-  const [personaOpen, setPersonaOpen] = useState(false);
-  // 对话页常驻后，键盘快捷键切走页面也要收起人格弹层。
-  useEffect(() => {
-    let prev = useApp.getState().page;
-    return useApp.subscribe((state) => {
-      if (state.page === prev) return;
-      const leftChat = prev === "chat" && state.page !== "chat";
-      prev = state.page;
-      if (leftChat) setPersonaOpen(false);
-    });
-  }, []);
-  const closePersona = useCallback(() => setPersonaOpen(false), []);
-  const personaRef = useClickOutside<HTMLDivElement>(closePersona);
   const canSend = (value.trim().length > 0 || images.length > 0) && !sending;
   const startingEngine =
     !streaming &&
@@ -1978,166 +1727,6 @@ function Composer({
               {t("chat.video")}
             </button>
           ) : null}
-          {voiceCapable && !videoMode ? (
-            <button
-              type="button"
-              onClick={onToggleVoiceMode}
-              title={
-                voiceMode
-                  ? t("chat.voiceOnTitle")
-                  : t("chat.voiceOffTitle")
-              }
-              className={cx(
-                "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
-                voiceMode
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
-              )}
-            >
-              <Icon name="speaker" size={12.5} />
-              {t("chat.voice")}
-            </button>
-          ) : null}
-          <div className="relative" ref={personaRef}>
-            <button
-              type="button"
-              onClick={() => setPersonaOpen((open) => !open)}
-              aria-label={t("chat.switchPersona")}
-              aria-expanded={personaOpen}
-              title={
-                activePersona
-                  ? t("chat.personaCurrentTitle", {
-                      name: activePersona.name,
-                      tagline: activePersona.tagline ? ` · ${activePersona.tagline}` : "",
-                    })
-                  : t("chat.personaSelectTitle")
-              }
-              className={cx(
-                "inline-flex h-[30px] max-w-[136px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
-                activePersona
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
-              )}
-            >
-              {activePersona?.identity?.referenceImages?.[0] ? (
-                <LocalImage
-                  path={activePersona.identity.referenceImages[0]}
-                  className="h-3.5 w-3.5 shrink-0 rounded-full object-cover object-top"
-                />
-              ) : (
-                <Icon
-                  name={activePersona ? resolvePersonaIcon(activePersona.icon) : "persona"}
-                  size={12.5}
-                  className="shrink-0"
-                />
-              )}
-              <span className="truncate">{activePersona ? activePersona.name : t("chat.persona")}</span>
-              <Icon
-                name="chevronDown"
-                size={10}
-                className={cx(
-                  "shrink-0 opacity-75 transition-transform duration-150",
-                  personaOpen && "rotate-180",
-                )}
-              />
-            </button>
-
-            <Popover
-              open={personaOpen}
-              direction="up"
-              className="absolute bottom-[calc(100%+10px)] left-0 z-30 w-[304px] p-2"
-            >
-              <SwitcherList
-                label={t("chat.switchPersona")}
-                groups={[
-                  {
-                    key: "personas",
-                    rows: personas.map((item) => {
-                      const selected = activePersona?.id === item.id;
-                      const isDefault = defaultPersonaId === item.id;
-                      const thinkingOff = item.thinkingMode === "off";
-                      return {
-                        key: item.id,
-                        label: item.name,
-                        icon: item.identity?.referenceImages?.[0] ? (
-                          <LocalImage
-                            path={item.identity.referenceImages[0]}
-                            className="h-4 w-4 shrink-0 rounded-full object-cover object-top"
-                          />
-                        ) : (
-                          <Icon
-                            name={resolvePersonaIcon(item.icon)}
-                            size={12.5}
-                            className="shrink-0"
-                          />
-                        ),
-                        // 标签独立 shrink-0，不参与截断；tagline 不进单行列表，
-                        // 触发按钮 tooltip 与预设编辑器里仍可见。
-                        meta:
-                          isDefault || thinkingOff ? (
-                            <span className="flex shrink-0 items-center gap-1.5">
-                              {isDefault ? (
-                                <Tag className="text-[9.5px]">
-                                  {t("chat.defaultTag")}
-                                </Tag>
-                              ) : null}
-                              {thinkingOff ? (
-                                <Tag className="text-[9.5px]">
-                                  {t("chat.thinkingOffTag")}
-                                </Tag>
-                              ) : null}
-                            </span>
-                          ) : undefined,
-                        selected,
-                        onSelect: () => {
-                          onSelectPersona(item.id);
-                          setPersonaOpen(false);
-                        },
-                        actions: (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPersonaOpen(false);
-                              onEditPersona(item);
-                            }}
-                            title={t("chat.editPersonaTitle", { name: item.name })}
-                            aria-label={t("chat.editPersonaAria", { name: item.name })}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-ink3 opacity-0 transition-[opacity,background-color,color] hover:bg-surface hover:text-ink group-hover/row:opacity-100 focus-visible:opacity-100"
-                          >
-                            <Icon name="sliders" size={12} />
-                          </button>
-                        ),
-                      };
-                    }),
-                  },
-                ]}
-              />
-
-              <div className="mt-1.5 flex items-center justify-between gap-1 border-t border-line pt-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPersonaOpen(false);
-                    onCreatePersona();
-                  }}
-                  className="flex h-[28px] flex-1 items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent-soft"
-                >
-                  <Icon name="plus" size={12} />
-                  <span>{t("chat.newPersona")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPersonaOpen(false);
-                    onOpenPersonaSettings();
-                  }}
-                  className="flex h-[28px] items-center rounded-[7px] px-2 text-[11.5px] text-ink3 transition-colors hover:bg-well hover:text-ink"
-                >
-                  {t("chat.managePresets")}
-                </button>
-              </div>
-            </Popover>
-          </div>
 
         </div>
 
@@ -2207,15 +1796,11 @@ function ParamsModal({
   open,
   onClose,
   settings,
-  activePersona,
-  onEditPersona,
   onSave,
 }: {
   open: boolean;
   onClose: () => void;
   settings: Settings;
-  activePersona: Persona | null;
-  onEditPersona: (persona: Persona) => void;
   onSave: (patch: Partial<Settings>) => void;
 }) {
   const { t } = useTranslation();
@@ -2265,26 +1850,6 @@ function ParamsModal({
       }
     >
       <div className="space-y-4">
-        {activePersona ? (
-          <div className="flex items-center justify-between gap-3 rounded-[10px] border border-accent-line/60 bg-accent-soft/65 px-3 py-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-accent">
-                <Icon name={resolvePersonaIcon(activePersona.icon)} size={13} />
-                <span className="truncate">{t("chat.currentPersona", { name: activePersona.name })}</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-ink2">
-                {t("chat.personaOverrideHint")}
-              </div>
-            </div>
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => onEditPersona(activePersona)}
-            >
-              {t("chat.editPersona")}
-            </Button>
-          </div>
-        ) : null}
         <div className="grid grid-cols-2 gap-4">
           <label className="block">
             <span className="mb-1 flex items-baseline justify-between text-[12px] font-medium text-ink2">
@@ -2431,24 +1996,6 @@ function ParamsModal({
 
 function toolDisplayName(name: string): string {
   switch (name) {
-    case "persona.list":
-      return i18n.t("chat.toolPersonaList");
-    case "persona.create":
-      return i18n.t("chat.toolPersonaCreate");
-    case "persona.update":
-      return i18n.t("chat.toolPersonaUpdate");
-    case "persona.switch":
-      return i18n.t("chat.toolPersonaSwitch");
-    case "voice.list":
-      return i18n.t("chat.toolVoiceList");
-    case "voice.create":
-      return i18n.t("chat.toolVoiceCreate");
-    case "voice.update":
-      return i18n.t("chat.toolVoiceUpdate");
-    case "voice.switch":
-      return i18n.t("chat.toolVoiceSwitch");
-    case "voice.preview":
-      return i18n.t("chat.toolVoicePreview");
     case "generate_speech":
       return i18n.t("chat.toolSendSpeech");
     default:

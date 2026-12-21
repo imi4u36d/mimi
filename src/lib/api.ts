@@ -23,9 +23,6 @@ import type {
   HubRepo,
   PackIndexView,
   PackTaskView,
-  Persona,
-  PersonaDraft,
-  SelfIdentity,
   TrayIconMode,
   UpstreamStatus,
   MetricsSnapshot,
@@ -34,8 +31,6 @@ import type {
   SendReceipt,
   Settings,
   Tuning,
-  VoiceDraft,
-  VoicePreset,
   Workspace,
 } from "./types";
 
@@ -235,11 +230,6 @@ export const api = {
       threadId,
       workspaceId: workspaceId ?? null,
     }),
-  setChatPersona: (threadId: string, personaId: string) =>
-    call<ChatSnapshot>("set_chat_persona", {
-      threadId,
-      personaId,
-    }),
   setChatVoice: (threadId: string, enabled: boolean) =>
     call<ChatSnapshot>("set_chat_voice", { threadId, enabled }),
   clearChat: () => call<ChatSnapshot>("clear_chat"),
@@ -249,12 +239,10 @@ export const api = {
     text: string;
     images?: string[];
     workspaceId?: string | null;
-    personaId?: string | null;
     voiceReplies?: boolean;
   }) =>
     call<SendReceipt>("send_message", {
       ...args,
-      personaId: args.personaId ?? null,
       voiceReplies: args.voiceReplies ?? null,
     }),
   generateVideo: (args: {
@@ -295,65 +283,6 @@ export const api = {
   openPath: (path: string) => call<void>("open_path", { path }),
   revealPath: (path: string) => call<void>("reveal_path", { path }),
   fullscreenMode: () => call<FullscreenMode>("fullscreen_mode"),
-
-  personas: () => call<Persona[]>("personas"),
-  createPersona: (draft: PersonaDraft) =>
-    call<Persona[]>("create_persona", { draft }),
-  updatePersona: (id: string, draft: PersonaDraft) =>
-    call<Persona[]>("update_persona", { id, draft }),
-  duplicatePersona: (id: string) =>
-    call<Persona[]>("duplicate_persona", { id }),
-  deletePersona: (id: string) => call<Persona[]>("delete_persona", { id }),
-  restoreBuiltinPersonas: () => call<Persona[]>("restore_builtin_personas"),
-  resetPersona: (id: string) => call<Persona[]>("reset_persona", { id }),
-
-  voices: () => call<VoicePreset[]>("voices"),
-  createVoice: (draft: VoiceDraft) => call<VoicePreset[]>("create_voice", { draft }),
-  updateVoice: (id: string, draft: VoiceDraft) =>
-    call<VoicePreset[]>("update_voice", { id, draft }),
-  duplicateVoice: (id: string) => call<VoicePreset[]>("duplicate_voice", { id }),
-  deleteVoice: (id: string) => call<VoicePreset[]>("delete_voice", { id }),
-  restoreBuiltinVoices: () => call<VoicePreset[]>("restore_builtin_voices"),
-  resetVoice: (id: string) => call<VoicePreset[]>("reset_voice", { id }),
-  selectVoice: (id: string) => call<Settings>("select_voice", { id }),
-
-  saveIdentityImage: (path: string) => call<string>("save_identity_image", { path }),
-  setIdentityReference: (args: {
-    personaId: string;
-    path: string;
-    seed?: number | null;
-    model?: string | null;
-    setPrimary?: boolean;
-  }) =>
-    call<{ path: string; identity: SelfIdentity; personaId: string }>(
-      "set_identity_reference",
-      {
-        personaId: args.personaId,
-        path: args.path,
-        seed: args.seed ?? null,
-        model: args.model ?? null,
-        setPrimary: args.setPrimary ?? true,
-      },
-    ),
-  generateIdentityPortrait: (args: {
-    personaId?: string | null;
-    prompt?: string | null;
-    seed?: number | null;
-    model?: string | null;
-    useExistingReference?: boolean;
-    referenceImages?: string[] | null;
-  }) =>
-    call<{ path: string; seed: number; model: string; usedReference: boolean }>(
-      "generate_identity_portrait",
-      {
-        personaId: args.personaId ?? null,
-        prompt: args.prompt ?? null,
-        seed: args.seed ?? null,
-        model: args.model ?? null,
-        useExistingReference: args.useExistingReference ?? false,
-        referenceImages: args.referenceImages ?? null,
-      },
-    ),
 };
 
 export function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
