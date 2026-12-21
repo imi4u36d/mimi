@@ -287,6 +287,19 @@ export function OverviewPage() {
     };
   }, [decodeLive.isLive, decodeLive.value]);
 
+  // Decode keeps its last measurement the same way prefill does: once the
+  // stabilizer clears, the card shows the final rate without the LIVE badge
+  // instead of falling back to "—". A new engine or model clears it.
+  const lastDecodeRef = useRef<{ key: string; value: number } | null>(null);
+  if (decode.value !== null) {
+    lastDecodeRef.current = { key: resetKey, value: decode.value };
+  }
+  const decodeDisplay =
+    decode.value ??
+    (lastDecodeRef.current?.key === resetKey
+      ? lastDecodeRef.current.value
+      : null);
+
   const prefillDisplay =
     prefill.value ??
     (lastPrefillTps !== null && lastPrefillTps > 0.05 ? lastPrefillTps : null);
@@ -354,6 +367,20 @@ export function OverviewPage() {
     return Math.max(activeExactContext, activeEstimatedContext);
   }, [running, activeExactContext, activeEstimatedContext]);
 
+  // The card keeps its last reading the same way the rate cards do: an idle
+  // engine truly holds no context, but the display keeps the final occupancy
+  // instead of dropping to 0. A new engine or model clears it.
+  const lastContextRef = useRef<{ key: string; used: number } | null>(null);
+  if (contextUsed > 0) {
+    lastContextRef.current = { key: resetKey, used: contextUsed };
+  }
+  const contextDisplay =
+    contextUsed > 0
+      ? contextUsed
+      : lastContextRef.current?.key === resetKey
+        ? lastContextRef.current.used
+        : 0;
+
   const elapsedDriftSeconds = metrics ? Math.max(0, (nowMs - metricsAtMs) / 1000) : 0;
   const activeRows = useMemo(
     () =>
@@ -384,10 +411,10 @@ export function OverviewPage() {
   const todayUsage = sevenDays[sevenDays.length - 1];
 
   const animatedPrefill = useAnimatedNumber(prefillDisplay, 280);
-  const animatedDecode = useAnimatedNumber(decode.value, 280);
+  const animatedDecode = useAnimatedNumber(decodeDisplay, 280);
   const ceiling = runtime?.contextWindow ?? null;
   const ctxShare =
-    ceiling && ceiling > 0 ? Math.min(1, contextUsed / ceiling) : 0;
+    ceiling && ceiling > 0 ? Math.min(1, contextDisplay / ceiling) : 0;
   const animatedCtxPct = useAnimatedNumber(
     ceiling ? ctxShare * 100 : null,
     320,
@@ -779,19 +806,19 @@ export function OverviewPage() {
                 <div
                   className={cx(
                     "num text-[26px] leading-none font-semibold tracking-[-0.035em]",
-                    ceiling || contextUsed > 0 ? "text-ink" : "text-ink3",
+                    ceiling || contextDisplay > 0 ? "text-ink" : "text-ink3",
                   )}
                 >
                   {ceiling
                     ? `${Math.round(animatedCtxPct ?? ctxShare * 100)}%`
-                    : contextUsed > 0
-                      ? tokens(contextUsed)
+                    : contextDisplay > 0
+                      ? tokens(contextDisplay)
                       : "—"}
                 </div>
                 <div className="num mt-1 truncate text-[11px] font-medium text-ink3">
                   {ceiling
-                    ? `${tokens(contextUsed)} / ${tokensShort(ceiling)}`
-                    : contextUsed > 0
+                    ? `${tokens(contextDisplay)} / ${tokensShort(ceiling)}`
+                    : contextDisplay > 0
                       ? "tokens"
                       : t("overview.unoccupied")}
                 </div>
