@@ -254,12 +254,12 @@ function PageSwitch({
       ref={groupRef}
       role="tablist"
       aria-label={t("common.pageSwitch")}
-      className="topbar-cluster page-switch relative flex h-[32px] shrink-0 items-center rounded-full p-[3px]"
+      className="topbar-cluster page-switch relative flex h-[32px] shrink-0 items-center rounded-[11px] p-[3px]"
     >
       {thumb ? (
         <span
           aria-hidden="true"
-          className="page-switch-thumb absolute left-0 top-0 rounded-full"
+          className="page-switch-thumb absolute left-0 top-0 rounded-[8px]"
           style={{
             width: thumb.w,
             height: thumb.h,
@@ -283,7 +283,7 @@ function PageSwitch({
             title={option.title}
             onClick={() => onChange(option.id)}
             className={cx(
-              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
+              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-[7px] px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
               active ? "text-ink" : "text-ink3 hover:text-ink2",
             )}
           >
