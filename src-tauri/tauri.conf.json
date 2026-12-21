@@ -59,6 +59,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "locales/zh-Hans.lproj": "zh-Hans.lproj"
+    },
     "macOS": {
       "minimumSystemVersion": "12.0"
     }
