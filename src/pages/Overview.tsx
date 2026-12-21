@@ -241,6 +241,19 @@ export function OverviewPage() {
   const rawPrefillLive = effectiveThroughput?.livePrefillTps ?? null;
 
   const resetKey = `${engine?.id ?? ""}::${model ?? ""}::${running ? "1" : "0"}`;
+
+  // Kept per engine::model::running scope and truly cleared when the scope
+  // changes: a hidden key comparison alone would resurrect the old reading
+  // when the same engine and model come back (stop → restart, or A → B → A).
+  const prevScopeRef = useRef(resetKey);
+  const lastDecodeRef = useRef<number | null>(null);
+  const lastContextRef = useRef<number | null>(null);
+  if (prevScopeRef.current !== resetKey) {
+    prevScopeRef.current = resetKey;
+    lastDecodeRef.current = null;
+    lastContextRef.current = null;
+  }
+
   const prefillLive = useStabilizedLiveRate(rawPrefillLive, busy, resetKey, 1200);
 
   const nowMs = useNowTick(visible, live.active.length > 0 ? 500 : 1000);
@@ -286,6 +299,16 @@ export function OverviewPage() {
       isLive,
     };
   }, [decodeLive.isLive, decodeLive.value]);
+
+  // Decode keeps its last measurement the same way prefill does: once the
+  // stabilizer clears, the card shows the final rate without the LIVE badge
+  // instead of falling back to "—". The store stamps its rate with the scope
+  // it belongs to; skip a reading that still carries the previous scope so a
+  // switch mid-decode does not adopt the old model's rate.
+  if (decode.value !== null && decodeLive.key === resetKey) {
+    lastDecodeRef.current = decode.value;
+  }
+  const decodeDisplay = decode.value ?? lastDecodeRef.current;
 
   const prefillDisplay =
     prefill.value ??
@@ -354,6 +377,16 @@ export function OverviewPage() {
     return Math.max(activeExactContext, activeEstimatedContext);
   }, [running, activeExactContext, activeEstimatedContext]);
 
+  // Same retention for context occupancy: an idle engine truly holds no
+  // context, but the card keeps the final reading while this scope lives.
+  // Only write while busy so a stale engine reading from just before a
+  // switch is not adopted by the new selection.
+  if (contextUsed > 0 && busy) {
+    lastContextRef.current = contextUsed;
+  }
+  const contextDisplay =
+    contextUsed > 0 ? contextUsed : (lastContextRef.current ?? 0);
+
   const elapsedDriftSeconds = metrics ? Math.max(0, (nowMs - metricsAtMs) / 1000) : 0;
   const activeRows = useMemo(
     () =>
@@ -384,10 +417,10 @@ export function OverviewPage() {
   const todayUsage = sevenDays[sevenDays.length - 1];
 
   const animatedPrefill = useAnimatedNumber(prefillDisplay, 280);
-  const animatedDecode = useAnimatedNumber(decode.value, 280);
+  const animatedDecode = useAnimatedNumber(decodeDisplay, 280);
   const ceiling = runtime?.contextWindow ?? null;
   const ctxShare =
-    ceiling && ceiling > 0 ? Math.min(1, contextUsed / ceiling) : 0;
+    ceiling && ceiling > 0 ? Math.min(1, contextDisplay / ceiling) : 0;
   const animatedCtxPct = useAnimatedNumber(
     ceiling ? ctxShare * 100 : null,
     320,
@@ -779,19 +812,19 @@ export function OverviewPage() {
                 <div
                   className={cx(
                     "num text-[26px] leading-none font-semibold tracking-[-0.035em]",
-                    ceiling || contextUsed > 0 ? "text-ink" : "text-ink3",
+                    ceiling || contextDisplay > 0 ? "text-ink" : "text-ink3",
                   )}
                 >
                   {ceiling
                     ? `${Math.round(animatedCtxPct ?? ctxShare * 100)}%`
-                    : contextUsed > 0
-                      ? tokens(contextUsed)
+                    : contextDisplay > 0
+                      ? tokens(contextDisplay)
                       : "—"}
                 </div>
                 <div className="num mt-1 truncate text-[11px] font-medium text-ink3">
                   {ceiling
-                    ? `${tokens(contextUsed)} / ${tokensShort(ceiling)}`
-                    : contextUsed > 0
+                    ? `${tokens(contextDisplay)} / ${tokensShort(ceiling)}`
+                    : contextDisplay > 0
                       ? "tokens"
                       : t("overview.unoccupied")}
                 </div>
