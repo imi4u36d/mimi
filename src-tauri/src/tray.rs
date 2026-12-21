@@ -24,7 +24,8 @@ use crate::state::AppState;
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// The panel window's logical width, used to center it under the status item.
-const PANEL_WIDTH: f64 = 380.0;
+/// Keep in step with the panel window's `width` in `tauri.conf.json`.
+const PANEL_WIDTH: f64 = 420.0;
 /// The panel window's logical height, used to clamp it into the work area.
 const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.
@@ -212,6 +213,37 @@ pub fn refresh(state: &AppState) {
     if applied {
         let mut cache = state.tray_render.lock();
         *cache = Some(render.clone());
+    }
+}
+
+/// Make the panel follow the user across spaces, including a fullscreen one.
+/// The panel is created hidden on the space that was active at launch; a plain
+/// window stays on that space, so clicking the status item while another app
+/// is fullscreen shows it behind the fullscreen window — invisible. Joining
+/// all spaces puts it on whatever space is active, and the fullscreen
+/// auxiliary behavior lets it float over the fullscreen window instead of
+/// being pulled into its tile.
+pub fn configure_panel_spaces<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+        let Ok(raw) = panel.ns_window() else {
+            return;
+        };
+        if raw.is_null() {
+            return;
+        }
+        // NSWindow is a pointer-sized wrapper around the Objective-C object,
+        // so the raw handle borrows as a reference for the window's lifetime.
+        let window = unsafe { &*(raw as *const NSWindow) };
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = panel;
     }
 }
 

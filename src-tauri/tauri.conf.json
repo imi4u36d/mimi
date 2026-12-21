@@ -30,7 +30,7 @@
       },
       {
         "label": "panel",
-        "width": 380,
+        "width": 420,
         "height": 560,
         "visible": false,
         "decorations": false,
