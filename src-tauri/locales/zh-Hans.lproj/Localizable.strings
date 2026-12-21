@@ -1,0 +1,6 @@
+/*
+ 系统文件面板（NSOpenPanel / NSSavePanel）的侧边栏、工具栏文案由 AppKit 按
+ 应用捆绑的语言渲染：bundle 里没有任何 .lproj 时 macOS 把应用当成纯英文应用，
+ 中文系统上也会弹出英文面板。zh-Hans.lproj 的存在就是告诉 macOS 本应用支持
+ 简体中文，面板文案随之切到 AppKit 自带的中文翻译。
+*/
