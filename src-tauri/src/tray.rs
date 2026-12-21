@@ -13,7 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::engine::runtime::EngineRuntimeView;
-use crate::metrics::ActiveProgress;
+use crate::metrics::{ActiveProgress, MetricsSnapshot};
 use crate::state::AppState;
 
 /// The menu bar icon source, shared with the initial build so re-applying the
@@ -161,59 +161,70 @@ pub fn refresh(state: &AppState) {
         return;
     }
     let content = state.settings.read().value.tray_content.clone();
-    let title = speed_title(state, &content);
+    let snapshot = state.meter.snapshot();
+    let title = speed_title(state, &content, &snapshot);
     // "speed" with nothing to show would leave an empty, unclickable item; the
     // icon keeps it visible and its menu reachable.
     let icon = content != "speed" || title.is_none();
-    let specs = menu_specs(state);
-    let items: Vec<String> = specs.iter().map(|spec| spec.text.clone()).collect();
+    let specs = menu_specs(state, &snapshot);
     let render = Render {
         title,
         icon,
-        items: items.clone(),
+        items: specs.iter().map(|spec| spec.text.clone()).collect(),
     };
-    let (icon_changed, title_changed, menu_changed) = {
-        let mut cache = state.tray_render.lock();
-        let changed = (
-            cache.as_ref().is_none_or(|prev| prev.icon != render.icon),
-            cache.as_ref().is_none_or(|prev| prev.title != render.title),
-            cache.as_ref().is_none_or(|prev| prev.items != render.items),
-        );
-        if changed.0 || changed.1 || changed.2 {
-            *cache = Some(render.clone());
-        }
-        changed
-    };
-    if !(icon_changed || title_changed || menu_changed) {
-        return;
-    }
+    // Startup's reconcile emits engine views before the status item exists:
+    // remember nothing then, or the first refresh after install would consider
+    // itself already applied and leave the item without menu or title.
     let tray = state.tray.lock();
     let Some(tray) = tray.as_ref() else {
         return;
     };
+    let (icon_changed, title_changed, menu_changed) = {
+        let cache = state.tray_render.lock();
+        match cache.as_ref() {
+            None => (true, true, true),
+            Some(prev) => (
+                prev.icon != render.icon,
+                prev.title != render.title,
+                prev.items != render.items,
+            ),
+        }
+    };
+    if !(icon_changed || title_changed || menu_changed) {
+        return;
+    }
+    let mut applied = true;
     if icon_changed {
-        if render.icon {
-            if let Ok(image) = tauri::image::Image::from_bytes(TRAY_ICON_BYTES) {
-                let _ = tray.set_icon(Some(image));
+        applied &= if render.icon {
+            match tauri::image::Image::from_bytes(TRAY_ICON_BYTES) {
+                Ok(image) => tray.set_icon(Some(image)).is_ok(),
+                Err(_) => false,
             }
         } else {
-            let _ = tray.set_icon(None);
-        }
+            tray.set_icon(None).is_ok()
+        };
     }
     if title_changed {
-        let _ = tray.set_title(render.title.as_deref());
+        applied &= tray.set_title(render.title.as_deref()).is_ok();
     }
     if menu_changed {
-        if let Some(menu) = build_menu(&state.app, &specs) {
-            let _ = tray.set_menu(Some(menu));
-        }
+        applied &= match build_menu(&state.app, &specs) {
+            Some(menu) => tray.set_menu(Some(menu)).is_ok(),
+            None => false,
+        };
+    }
+    // The cache records what the status item actually took: a failed native
+    // call must stay retryable on the next refresh.
+    if applied {
+        let mut cache = state.tray_render.lock();
+        *cache = Some(render.clone());
     }
 }
 
 /// The menu bar's speed readout: the active engine's prefill and decode rates
 /// in the overview's compact shape. `None` when no engine runs or nothing is
 /// being processed, which is also what makes `"speed"` fall back to the icon.
-fn speed_title(state: &AppState, content: &str) -> Option<String> {
+fn speed_title(state: &AppState, content: &str, snapshot: &MetricsSnapshot) -> Option<String> {
     if content == "icon" {
         return None;
     }
@@ -225,12 +236,15 @@ fn speed_title(state: &AppState, content: &str) -> Option<String> {
     if !view.is_running() {
         return None;
     }
-    let throughput = view.throughput.as_ref()?;
     let mut parts = Vec::new();
-    if let Some(value) = throughput.live_prefill_tps.filter(|value| *value > 0.0) {
+    if let Some(value) = view
+        .throughput
+        .as_ref()
+        .and_then(|tp| tp.live_prefill_tps.filter(|value| *value > 0.0))
+    {
         parts.push(format!("↑{}", fmt_rate(value)));
     }
-    if let Some(value) = throughput.live_decode_tps.filter(|value| *value > 0.0) {
+    if let Some(value) = decode_tps(Some(engine.as_str()), &view, snapshot) {
         parts.push(format!("↓{}", fmt_rate(value)));
     }
     if parts.is_empty() {
@@ -239,10 +253,38 @@ fn speed_title(state: &AppState, content: &str) -> Option<String> {
     Some(parts.join(" "))
 }
 
+/// The decode rate for one engine, in the overview's order of trust: the
+/// engine's own window-measured rate first — MTPLX's `latest` value is a
+/// finished request's final rate, which the overview discards — then the
+/// meter's live window rate over this engine's requests, which every engine
+/// reports through the gateway.
+fn decode_tps(
+    engine: Option<&str>,
+    view: &EngineRuntimeView,
+    snapshot: &MetricsSnapshot,
+) -> Option<f64> {
+    let throughput = view.throughput.as_ref();
+    if throughput.is_some_and(|tp| tp.live_decode_measured) {
+        if let Some(value) = throughput
+            .and_then(|tp| tp.live_decode_tps)
+            .filter(|value| *value > 0.0)
+        {
+            return Some(value);
+        }
+    }
+    let total: f64 = snapshot
+        .active
+        .iter()
+        .filter(|row| engine.is_none_or(|id| row.engine == id))
+        .filter_map(|row| row.tps)
+        .sum();
+    (total > 0.05).then_some(total)
+}
+
 /// The click menu's rows: the overview's five vitals, the live sessions, then
 /// the actions that have always lived here. A reading the engine cannot give
 /// stays as "—" instead of vanishing, so the menu keeps its shape.
-fn menu_specs(state: &AppState) -> Vec<ItemSpec> {
+fn menu_specs(state: &AppState, snapshot: &MetricsSnapshot) -> Vec<ItemSpec> {
     let mut specs: Vec<ItemSpec> = Vec::new();
     let engine = {
         let config = state.config.read();
@@ -257,7 +299,7 @@ fn menu_specs(state: &AppState) -> Vec<ItemSpec> {
     let prefill = throughput
         .and_then(|tp| tp.live_prefill_tps.filter(|value| *value > 0.0))
         .or_else(|| throughput.and_then(|tp| tp.last_prefill_tps.filter(|value| *value > 0.0)));
-    let decode = throughput.and_then(|tp| tp.live_decode_tps.filter(|value| *value > 0.0));
+    let decode = decode_tps(engine.as_deref(), &view, snapshot);
     push_reading(
         &mut specs,
         "stat-prefill",
@@ -268,21 +310,37 @@ fn menu_specs(state: &AppState) -> Vec<ItemSpec> {
         "stat-decode",
         format!("解码速率 · {}", rate_text(decode)),
     );
-    let context = match (running, view.context_tokens, view.context_window) {
-        (true, Some(used), Some(window)) if window > 0 => Some((used, window)),
-        _ => None,
+    // The overview adds what in-flight requests carry to whatever the engine
+    // reports holding, so engines without a `context_tokens` field still show
+    // occupancy from their requests' prompts.
+    let engine_context = if running {
+        view.context_tokens.unwrap_or(0)
+    } else {
+        0
+    };
+    let request_context = snapshot
+        .active
+        .iter()
+        .filter_map(|row| row.prompt_tokens.map(|prompt| prompt + row.tokens))
+        .max()
+        .unwrap_or(0);
+    let context_used = if running {
+        engine_context.max(request_context)
+    } else {
+        0
     };
     push_reading(
         &mut specs,
         "stat-context",
-        match context {
-            Some((used, window)) => format!(
+        match (context_used > 0, view.context_window) {
+            (true, Some(window)) if window > 0 => format!(
                 "上下文占用 · {}% · {} / {}",
-                (used as f64 * 100.0 / window as f64).round() as i64,
-                fmt_tokens(used),
+                (context_used as f64 * 100.0 / window as f64).round() as i64,
+                fmt_tokens(context_used),
                 fmt_tokens_short(window)
             ),
-            None => "上下文占用 · —".into(),
+            (true, _) => format!("上下文占用 · {}", fmt_tokens(context_used)),
+            (false, _) => "上下文占用 · —".into(),
         },
     );
     let memory = crate::models::system_memory_usage();
@@ -299,15 +357,31 @@ fn menu_specs(state: &AppState) -> Vec<ItemSpec> {
                 .unwrap_or_default()
         ),
     );
+    // The overview falls back to the recent requests' cached share when the
+    // engine does not report a hit rate; the menu keeps the same answer.
+    let kv_rate = if running {
+        view.cache_hit_rate.map(|rate| rate.clamp(0.0, 1.0))
+    } else {
+        None
+    }
+    .or_else(|| {
+        let mut cached = 0u64;
+        let mut prompt = 0u64;
+        for row in snapshot.recent.iter().take(20) {
+            cached += row.cached_tokens;
+            prompt += row.prompt_tokens;
+        }
+        (prompt > 0).then(|| (cached as f64 / prompt as f64).min(1.0))
+    });
     push_reading(
         &mut specs,
         "stat-kv",
-        view.cache_hit_rate
+        kv_rate
             .map(|rate| format!("KV 缓存 · {}%", (rate * 100.0).round() as i64))
             .unwrap_or_else(|| "KV 缓存 · —".into()),
     );
     push_separator(&mut specs);
-    let sessions = state.meter.snapshot().active;
+    let sessions = &snapshot.active;
     if !sessions.is_empty() {
         push_reading(
             &mut specs,
@@ -337,17 +411,18 @@ fn menu_specs(state: &AppState) -> Vec<ItemSpec> {
 /// One live session as a single menu line: who it is, how fast it is going,
 /// and what it has spent so far — the overview's row, flattened to text.
 fn session_text(row: &ActiveProgress) -> String {
-    let phase = match row.engine_phase.as_deref() {
-        Some("decode") => Some("解码"),
-        Some("prefill") => Some("预填充"),
-        _ => None,
-    };
+    // Engines without a phase field still get one the overview's way: a
+    // request with a first-token time is decoding, everything else is still
+    // prefilling.
+    let phase =
+        if row.first_token_seconds.is_some() || row.engine_phase.as_deref() == Some("decode") {
+            "解码"
+        } else {
+            "预填充"
+        };
     let rate = rate_text(row.tps);
     let mut parts = vec![row.model.clone()];
-    parts.push(match phase {
-        Some(phase) => format!("{} {}", phase, rate),
-        None => rate,
-    });
+    parts.push(format!("{} {}", phase, rate));
     parts.push(format!("{:.1}s", row.elapsed));
     parts.push(format!(
         "输入 {}",
@@ -478,6 +553,47 @@ fn fmt_gb(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::runtime::EngineThroughput;
+
+    #[test]
+    fn decode_falls_back_to_the_meter_when_the_engine_does_not_measure() {
+        let mut view = EngineRuntimeView {
+            throughput: Some(EngineThroughput {
+                live_decode_tps: Some(42.5),
+                // MTPLX shape: a finished request's final rate, not a live one.
+                live_decode_measured: false,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut snapshot = MetricsSnapshot {
+            recent: Vec::new(),
+            samples: Vec::new(),
+            active: Vec::new(),
+            usage: Default::default(),
+            live_tps: 0.0,
+        };
+        snapshot.active.push(ActiveProgress {
+            id: "r1".into(),
+            model: "m".into(),
+            engine: "splash".into(),
+            protocol: "openai".into(),
+            thread_id: None,
+            started_at: 0.0,
+            engine_phase: None,
+            tokens: 0,
+            elapsed: 0.0,
+            first_token_seconds: None,
+            tps: Some(131.0),
+            prompt_tokens: None,
+            prompt_estimated: false,
+            prompt_processed: None,
+        });
+        assert_eq!(decode_tps(None, &view, &snapshot), Some(131.0));
+        assert_eq!(decode_tps(Some("mtplx"), &view, &snapshot), None);
+        view.throughput.as_mut().unwrap().live_decode_measured = true;
+        assert_eq!(decode_tps(None, &view, &snapshot), Some(42.5));
+    }
 
     #[test]
     fn rate_readouts_keep_the_overview_shape() {
@@ -521,6 +637,18 @@ mod tests {
         assert_eq!(
             session_text(&row),
             "Qwen4-35B-A3B · 解码 131 tok/s · 9.7s · 输入 60.9K · 已生成 903 · 首字 820ms"
+        );
+
+        // No phase field and no first-token time yet: the overview still calls
+        // it prefilling, and the menu keeps up.
+        let mut quiet = row.clone();
+        quiet.engine_phase = None;
+        quiet.first_token_seconds = None;
+        quiet.tps = None;
+        quiet.prompt_tokens = None;
+        assert_eq!(
+            session_text(&quiet),
+            "Qwen4-35B-A3B · 预填充 — · 9.7s · 输入 — · 已生成 903 · 首字 —"
         );
     }
 }
