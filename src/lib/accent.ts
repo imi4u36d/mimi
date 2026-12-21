@@ -172,14 +172,21 @@ function blend(fg: RGB, bg: RGB, alpha: number): RGB {
 function derive(seedHex: number, dark: boolean) {
   const seed = hexToRgb(seedHex);
   const surface = hexToRgb(dark ? 0x181818 : 0xffffff);
+  // Soft badges and buttons render on raised (dark) / well (light) panels, not
+  // only on the canvas: those panels are lighter than the canvas at night and
+  // darker by day, so the composited soft background is worst there. Fit the
+  // accent against that background too, otherwise text-accent drops under 4.5
+  // on cards and dropdowns (rose/teal/indigo/violet all hit it).
+  const panel = hexToRgb(dark ? 0x262626 : 0xf4f4f4);
   const fill = dark
     ? fit(seed, 2.8, [surface], "lighten")
     : fit(seed, 2.2, [surface], "darken");
   const softAlpha = dark ? 0.20 : 0.13;
   const softBackground = blend(fill, surface, softAlpha);
+  const softOnPanel = blend(fill, panel, softAlpha);
   const accent = dark
-    ? fit(seed, 4.5, [surface, softBackground], "lighten")
-    : fit(seed, 4.5, [surface, softBackground], "darken");
+    ? fit(seed, 4.5, [surface, softBackground, softOnPanel], "lighten")
+    : fit(seed, 4.5, [surface, softBackground, softOnPanel], "darken");
   const fillHsb = rgbToHsb(fill);
   const fillTopRgb = hsbToRgb({
     h: fillHsb.h,
