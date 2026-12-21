@@ -575,7 +575,7 @@ export function PanelPage() {
           ) : null}
         </header>
 
-        {/* 解码 / 预填速率：各占一行，上下排列 */}
+        {/* 解码速率：独占一行，上下排列 */}
         <RateBlock
           icon="pulse"
           label={t("overview.decodeRate")}
@@ -584,24 +584,24 @@ export function PanelPage() {
           points={live.samples}
           sparklineLive={decode.isLive}
         />
-        <RateBlock
-          icon="bolt"
-          label={t("overview.prefillRate")}
-          value={animatedPrefill}
-          isLive={prefill.isLive}
-          pending={
-            prefill.pendingTokens > 0
-              ? t("overview.pendingTokens", {
-                  count: tokens(prefill.pendingTokens),
-                })
-              : null
-          }
-          points={prefillSeries}
-          sparklineLive={prefill.isLive}
-        />
 
-        {/* 上下文占用 / 内存 / KV 缓存：复用概览的环形表 */}
-        <div className="flex shrink-0 flex-col divide-y divide-line/60 rounded-[11px] border border-line/70 bg-well/35 px-2.5 py-0.5 dark:bg-white/[0.03]">
+        {/* 预填速率 / 上下文 / 内存 / KV 缓存：2×2 网格，省出的纵向空间让给活跃会话 */}
+        <div className="grid shrink-0 grid-cols-2 gap-1.5">
+          <RateBlock
+            icon="bolt"
+            label={t("overview.prefillRate")}
+            value={animatedPrefill}
+            isLive={prefill.isLive}
+            pending={
+              prefill.pendingTokens > 0
+                ? t("overview.pendingTokens", {
+                    count: tokens(prefill.pendingTokens),
+                  })
+                : null
+            }
+            points={prefillSeries}
+            sparklineLive={prefill.isLive}
+          />
           <RingMetric
             icon="book"
             label={t("overview.contextUsage")}
@@ -798,41 +798,41 @@ function RingMetric({
   ringLabel: string;
 }) {
   return (
-    <div className="flex items-center gap-2 py-1">
-      <span
-        className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px]"
-        style={{
-          color: "var(--accent)",
-          background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-        }}
-      >
-        <Icon name={icon} size={11} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="truncate text-[11px] font-medium text-ink2">
-            {label}
-          </span>
-          <span
-            className={cx(
-              "num ml-auto shrink-0 text-[13px] font-semibold tracking-[-0.02em]",
-              muted ? "text-ink3" : "text-ink",
-            )}
-          >
-            {value}
-          </span>
-        </div>
-        <div className="num truncate text-[10px] leading-4 text-ink3">
-          {detail}
-        </div>
+    <section className="flex min-w-0 flex-col justify-center gap-1 rounded-[11px] border border-line/70 bg-well/35 px-2 py-1.5 dark:bg-white/[0.03]">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span
+          className="inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px]"
+          style={{
+            color: "var(--accent)",
+            background: "color-mix(in oklab, var(--accent) 12%, transparent)",
+          }}
+        >
+          <Icon name={icon} size={11} />
+        </span>
+        <span className="truncate text-[11px] font-medium text-ink2">
+          {label}
+        </span>
+        <span
+          className={cx(
+            "num ml-auto shrink-0 text-[13px] font-semibold tracking-[-0.02em]",
+            muted ? "text-ink3" : "text-ink",
+          )}
+        >
+          {value}
+        </span>
       </div>
-      <ShareRing
-        share={share}
-        color="var(--accent)"
-        size={36}
-        label={ringLabel}
-      />
-    </div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="num min-w-0 flex-1 truncate text-[10px] leading-4 text-ink3">
+          {detail}
+        </span>
+        <ShareRing
+          share={share}
+          color="var(--accent)"
+          size={36}
+          label={ringLabel}
+        />
+      </div>
+    </section>
   );
 }
 

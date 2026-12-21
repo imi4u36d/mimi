@@ -24,7 +24,8 @@ use crate::state::AppState;
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// The panel window's logical width, used to center it under the status item.
-const PANEL_WIDTH: f64 = 380.0;
+/// Keep in step with the panel window's `width` in `tauri.conf.json`.
+const PANEL_WIDTH: f64 = 420.0;
 /// The panel window's logical height, used to clamp it into the work area.
 const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.

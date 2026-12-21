@@ -5,7 +5,7 @@
 //   node scripts/screenshots/render.mjs --only overview,chat
 //   node scripts/screenshots/render.mjs --out /tmp/shots --scale 1
 //
-// 产物写到 `shots/app/<name>.png`（2x；主窗口 1320×860，面板 380×560），供
+// 产物写到 `shots/app/<name>.png`（2x；主窗口 1320×860，面板 420×560），供
 // README 与发布材料使用。界面改版后跑一遍即可重新出图，不再需要
 // screencapture 真窗口。
 
@@ -27,8 +27,8 @@ const SHOTS = [
   { name: "settings", page: "settings", theme: "light" },
   { name: "chat-dark", page: "chat", theme: "dark" },
   { name: "settings-dark", page: "settings", theme: "dark" },
-  // 菜单栏面板：无边框透明窗口，按面板自己的 380×560 尺寸渲染。
-  { name: "panel", page: "overview", theme: "light", window: "panel", width: 380, height: 560 },
+  // 菜单栏面板：无边框透明窗口，按面板自己的 420×560 尺寸渲染。
+  { name: "panel", page: "overview", theme: "light", window: "panel", width: 420, height: 560 },
 ];
 
 const MIME = {
