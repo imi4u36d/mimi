@@ -241,6 +241,19 @@ export function OverviewPage() {
   const rawPrefillLive = effectiveThroughput?.livePrefillTps ?? null;
 
   const resetKey = `${engine?.id ?? ""}::${model ?? ""}::${running ? "1" : "0"}`;
+
+  // Kept per engine::model::running scope and truly cleared when the scope
+  // changes: a hidden key comparison alone would resurrect the old reading
+  // when the same engine and model come back (stop → restart, or A → B → A).
+  const prevScopeRef = useRef(resetKey);
+  const lastDecodeRef = useRef<number | null>(null);
+  const lastContextRef = useRef<number | null>(null);
+  if (prevScopeRef.current !== resetKey) {
+    prevScopeRef.current = resetKey;
+    lastDecodeRef.current = null;
+    lastContextRef.current = null;
+  }
+
   const prefillLive = useStabilizedLiveRate(rawPrefillLive, busy, resetKey, 1200);
 
   const nowMs = useNowTick(visible, live.active.length > 0 ? 500 : 1000);
@@ -289,16 +302,13 @@ export function OverviewPage() {
 
   // Decode keeps its last measurement the same way prefill does: once the
   // stabilizer clears, the card shows the final rate without the LIVE badge
-  // instead of falling back to "—". A new engine or model clears it.
-  const lastDecodeRef = useRef<{ key: string; value: number } | null>(null);
-  if (decode.value !== null) {
-    lastDecodeRef.current = { key: resetKey, value: decode.value };
+  // instead of falling back to "—". The store stamps its rate with the scope
+  // it belongs to; skip a reading that still carries the previous scope so a
+  // switch mid-decode does not adopt the old model's rate.
+  if (decode.value !== null && decodeLive.key === resetKey) {
+    lastDecodeRef.current = decode.value;
   }
-  const decodeDisplay =
-    decode.value ??
-    (lastDecodeRef.current?.key === resetKey
-      ? lastDecodeRef.current.value
-      : null);
+  const decodeDisplay = decode.value ?? lastDecodeRef.current;
 
   const prefillDisplay =
     prefill.value ??
@@ -367,19 +377,15 @@ export function OverviewPage() {
     return Math.max(activeExactContext, activeEstimatedContext);
   }, [running, activeExactContext, activeEstimatedContext]);
 
-  // The card keeps its last reading the same way the rate cards do: an idle
-  // engine truly holds no context, but the display keeps the final occupancy
-  // instead of dropping to 0. A new engine or model clears it.
-  const lastContextRef = useRef<{ key: string; used: number } | null>(null);
-  if (contextUsed > 0) {
-    lastContextRef.current = { key: resetKey, used: contextUsed };
+  // Same retention for context occupancy: an idle engine truly holds no
+  // context, but the card keeps the final reading while this scope lives.
+  // Only write while busy so a stale engine reading from just before a
+  // switch is not adopted by the new selection.
+  if (contextUsed > 0 && busy) {
+    lastContextRef.current = contextUsed;
   }
   const contextDisplay =
-    contextUsed > 0
-      ? contextUsed
-      : lastContextRef.current?.key === resetKey
-        ? lastContextRef.current.used
-        : 0;
+    contextUsed > 0 ? contextUsed : (lastContextRef.current ?? 0);
 
   const elapsedDriftSeconds = metrics ? Math.max(0, (nowMs - metricsAtMs) / 1000) : 0;
   const activeRows = useMemo(

@@ -23,6 +23,10 @@ export interface StabilizedRate {
   value: number | null;
   isLive: boolean;
   isHolding: boolean;
+  /// The engine::model::running scope this rate belongs to. The store's
+  /// decode stabilizer stamps it so consumers can reject a reading that
+  /// outlived a model or engine switch instead of adopting it.
+  key?: string;
 }
 
 function prefersReducedMotion(): boolean {

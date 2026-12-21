@@ -424,11 +424,14 @@ function setDecodeRate(rate: StabilizedRate) {
   if (
     prev.value === rate.value &&
     prev.isLive === rate.isLive &&
-    prev.isHolding === rate.isHolding
+    prev.isHolding === rate.isHolding &&
+    prev.key === decodeResetKey
   ) {
     return;
   }
-  useApp.setState({ liveDecodeRate: rate });
+  // 写入时给读数盖上当前 scope 标记：稳定器每拍入口已更新 decodeResetKey，
+  // 概览据此拒绝「切引擎/模型后仍带着旧 scope 读数」的那一拍。
+  useApp.setState({ liveDecodeRate: { ...rate, key: decodeResetKey } });
 }
 
 /// `useStabilizedLiveRate` 的 store 版：EMA 平滑（emaStep），忙时断流保持
