@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import {
   BootScreen,
@@ -16,6 +17,7 @@ import type { PageId } from "./lib/types";
 import { useApp } from "./store";
 import { ChatPage } from "./pages/Chat";
 import { OverviewPage } from "./pages/Overview";
+import { PanelPage } from "./pages/Panel";
 import { SettingsPage } from "./pages/Settings";
 
 declare global {
@@ -24,24 +26,45 @@ declare global {
   }
 }
 
+function currentWindowLabel(): string | null {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const isPanel = currentWindowLabel() === "panel";
   const init = useApp((state) => state.init);
+
+  // 面板窗口与主窗口各自持有独立的 store，启动数据管线两边都要跑。
+  useEffect(() => {
+    void init();
+  }, [init]);
+
+  useEffect(() => {
+    window.__mimiMounted = true;
+  }, []);
+
+  // 面板窗口透明无边框：WebView 自身不铺底色，由页内卡片带边距与投影。
+  useLayoutEffect(() => {
+    if (!isPanel) return;
+    document.documentElement.classList.add("panel-window");
+    return () => document.documentElement.classList.remove("panel-window");
+  }, [isPanel]);
+
+  if (isPanel) return <PanelPage />;
+  return <MainApp />;
+}
+
+function MainApp() {
   const loading = useApp((state) => state.loading);
   const hasSnapshot = useApp((state) => state.snapshot !== null);
   // App 是 Topbar / 当前页的父节点：这里不能再订阅整个 snapshot，
   // 否则下载进度、引擎状态、聊天落盘都会把整棵 UI 重新渲染一遍。
   const reduceMotion = useApp((state) => state.snapshot?.settings.reduceMotion ?? false);
   const page = useApp((state) => state.page);
-
-  useEffect(() => {
-    void init();
-  }, [init]);
-
-  // The boot script in index.html only replaces the page with its error view
-  // while React has not mounted; tell it the UI is alive now.
-  useEffect(() => {
-    window.__mimiMounted = true;
-  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("reduce-motion", reduceMotion);
