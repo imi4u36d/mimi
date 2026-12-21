@@ -71,8 +71,8 @@
   };
 
   window.__TAURI_INTERNALS__ = {
-    // `getCurrentWindow()` 读这里；标签与 tauri.conf.json 的主窗口一致。
-    metadata: { currentWindow: { label: "main" } },
+    // `getCurrentWindow()` 读这里；标签与 tauri.conf.json 的窗口一致（main / panel）。
+    metadata: { currentWindow: { label: fixtures.windowLabel ?? "main" } },
     invoke(command, args) {
       const route = routes[command];
       if (route) return Promise.resolve(route(args));
@@ -116,6 +116,8 @@
     lights.appendChild(dot);
   }
   document.addEventListener("DOMContentLoaded", () => {
+    // 面板是无边框透明窗口，真机没有红绿灯装饰。
+    if ((fixtures.windowLabel ?? "main") === "panel") return;
     document.body.appendChild(style);
     document.body.appendChild(lights);
   });

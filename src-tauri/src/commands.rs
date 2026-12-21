@@ -1671,6 +1671,22 @@ pub fn fullscreen_mode(app: tauri::AppHandle) -> String {
         .unwrap_or_else(|| "none".into())
 }
 
+/// 面板里的“打开主窗口”按钮：显示并聚焦主窗口。
+#[tauri::command]
+pub fn show_main_window(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// 面板里的“退出”按钮：先停止所有引擎，再退出应用。
+#[tauri::command]
+pub fn quit_app(state: Shared<'_>, app: tauri::AppHandle) {
+    state.runtime.kill_all_now(state.inner().as_ref());
+    app.exit(0);
+}
+
 fn estimate_tokens(text: &str) -> u64 {
     (text.chars().count() as u64).div_ceil(3).max(1)
 }

@@ -27,6 +27,18 @@
           "x": 16,
           "y": 28
         }
+      },
+      {
+        "label": "panel",
+        "width": 380,
+        "height": 560,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false
       }
     ],
     "security": {

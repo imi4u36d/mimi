@@ -129,16 +129,13 @@ function message(fields) {
   };
 }
 
-  ];
-}
-
 /**
  * @param {object} options
  * @param {"light"|"dark"} options.theme  深浅色（写进 settings.appearance）
  * @param {"overview"|"chat"|"settings"} options.page  初始页（settings.lastPage）
  * @param {string} options.version  应用版本号（写进 snapshot.version）
  */
-export function buildFixtures({ theme = "light", page = "overview", version = "dev" } = {}) {
+export function buildFixtures({ theme = "light", page = "overview", version = "dev", windowLabel = "main" } = {}) {
   const now = Math.floor(Date.now() / 1000);
 
   const throughput = {
@@ -489,5 +486,5 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
     startedAt: now - 3600,
   };
 
-  return { snapshot, throughput };
+  return { snapshot, throughput, windowLabel };
 }

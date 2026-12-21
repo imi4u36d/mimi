@@ -1120,7 +1120,7 @@ function LiveBadge({ color }: { color: string }) {
   );
 }
 
-function ShareRing({
+export function ShareRing({
   share,
   color,
   size = 46,
@@ -1182,7 +1182,7 @@ function ShareRing({
 
 /* ——— 活跃会话与最近请求 ——— */
 
-type ActiveRow = {
+export type ActiveRow = {
   id: string;
   phase: "prefill" | "decode";
   protocol: string;
@@ -1201,7 +1201,7 @@ type ActiveRow = {
   tokens: number;
 };
 
-function buildActiveRows(
+export function buildActiveRows(
   active: ActiveProgress[],
   threads: ChatThread[],
   livePrefillTps: number | null,

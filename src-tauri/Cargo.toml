@@ -43,3 +43,21 @@ rfd = "0.15"
 # 由命令直接读系统剪贴板里的位图再落盘。
 arboard = "3"
 png = "0.18"
+
+# 菜单栏标题用等宽数字系统字体渲染：数字段补位到固定字符数后，读数变化
+# 不再改变状态栏项的宽度，左侧其他图标不会被推动。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", features = [
+    "std",
+    "objc2-core-foundation",
+    "NSButton",
+    "NSControl",
+    "NSFont",
+    "NSFontDescriptor",
+    "NSStatusItem",
+    "NSStatusBarButton",
+    "NSView",
+    "NSWindow",
+    "NSScreen",
+], default-features = false }

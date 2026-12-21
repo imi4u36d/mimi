@@ -280,6 +280,13 @@ textarea {
   user-select: text;
 }
 
+/* 面板窗口：透明无边框窗口，WebView 自身不铺底色，由面板卡片带边距与投影。 */
+html.panel-window,
+html.panel-window body,
+html.panel-window #root {
+  background: transparent !important;
+}
+
 /* 读数的字体口径：系统 SF Pro + 等宽数字（原生 DS.Font.number），
    不是 SF Mono。等宽数字让转速式的数字不左右跳。 */
 .num {

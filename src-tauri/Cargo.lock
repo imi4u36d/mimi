@@ -2442,6 +2442,8 @@ dependencies = [
  "futures-util",
  "hex",
  "libc",
+ "objc2",
+ "objc2-app-kit",
  "parking_lot",
  "percent-encoding",
  "png",

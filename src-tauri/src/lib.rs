@@ -82,7 +82,8 @@ pub fn run() {
 
             // The icon outlives the window: Settings can hide it later without
             // a restart, so the handle is kept on the state.
-            if let Some(tray) = tray::install(app, &state) {
+            if let Some(tray) = tray::install(app) {
+                tray::apply_title_font(&tray);
                 *state.tray.lock() = Some(tray);
             }
             let mode = state.settings.read().value.tray_icon.clone();
@@ -190,6 +191,8 @@ pub fn run() {
             commands::set_launch_at_login,
             commands::set_tray_icon,
             commands::set_tray_content,
+            commands::show_main_window,
+            commands::quit_app,
             commands::open_path,
             commands::reveal_path,
             commands::fullscreen_mode,
@@ -202,6 +205,20 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+            } else if window.label() == "panel" {
+                // 面板失焦自动隐藏；延迟判定避免点击托盘时先隐藏再被托盘点击
+                // 当成“再次显示”而闪烁。期间托盘点击已隐藏面板时直接返回。
+                if let tauri::WindowEvent::Focused(false) = event {
+                    let window = window.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                        if window.is_visible().unwrap_or(false)
+                            && !window.is_focused().unwrap_or(false)
+                        {
+                            let _ = window.hide();
+                        }
+                    });
                 }
             }
         })
