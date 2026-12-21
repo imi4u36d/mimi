@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use tauri::tray::{MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, LogicalPosition, Manager, Rect};
 
 #[cfg(target_os = "macos")]
@@ -25,6 +25,8 @@ const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// The panel window's logical width, used to center it under the status item.
 const PANEL_WIDTH: f64 = 380.0;
+/// The panel window's logical height, used to clamp it into the work area.
+const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.
 const PANEL_TOP_GAP: f64 = 4.0;
 /// Inset from the work area's right edge when no status item rect is available.
@@ -53,6 +55,7 @@ pub fn install(app: &mut tauri::App) -> Option<tauri::tray::TrayIcon> {
     builder
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
+                button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 rect,
                 ..
@@ -203,29 +206,60 @@ fn toggle_panel(app: &AppHandle, rect: Rect) {
 }
 
 /// Place the panel centered beneath the status item's rect, clamped into the
-/// monitor's work area. Falls back to the primary display's top-right corner
-/// below the menu bar when the rect is unavailable.
+/// status item's monitor work area. Falls back to the primary display's
+/// top-right corner below the menu bar when the rect is unavailable.
 fn position_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>, rect: Rect) {
-    let scale = panel.scale_factor().unwrap_or(1.0);
-    let position = rect.position.to_physical::<f64>(scale);
-    let size = rect.size.to_physical::<u32>(scale);
+    // The rect is physical pixels on whichever display owns the menu bar: pick
+    // that monitor first and convert with its own scale, so a mixed-Retina
+    // desktop doesn't divide by the panel window's (possibly different) scale.
+    let position = rect.position.to_physical::<f64>(1.0);
+    let size = rect.size.to_physical::<u32>(1.0);
     let has_rect = size.width > 0 && size.height > 0;
+    let center_x = position.x + size.width as f64 / 2.0;
+    let center_y = position.y + size.height as f64 / 2.0;
     let monitor = if has_rect {
         panel
-            .monitor_from_point(position.x, position.y)
-            .ok()
-            .flatten()
-            .or_else(|| panel.primary_monitor().ok().flatten())
+            .available_monitors()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|monitor| {
+                let scale = monitor.scale_factor();
+                let bounds = monitor.position();
+                let extent = monitor.size();
+                center_x >= bounds.x as f64 * scale
+                    && center_x < (bounds.x as f64 + extent.width as f64) * scale
+                    && center_y >= bounds.y as f64 * scale
+                    && center_y < (bounds.y as f64 + extent.height as f64) * scale
+            })
     } else {
-        panel.primary_monitor().ok().flatten()
-    };
+        None
+    }
+    .or_else(|| panel.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else {
         return;
     };
     let work = monitor.work_area();
-    let work_x = work.position.x as f64 / scale;
-    let work_y = work.position.y as f64 / scale;
-    let work_width = work.size.width as f64 / scale;
+    let position = panel_position(
+        &rect,
+        (
+            work.position.x as f64,
+            work.position.y as f64,
+            work.size.width as f64,
+            work.size.height as f64,
+        ),
+        monitor.scale_factor(),
+    );
+    let _ = panel.set_position(position);
+}
+
+/// Pure placement geometry: center the panel under the status item's rect at
+/// the target monitor's scale, or fall back to the work area's top-right
+/// corner; clamp both axes into the work area so the panel stays reachable.
+fn panel_position(rect: &Rect, work: (f64, f64, f64, f64), scale: f64) -> LogicalPosition<f64> {
+    let (work_x, work_y, work_width, work_height) = work;
+    let position = rect.position.to_physical::<f64>(1.0);
+    let size = rect.size.to_physical::<u32>(1.0);
+    let has_rect = size.width > 0 && size.height > 0;
     let (x, y) = if has_rect {
         let center = (position.x + size.width as f64 / 2.0) / scale;
         let below = (position.y + size.height as f64) / scale + PANEL_TOP_GAP;
@@ -237,8 +271,8 @@ fn position_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>, rect: Rect
         )
     };
     let max_x = work_x + (work_width - PANEL_WIDTH).max(0.0);
-    let x = x.clamp(work_x, max_x);
-    let _ = panel.set_position(LogicalPosition::new(x, y));
+    let max_y = work_y + (work_height - PANEL_HEIGHT).max(0.0);
+    LogicalPosition::new(x.clamp(work_x, max_x), y.clamp(work_y, max_y))
 }
 
 /// The menu bar's speed readout: one number — the active engine's decode rate
@@ -300,7 +334,9 @@ fn decode_tps(
 /// monospaced-digit font that keeps every field the same width, so a reading
 /// changing never moves the icons beside the status item.
 fn fmt_title_rate(value: f64) -> String {
-    let core = if value >= 1_000_000.0 {
+    let core = if value >= 10_000_000.0 {
+        format!("{:.0}M", (value / 1_000_000.0).floor())
+    } else if value >= 1_000_000.0 {
         format!("{:.1}M", (value / 100_000.0).floor() / 10.0)
     } else if value >= 10_000.0 {
         format!("{:.0}K", (value / 1_000.0).floor())
@@ -374,12 +410,59 @@ mod tests {
         assert_eq!(fmt_title_rate(42.56), "42.5");
         assert_eq!(fmt_title_rate(9.75), "9.75");
         assert_eq!(fmt_title_rate(999_999.0), "999K");
+        assert_eq!(fmt_title_rate(4_400_000.0), "4.4M");
+        assert_eq!(fmt_title_rate(12_345_678.0), "12M ");
         // The width invariant: every field measures exactly four characters,
         // so the title never changes the status item's width.
         for value in [
-            0.01, 9.99, 10.0, 99.9, 100.0, 999.0, 1_000.0, 9_999.0, 10_000.0, 999_999.0,
+            0.01,
+            9.99,
+            10.0,
+            99.9,
+            100.0,
+            999.0,
+            1_000.0,
+            9_999.0,
+            10_000.0,
+            999_999.0,
+            1_000_000.0,
+            9_999_999.0,
+            12_345_678.0,
         ] {
             assert_eq!(fmt_title_rate(value).chars().count(), 4, "value {value}");
         }
+    }
+
+    #[test]
+    fn panel_position_follows_the_monitor_scale_and_clamps() {
+        let work = (0.0, 0.0, 1512.0, 945.0);
+        // The same physical rect lands at different logical places on a 2x and
+        // a 1x monitor: the monitor's scale decides, not the panel's own.
+        let rect = Rect {
+            position: tauri::PhysicalPosition::new(600.0, 48.0).into(),
+            size: tauri::PhysicalSize::new(40u32, 54u32).into(),
+        };
+        let two_x = panel_position(&rect, work, 2.0);
+        assert!((two_x.x - (620.0 / 2.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
+        assert!((two_x.y - ((48.0 + 54.0) / 2.0 + PANEL_TOP_GAP)).abs() < 1e-9);
+        let one_x = panel_position(&rect, work, 1.0);
+        assert!((one_x.x - (620.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
+        assert!((one_x.y - (48.0 + 54.0 + PANEL_TOP_GAP)).abs() < 1e-9);
+        // Rects at the work area's edges clamp into it on both axes.
+        let edge = Rect {
+            position: tauri::PhysicalPosition::new(2980.0, 48.0).into(),
+            size: tauri::PhysicalSize::new(40u32, 54u32).into(),
+        };
+        let clamped = panel_position(&edge, (0.0, 0.0, 1512.0, 600.0), 2.0);
+        assert!(clamped.x <= 1512.0 - PANEL_WIDTH + 1e-9);
+        assert!(clamped.y <= 600.0 - PANEL_HEIGHT + 1e-9);
+        // No rect at all: the work area's top-right corner.
+        let none = Rect {
+            position: tauri::PhysicalPosition::new(0.0, 0.0).into(),
+            size: tauri::PhysicalSize::new(0u32, 0u32).into(),
+        };
+        let corner = panel_position(&none, work, 1.0);
+        assert!((corner.x - (1512.0 - PANEL_WIDTH - PANEL_EDGE_MARGIN)).abs() < 1e-9);
+        assert!((corner.y - PANEL_TOP_GAP).abs() < 1e-9);
     }
 }

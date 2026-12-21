@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "panel",
+  "description": "菜单栏面板窗口：应用自身命令、事件流与自我隐藏。",
+  "windows": ["panel"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide"
+  ]
+}

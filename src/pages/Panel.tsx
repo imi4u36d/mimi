@@ -76,6 +76,7 @@ function hidePanel() {
 export function PanelPage() {
   const { t } = useTranslation();
   const snapshot = useApp((state) => state.snapshot);
+  const fatal = useApp((state) => state.fatal);
   const selectedEngineId = useApp((state) => state.selectedEngine);
   const selectedModel = useApp((state) => state.selectedModel);
   const selectEngine = useApp((state) => state.selectEngine);
@@ -445,9 +446,15 @@ export function PanelPage() {
     return (
       <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
         <ThemeSync />
-        <div className="overview-card flex flex-1 items-center justify-center gap-2 rounded-[14px] text-[12px] text-ink3">
-          <Spinner size={13} />
-          {t("panel.loading")}
+        <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-[14px] px-4 text-[12px] text-ink3">
+          {fatal ? (
+            <p className="text-center leading-5 text-bad">{fatal}</p>
+          ) : (
+            <>
+              <Spinner size={13} />
+              {t("panel.loading")}
+            </>
+          )}
         </div>
       </div>
     );
