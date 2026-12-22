@@ -108,7 +108,7 @@ impl AppState {
         let config = EngineConfigStore::load(&paths);
         let mut packs = InstalledPacks::scan(&paths);
         // The retention limit applies before any runtime process exists.
-        packs.prune_over_limit(&paths.engines_dir(), |_| false);
+        packs.prune_over_limit(&paths.engines_dir(), &[]);
         let logs = LogStore::new(&paths);
         let meter = Meter::new(&paths);
         let chat = ChatStore::load(&paths);
@@ -196,11 +196,10 @@ impl AppState {
 
     pub fn refresh_packs(&self) {
         let mut packs = InstalledPacks::scan(&self.paths);
-        // Keep at most MAX_KEPT_VERSIONS per engine, but never prune an engine
-        // whose runtime is still running from one of its packs.
-        packs.prune_over_limit(&self.paths.engines_dir(), |id| {
-            self.runtime.engine_running(id)
-        });
+        // Keep at most MAX_KEPT_VERSIONS per engine, but never delete a pack a
+        // managed process still runs from; stopping an engine refreshes again.
+        let protected = self.runtime.running_pack_roots();
+        packs.prune_over_limit(&self.paths.engines_dir(), &protected);
         *self.packs.write() = packs;
         crate::sharing::synchronize(&self.paths);
     }

@@ -164,23 +164,19 @@ impl InstalledPacks {
     }
 
     /// Delete user-installed packs beyond the newest `MAX_KEPT_VERSIONS` per
-    /// engine. `skip` guards engines whose runtime is still running so an
-    /// install while an engine is up never deletes the pack it runs from.
-    /// Packs are sorted newest-first, so the tail is the oldest.
-    pub fn prune_over_limit(
-        &mut self,
-        engines_dir: &Path,
-        skip: impl Fn(&str) -> bool,
-    ) -> Vec<String> {
+    /// engine. `protected` lists roots a managed process still runs from; they
+    /// survive even past the limit so an install while an engine is up never
+    /// deletes the pack it runs from. Packs are sorted newest-first, so the
+    /// tail is the oldest.
+    pub fn prune_over_limit(&mut self, engines_dir: &Path, protected: &[PathBuf]) -> Vec<String> {
         let mut removed = Vec::new();
-        for (id, packs) in self.by_engine.iter_mut() {
-            if skip(id) {
-                continue;
-            }
+        for packs in self.by_engine.values_mut() {
             let mut kept: Vec<InstalledPack> = Vec::new();
             let mut user_versions = 0usize;
             for pack in packs.drain(..) {
-                let deletable = pack.removable && pack.root.starts_with(engines_dir);
+                let deletable = pack.removable
+                    && pack.root.starts_with(engines_dir)
+                    && !protected.contains(&pack.root);
                 // A failed deletion keeps the pack; it still occupies a slot.
                 let pruned = deletable
                     && user_versions >= MAX_KEPT_VERSIONS
@@ -414,16 +410,57 @@ mod tests {
         push("0.9.0", engines.join("splash").join("0.9.0"), "user", true);
         push("0.8.0", engines.join("splash").join("0.8.0"), "user", true);
         push("0.7.0", engines.join("splash").join("0.7.0"), "user", true);
-        let removed = packs.prune_over_limit(&engines, |_| false);
+        // A pack a running process uses survives past the limit.
+        assert!(packs
+            .prune_over_limit(&engines, &[engines.join("splash/0.9.0")])
+            .is_empty());
+        assert!(engines.join("splash/0.7.0").exists());
+        let removed = packs.prune_over_limit(&engines, &[]);
         assert_eq!(removed, vec!["0.7.0".to_string()]);
         assert!(!engines.join("splash/0.7.0").exists());
         assert!(engines.join("splash/0.8.0").exists());
         assert!(engines.join("splash/2.0.0").exists());
         assert!(root.join("extra/9.9.0").exists());
-        // A running engine keeps every version until it stops.
-        assert!(packs
-            .prune_over_limit(&engines, |id| id == "splash")
-            .is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn prune_keeps_pack_when_deletion_fails() {
+        let root = std::env::temp_dir().join("mimi-prune-deletion-failure-test");
+        let engines = root.join("engines");
+        let _ = std::fs::remove_dir_all(&root);
+        let mut packs = InstalledPacks::default();
+        for version in ["1.0.0", "0.9.0", "0.8.0", "0.7.0"] {
+            let dir = engines.join("splash").join(version);
+            std::fs::create_dir_all(&dir).unwrap();
+            packs
+                .by_engine
+                .entry("splash".to_string())
+                .or_default()
+                .push(InstalledPack {
+                    id: "splash".to_string(),
+                    version: version.to_string(),
+                    root: dir,
+                    source: "user".to_string(),
+                    removable: true,
+                    manifest: Default::default(),
+                });
+        }
+        // A read-only parent makes the unlink fail: the over-limit pack and its
+        // slot survive instead of vanishing from the store while on disk.
+        std::fs::set_permissions(
+            engines.join("splash"),
+            std::os::unix::fs::PermissionsExt::from_mode(0o555),
+        )
+        .unwrap();
+        let removed = packs.prune_over_limit(&engines, &[]);
+        assert!(removed.is_empty());
+        assert_eq!(packs.by_engine["splash"].len(), 4);
+        std::fs::set_permissions(
+            engines.join("splash"),
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -76,7 +76,7 @@ export function EnginesPage() {
   const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
 
-  const [installTarget, setInstallTarget] = useState<EngineView | null>(null);
+  const [installTargetId, setInstallTargetId] = useState<string | null>(null);
   const [packIndex, setPackIndex] = useState<PackIndexView | null>(null);
   const [upstream, setUpstream] = useState<Record<string, UpstreamStatus>>({});
   const [packTasks, setPackTasks] = useState<PackTaskView[]>([]);
@@ -87,6 +87,11 @@ export function EnginesPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menuRef = useClickOutside<HTMLDivElement>(() => setMenuFor(null));
+  // Read the live engine view by id, so removing a version inside the sheet
+  // updates the list instead of leaving a stale installed snapshot behind.
+  const installTarget = installTargetId
+    ? engines.find((engine) => engine.id === installTargetId) ?? null
+    : null;
 
   const installed = engines.filter((engine) => engine.installed);
   const running = engines.filter((engine) => runtimeRunning(engine.runtime));
@@ -148,7 +153,7 @@ export function EnginesPage() {
 
   /// 进页时已经先读缓存再后台刷新，打开安装面板只复用现有结果，不再重复走网络。
   const openInstall = (engine: EngineView) => {
-    setInstallTarget(engine);
+    setInstallTargetId(engine.id);
     void loadPackIndex(false);
     void loadUpstream();
   };
@@ -425,7 +430,7 @@ export function EnginesPage() {
         index={packIndex}
         upstream={installTarget ? upstream[installTarget.id] ?? null : null}
         tasks={packTasks}
-        onClose={() => setInstallTarget(null)}
+        onClose={() => setInstallTargetId(null)}
         onReload={() => {
           void loadPackIndex(true);
           void loadUpstream(true);
@@ -1274,9 +1279,15 @@ function PackSheet({
   const installed = new Set(
     engine?.installedVersions.map((pack) => pack.version) ?? [],
   );
-  const installedPacks = new Map(
-    engine?.installedVersions.map((pack) => [pack.version, pack]) ?? [],
-  );
+  const installedPacks = new Map<string, EngineView["installedVersions"][number]>();
+  for (const pack of engine?.installedVersions ?? []) {
+    // The same version can exist as a user install and as a bundled pack; the
+    // sheet offers deletion for the copy the backend can actually remove.
+    const previous = installedPacks.get(pack.version);
+    if (!previous || (pack.removable && !previous.removable)) {
+      installedPacks.set(pack.version, pack);
+    }
+  }
   const latestIndex = releases[0]?.version ?? null;
   const upstreamOnly = Boolean(
     engine?.installed &&
@@ -1298,7 +1309,7 @@ function PackSheet({
   const noInstallable = releases.every((row) => installed.has(row.version));
   const hiddenInstalled = (engine?.installedVersions ?? []).filter(
     (pack) =>
-      pack.version !== engine?.installed?.version &&
+      pack.root !== engine?.installed?.root &&
       !releases.some((row) => row.version === pack.version),
   );
   const upstreamPage = upstream?.latest?.pageUrl ?? null;
