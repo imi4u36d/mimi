@@ -445,6 +445,10 @@ export interface DownloadTask {
     | "cancelled";
   received: number;
   total: number;
+  /// Smoothed transfer rate in bytes per second; 0 before the first sample,
+  /// while paused or verifying. Drives the download center's remaining-time
+  /// estimate.
+  speed: number;
   filesDone: number;
   filesTotal: number;
   destination: string;

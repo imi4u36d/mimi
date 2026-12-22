@@ -137,6 +137,28 @@ export function duration(seconds: number | null | undefined): string {
   return `${minutes}m ${rem}s`;
 }
 
+/// 剩余时间读数：秒 → 「45s」「12m 30s」「2h 5m」；非正数或无效值给「—」。
+export function eta(seconds: number | null | undefined): string {
+  if (
+    seconds === null ||
+    seconds === undefined ||
+    !Number.isFinite(seconds) ||
+    seconds <= 0
+  ) {
+    return "—";
+  }
+  const total = Math.round(seconds);
+  if (total < 60) return `${total}s`;
+  if (total < 3600) {
+    const minutes = Math.floor(total / 60);
+    const rem = total % 60;
+    return rem > 0 ? `${minutes}m ${rem}s` : `${minutes}m`;
+  }
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+}
+
 export function uptime(startedAt: number | null | undefined): string {
   if (!startedAt) return "";
   const delta = Math.max(0, Date.now() / 1000 - startedAt);
