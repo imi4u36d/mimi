@@ -234,6 +234,11 @@ pub struct DownloadTask {
     pub state: String,
     pub received: u64,
     pub total: u64,
+    /// Smoothed transfer rate in bytes per second, folded from progress
+    /// samples while a transfer runs. 0 while paused, verifying or before
+    /// the first sample; the download center divides the remaining bytes by
+    /// it to estimate the time left.
+    pub speed: f64,
     pub files_done: u64,
     pub files_total: u64,
     pub destination: String,
@@ -312,6 +317,17 @@ fn same_folder_running(tasks: &HashMap<String, TaskRuntime>, task: &DownloadTask
             && runtime.task.destination == task.destination
             && matches!(runtime.task.state.as_str(), "downloading" | "pending")
     })
+}
+
+/// Fold one instantaneous transfer rate into the smoothed rate the download
+/// center shows: the newest measurement carries half the weight, so a stall
+/// decays the estimate toward zero instead of freezing it at the last burst.
+fn smooth_speed(previous: f64, instant: f64) -> f64 {
+    if previous > 0.0 {
+        previous * 0.5 + instant * 0.5
+    } else {
+        instant
+    }
 }
 
 pub struct DownloadManager {
@@ -760,13 +776,16 @@ impl DownloadManager {
         epoch: u64,
     ) {
         let (engine, repo, variant, companion, destination, shared, source, updating, draft) = {
-            let tasks = self.tasks.lock();
-            let Some(runtime) = tasks.get(&id) else {
+            let mut tasks = self.tasks.lock();
+            let Some(runtime) = tasks.get_mut(&id) else {
                 return;
             };
             if runtime.epoch != epoch {
                 return;
             }
+            // A resumed run owes no rate until its own first sample lands;
+            // the previous run's number must not leak into its estimate.
+            runtime.task.speed = 0.0;
             (
                 runtime.task.engine.clone(),
                 runtime.task.repo.clone(),
@@ -1018,6 +1037,11 @@ impl DownloadManager {
         });
         let mut total = 0u64;
         let mut received = 0u64;
+        // Rate sampler for the installer's JSON progress lines. The first
+        // sample spans installer startup, so it reads low and converges.
+        let mut last_sample = std::time::Instant::now();
+        let mut last_sampled = 0u64;
+        let mut speed = 0.0f64;
         if let Some(stdout) = stdout {
             use tokio::io::AsyncBufReadExt;
             let mut lines = tokio::io::BufReader::new(stdout).lines();
@@ -1039,7 +1063,15 @@ impl DownloadManager {
                                 .get("done")
                                 .and_then(Value::as_u64)
                                 .unwrap_or(received);
-                            self.progress(state, id, epoch, received, total, 0, 0);
+                            let elapsed = last_sample.elapsed().as_secs_f64();
+                            last_sample = std::time::Instant::now();
+                            if elapsed > 0.0 {
+                                let instant =
+                                    received.saturating_sub(last_sampled) as f64 / elapsed;
+                                speed = smooth_speed(speed, instant);
+                            }
+                            last_sampled = received;
+                            self.progress(state, id, epoch, received, total, 0, 0, speed);
                         }
                         Some("prepared") => {
                             if let Some(outcome) = value.get("outcome") {
@@ -1080,6 +1112,7 @@ impl DownloadManager {
             total.max(received),
             1,
             1,
+            speed,
         );
         Ok(())
     }
@@ -1354,6 +1387,8 @@ impl DownloadManager {
                     verify_total,
                     verified_files,
                     verify_files,
+                    // Hashing local files reads the disk, not the network.
+                    0.0,
                 );
             }
             decisions.push(decision);
@@ -1397,6 +1432,9 @@ impl DownloadManager {
         }
         self.emit(state, id);
 
+        // Smoothed transfer rate, folded from each file's stream samples and
+        // carried across files so the estimate does not blink between them.
+        let mut speed = 0.0f64;
         let mut received_total = 0u64;
         let mut files_done = 0u64;
         let mut written: HashMap<String, ModelFileRecord> = HashMap::new();
@@ -1496,6 +1534,9 @@ impl DownloadManager {
             let mut file_received = if append { already } else { 0 };
             let mut stream = response.bytes_stream();
             let mut last_emit = std::time::Instant::now();
+            // Anchor the rate to the bytes already on disk: a resumed file's
+            // first sample must measure only what this run downloads.
+            let mut last_sampled = received_total.saturating_add(file_received);
             loop {
                 let chunk = tokio::select! {
                     _ = cancel.cancelled() => {
@@ -1514,8 +1555,23 @@ impl DownloadManager {
                 file_received = file_received.saturating_add(chunk.len() as u64);
                 let done = received_total.saturating_add(file_received);
                 if last_emit.elapsed() >= Duration::from_millis(200) {
+                    let elapsed = last_emit.elapsed().as_secs_f64();
                     last_emit = std::time::Instant::now();
-                    self.progress(state, id, epoch, done, total, files_done, files_total);
+                    if elapsed > 0.0 {
+                        let instant = done.saturating_sub(last_sampled) as f64 / elapsed;
+                        speed = smooth_speed(speed, instant);
+                    }
+                    last_sampled = done;
+                    self.progress(
+                        state,
+                        id,
+                        epoch,
+                        done,
+                        total,
+                        files_done,
+                        files_total,
+                        speed,
+                    );
                 }
             }
             file.flush().await.map_err(|error| error.to_string())?;
@@ -1575,6 +1631,7 @@ impl DownloadManager {
                 total,
                 files_done,
                 files_total,
+                speed,
             );
         }
 
@@ -1661,6 +1718,7 @@ impl DownloadManager {
         total: u64,
         files_done: u64,
         files_total: u64,
+        speed: f64,
     ) {
         {
             let mut tasks = self.tasks.lock();
@@ -1670,6 +1728,7 @@ impl DownloadManager {
                 }
                 runtime.task.received = received;
                 runtime.task.total = total;
+                runtime.task.speed = speed;
                 runtime.task.files_done = files_done;
                 runtime.task.files_total = files_total;
                 runtime.task.updated_at = now_seconds();
