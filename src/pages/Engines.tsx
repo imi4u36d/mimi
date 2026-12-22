@@ -76,7 +76,7 @@ export function EnginesPage() {
   const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
 
-  const [installTarget, setInstallTarget] = useState<EngineView | null>(null);
+  const [installTargetId, setInstallTargetId] = useState<string | null>(null);
   const [packIndex, setPackIndex] = useState<PackIndexView | null>(null);
   const [upstream, setUpstream] = useState<Record<string, UpstreamStatus>>({});
   const [packTasks, setPackTasks] = useState<PackTaskView[]>([]);
@@ -87,6 +87,11 @@ export function EnginesPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menuRef = useClickOutside<HTMLDivElement>(() => setMenuFor(null));
+  // Read the live engine view by id, so removing a version inside the sheet
+  // updates the list instead of leaving a stale installed snapshot behind.
+  const installTarget = installTargetId
+    ? engines.find((engine) => engine.id === installTargetId) ?? null
+    : null;
 
   const installed = engines.filter((engine) => engine.installed);
   const running = engines.filter((engine) => runtimeRunning(engine.runtime));
@@ -148,7 +153,7 @@ export function EnginesPage() {
 
   /// 进页时已经先读缓存再后台刷新，打开安装面板只复用现有结果，不再重复走网络。
   const openInstall = (engine: EngineView) => {
-    setInstallTarget(engine);
+    setInstallTargetId(engine.id);
     void loadPackIndex(false);
     void loadUpstream();
   };
@@ -404,7 +409,6 @@ export function EnginesPage() {
                     openExternal(`https://github.com/${engine.upstreamRepository}`);
                   }
                 }}
-                onLogs={() => openSettingsSection("logs")}
                 onOpenModels={(model) => openModels(engine, model)}
                 onSaved={async () => {
                   await refresh();
@@ -426,7 +430,7 @@ export function EnginesPage() {
         index={packIndex}
         upstream={installTarget ? upstream[installTarget.id] ?? null : null}
         tasks={packTasks}
-        onClose={() => setInstallTarget(null)}
+        onClose={() => setInstallTargetId(null)}
         onReload={() => {
           void loadPackIndex(true);
           void loadUpstream(true);
@@ -441,6 +445,9 @@ export function EnginesPage() {
           }
         }}
         onCancel={(id) => void api.cancelPackInstall(id)}
+        onRemove={(version) => {
+          if (installTarget) setRemoveTarget({ engine: installTarget, version });
+        }}
         onOpenExternal={openExternal}
       />
 
@@ -475,7 +482,10 @@ export function EnginesPage() {
         }
       >
         <p className="text-[12.5px] leading-5 text-ink2">
-          {t("engines.removeConfirm", { id: removeTarget?.engine.id })}
+          {t("engines.removeConfirm", {
+            id: removeTarget?.engine.id,
+            version: removeTarget?.version,
+          })}
         </p>
       </Modal>
 
@@ -533,7 +543,6 @@ function EngineRow({
   onUninstall,
   onReveal,
   onExternal,
-  onLogs,
   onOpenModels,
   onSaved,
 }: {
@@ -556,7 +565,6 @@ function EngineRow({
   onUninstall: () => void;
   onReveal: () => void;
   onExternal: () => void;
-  onLogs: () => void;
   onOpenModels: (model?: string | null) => void;
   onSaved: () => Promise<void>;
 }) {
@@ -677,8 +685,6 @@ function EngineRow({
                   open={menuOpen}
                   className="absolute right-0 top-[30px] z-30 w-[186px]"
                 >
-                  <MenuItem icon="play" label={t("engines.start")} onClick={menuAction(onStart)} />
-                  <MenuItem icon="stop" label={t("engines.stop")} onClick={menuAction(onStop)} />
                   <MenuItem icon="refresh" label={t("engines.restart")} onClick={menuAction(onRestart)} />
                   <MenuItem icon="spark" label={t("engines.presetMenu")} onClick={menuAction(onPreset)} />
                   <MenuDivider />
@@ -688,22 +694,6 @@ function EngineRow({
                     label={t("engines.installOrUpdate")}
                     onClick={menuAction(onInstall)}
                   />
-                  <MenuItem
-                    icon="models"
-                    label={t("engines.openModelLibrary")}
-                    onClick={menuAction(() => onOpenModels(null))}
-                  />
-                  {engine.installed?.removable ? (
-                    <MenuItem
-                      icon="trash"
-                      label={t("engines.uninstallRuntimeMenu")}
-                      danger
-                      onClick={menuAction(onUninstall)}
-                    />
-                  ) : null}
-                  <MenuItem icon="folder" label={t("engines.revealPack")} onClick={menuAction(onReveal)} />
-                  <MenuItem icon="external" label={t("engines.upstreamRepo")} onClick={menuAction(onExternal)} />
-                  <MenuItem icon="logs" label={t("engines.viewLogs")} onClick={menuAction(onLogs)} />
                 </Popover>
               </div>
             </>
@@ -1270,6 +1260,7 @@ function PackSheet({
   onReload,
   onInstall,
   onCancel,
+  onRemove,
   onOpenExternal,
 }: {
   engine: EngineView | null;
@@ -1280,6 +1271,7 @@ function PackSheet({
   onReload: () => void;
   onInstall: (version: string) => Promise<void>;
   onCancel: (id: string) => void;
+  onRemove: (version: string) => void;
   onOpenExternal: (url: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1287,6 +1279,15 @@ function PackSheet({
   const installed = new Set(
     engine?.installedVersions.map((pack) => pack.version) ?? [],
   );
+  const installedPacks = new Map<string, EngineView["installedVersions"][number]>();
+  for (const pack of engine?.installedVersions ?? []) {
+    // The same version can exist as a user install and as a bundled pack; the
+    // sheet offers deletion for the copy the backend can actually remove.
+    const previous = installedPacks.get(pack.version);
+    if (!previous || (pack.removable && !previous.removable)) {
+      installedPacks.set(pack.version, pack);
+    }
+  }
   const latestIndex = releases[0]?.version ?? null;
   const upstreamOnly = Boolean(
     engine?.installed &&
@@ -1308,7 +1309,7 @@ function PackSheet({
   const noInstallable = releases.every((row) => installed.has(row.version));
   const hiddenInstalled = (engine?.installedVersions ?? []).filter(
     (pack) =>
-      pack.version !== engine?.installed?.version &&
+      pack.root !== engine?.installed?.root &&
       !releases.some((row) => row.version === pack.version),
   );
   const upstreamPage = upstream?.latest?.pageUrl ?? null;
@@ -1466,6 +1467,16 @@ function PackSheet({
               >
                 v{pack.version}
                 <span className="text-ink3">{pack.source}</span>
+                {pack.removable ? (
+                  <button
+                    type="button"
+                    title={t("engines.removeVersion", { version: pack.version })}
+                    onClick={() => onRemove(pack.version)}
+                    className="inline-flex h-[14px] w-[14px] items-center justify-center rounded-full text-ink3 transition-colors hover:text-bad"
+                  >
+                    <Icon name="trash" size={8} />
+                  </button>
+                ) : null}
               </span>
             ))}
           </div>
@@ -1493,57 +1504,68 @@ function PackSheet({
                 const task = selectedTask?.version === release.version ? selectedTask : null;
                 return (
                   <div key={release.version}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(release.version)}
-                      className={[
-                        "flex w-full items-center gap-2.5 rounded-[9px] border px-3 py-2 text-left transition-colors",
-                        selected === release.version
-                          ? "border-accent-line bg-accent-soft"
-                          : "border-line hover:border-line-strong",
-                      ].join(" ")}
-                    >
-                      <span
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelected(release.version)}
                         className={[
-                          "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border",
+                          "flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] border px-3 py-2 text-left transition-colors",
                           selected === release.version
-                            ? "border-accent bg-accent text-on-accent"
-                            : "border-line-strong",
+                            ? "border-accent-line bg-accent-soft"
+                            : "border-line hover:border-line-strong",
                         ].join(" ")}
                       >
-                        {selected === release.version ? (
-                          <Icon name="check" size={8} strokeWidth={3} />
+                        <span
+                          className={[
+                            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border",
+                            selected === release.version
+                              ? "border-accent bg-accent text-on-accent"
+                              : "border-line-strong",
+                          ].join(" ")}
+                        >
+                          {selected === release.version ? (
+                            <Icon name="check" size={8} strokeWidth={3} />
+                          ) : null}
+                        </span>
+                        <span className="font-mono text-[11.5px] font-medium text-ink">
+                          v{release.version}
+                        </span>
+                        {isInstalled ? (
+                          <Pill tone="neutral" className="h-[17px] px-1.5 text-[8.5px]">
+                            {t("engines.installed")}
+                          </Pill>
                         ) : null}
-                      </span>
-                      <span className="font-mono text-[11.5px] font-medium text-ink">
-                        v{release.version}
-                      </span>
-                      {isInstalled ? (
-                        <Pill tone="neutral" className="h-[17px] px-1.5 text-[8.5px]">
-                          {t("engines.installed")}
-                        </Pill>
-                      ) : null}
-                      {release.version === releases[0]?.version ? (
-                        <Pill tone="accent" className="h-[17px] px-1.5 text-[8.5px]">
-                          {upstreamOnly ? t("engines.indexLatest") : t("engines.latest")}
-                        </Pill>
-                      ) : null}
-                      {release.minMacos ? (
-                        <span className="shrink-0 text-[9px] text-ink3">
-                          macOS {release.minMacos}+
+                        {release.version === releases[0]?.version ? (
+                          <Pill tone="accent" className="h-[17px] px-1.5 text-[8.5px]">
+                            {upstreamOnly ? t("engines.indexLatest") : t("engines.latest")}
+                          </Pill>
+                        ) : null}
+                        {release.minMacos ? (
+                          <span className="shrink-0 text-[9px] text-ink3">
+                            macOS {release.minMacos}+
+                          </span>
+                        ) : null}
+                        {release.notes ? (
+                          <span className="min-w-0 flex-1 truncate text-[9.5px] text-ink3">
+                            {release.notes}
+                          </span>
+                        ) : (
+                          <span className="flex-1" />
+                        )}
+                        <span className="num shrink-0 font-mono text-[9.5px] text-ink3">
+                          {bytes(release.bytes)}
                         </span>
+                      </button>
+                      {isInstalled && installedPacks.get(release.version)?.removable ? (
+                        <IconButton
+                          size="iconXs"
+                          variant="ghost"
+                          icon="trash"
+                          label={t("engines.removeVersion", { version: release.version })}
+                          onClick={() => onRemove(release.version)}
+                        />
                       ) : null}
-                      {release.notes ? (
-                        <span className="min-w-0 flex-1 truncate text-[9.5px] text-ink3">
-                          {release.notes}
-                        </span>
-                      ) : (
-                        <span className="flex-1" />
-                      )}
-                      <span className="num shrink-0 font-mono text-[9.5px] text-ink3">
-                        {bytes(release.bytes)}
-                      </span>
-                    </button>
+                    </div>
                     {task ? (
                       <div className="px-3 pb-1.5 pt-1">
                         <div className="flex items-center justify-between text-[9.5px] text-ink3">
