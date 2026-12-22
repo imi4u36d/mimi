@@ -40,7 +40,7 @@ import {
 } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { isSpeechModel } from "../lib/capabilities";
-import { bytes, copyText, displayModel, relativeTime, shortModel } from "../lib/format";
+import { bytes, copyText, displayModel, eta, relativeTime, shortModel } from "../lib/format";
 import type {
   DownloadSource,
   DownloadTask,
@@ -1593,6 +1593,13 @@ function DownloadTaskCard({
 }) {
   const { t } = useTranslation();
   const fraction = task.total > 0 ? task.received / task.total : 0;
+  // Remaining-time estimate: the backend's smoothed transfer rate over the
+  // bytes still ahead. Null until the first sample lands and while paused or
+  // verifying, where no network rate exists.
+  const etaSeconds =
+    task.state === "downloading" && task.speed > 0 && task.total > task.received
+      ? (task.total - task.received) / task.speed
+      : null;
   const active = task.state === "downloading" || task.state === "pending";
   const resumable =
     task.state === "paused" || task.state === "failed" || task.state === "cancelled";
@@ -1664,6 +1671,11 @@ function DownloadTaskCard({
         </span>
         {task.state === "done" && task.updating && task.total === 0 ? null : (
           <span className="font-mono">{Math.round(fraction * 100)}%</span>
+        )}
+        {etaSeconds === null ? null : (
+          <span className="font-mono">
+            {t("models.etaRemaining", { time: eta(etaSeconds) })}
+          </span>
         )}
         <div className="ml-auto flex items-center gap-1">
           {active ? <IconButton icon="pause" label={t("models.pause")} onClick={onPause} /> : null}

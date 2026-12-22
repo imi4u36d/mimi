@@ -148,6 +148,7 @@ export default {
   cancelled: "已取消",
   waiting: "等待中",
   noFileChanges: "没有文件变化",
+  etaRemaining: "剩余 {{time}}",
   pause: "暂停",
   resume: "继续",
   clearRecord: "清理记录",

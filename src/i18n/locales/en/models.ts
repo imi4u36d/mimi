@@ -148,6 +148,7 @@ export default {
   cancelled: "Cancelled",
   waiting: "Waiting",
   noFileChanges: "No file changes",
+  etaRemaining: "{{time}} left",
   pause: "Pause",
   resume: "Resume",
   clearRecord: "Clear record",
