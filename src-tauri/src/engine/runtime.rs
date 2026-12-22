@@ -660,6 +660,17 @@ impl RuntimeManager {
         Some(throughput)
     }
 
+    /// Roots of packs the managed processes still run from. Pack pruning keeps
+    /// these even when more versions than `MAX_KEPT_VERSIONS` are installed.
+    pub fn running_pack_roots(&self) -> Vec<PathBuf> {
+        self.inner
+            .lock()
+            .values()
+            .filter(|runtime| runtime.view.is_running())
+            .map(|runtime| runtime.pack_root.clone())
+            .collect()
+    }
+
     /// Whether any process for this engine is serving, foreground or helper.
     pub fn engine_running(&self, engine: &str) -> bool {
         self.view(engine)
@@ -1218,6 +1229,9 @@ impl RuntimeManager {
         stopped.model = runtime.view.model.clone();
         stopped.auxiliary = runtime.view.auxiliary;
         self.emit_view(state, slot, stopped);
+        // The stopped engine no longer protects its pack, so versions left over
+        // from a pruned-skip while it ran can be cleaned up now.
+        state.refresh_packs();
         Ok(())
     }
 
