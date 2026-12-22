@@ -29,3 +29,4 @@ promo/
 __pycache__/
 *.pyc
 *.log
+tsconfig.tsbuildinfo

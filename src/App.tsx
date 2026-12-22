@@ -7,7 +7,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   BootScreen,
   FullscreenSync,
-  GlassRepaintSync,
   ThemeSync,
   ToastHost,
   Topbar,
@@ -171,7 +170,6 @@ function MainApp() {
         </div>
       </div>
       <FullscreenSync />
-      <GlassRepaintSync />
       <ToastHost />
       <CommandPalette />
     </div>
