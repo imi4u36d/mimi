@@ -11,9 +11,34 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::Manager;
 
 #[cfg(target_os = "macos")]
-use objc2::MainThreadMarker;
+use objc2::{define_class, MainThreadMarker};
 #[cfg(target_os = "macos")]
-use objc2_app_kit::{NSFont, NSFontWeightRegular};
+use objc2_app_kit::{NSFont, NSFontWeightRegular, NSPanel, NSResponder, NSWindow};
+#[cfg(target_os = "macos")]
+use objc2_foundation::NSObject;
+
+#[cfg(target_os = "macos")]
+define_class!(
+    #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
+    #[thread_kind = objc2::MainThreadOnly]
+    #[name = "MimiTrayPanel"]
+    struct MimiTrayPanel;
+
+    impl MimiTrayPanel {
+        /// Allow Escape and `windowDidBecomeKey:` / `windowDidResignKey:` auto-refresh
+        /// and click-away dismissal to work on the non-activating panel.
+        #[unsafe(method(canBecomeKeyWindow))]
+        fn can_become_key_window(&self) -> bool {
+            true
+        }
+
+        /// Never take main-window status away from the app's main window.
+        #[unsafe(method(canBecomeMainWindow))]
+        fn can_become_main_window(&self) -> bool {
+            false
+        }
+    }
+);
 
 use crate::engine::runtime::EngineRuntimeView;
 use crate::metrics::MetricsSnapshot;
@@ -188,29 +213,75 @@ pub fn refresh(state: &AppState) {
     }
 }
 
-/// Make the panel follow the user across spaces, including a fullscreen one.
-/// The panel is created hidden on the space that was active at launch; a plain
-/// window stays on that space, so clicking the status item while another app
-/// is fullscreen shows it behind the fullscreen window — invisible. Joining
-/// all spaces puts it on whatever space is active, and the fullscreen
-/// auxiliary behavior lets it float over the fullscreen window instead of
-/// being pulled into its tile.
-pub fn configure_panel_spaces<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
+/// Configure the tray panel as a non-activating floating `NSPanel` that sits at
+/// `NSPopUpMenuWindowLevel` across all spaces, including another app's
+/// fullscreen space. Ordinary `NSWindow` instances are pushed behind fullscreen
+/// apps or trigger a space switch when `ActivationPolicy::Regular` is active.
+/// Safe to call repeatedly: every mutation is guarded or idempotent.
+pub fn configure_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
     #[cfg(target_os = "macos")]
     {
-        use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+        use objc2::runtime::AnyObject;
+        use objc2::ClassType;
+        use objc2_app_kit::{
+            NSPopUpMenuWindowLevel, NSWindowCollectionBehavior, NSWindowStyleMask,
+        };
         let Ok(raw) = panel.ns_window() else {
             return;
         };
         if raw.is_null() {
             return;
         }
+        let panel_cls = MimiTrayPanel::class();
+        // Step 1: swap the runtime class to MimiTrayPanel once. Use raw FFI
+        // instead of `AnyObject::set_class` because objc2's wrapper debug-asserts
+        // exact instance-size equality; TaoWindow carries 2 bytes of non-Drop
+        // ivars (536 bytes vs NSPanel's 528 bytes), so the wrapper would panic
+        // in debug builds.
+        let current_cls = unsafe { &*(raw as *const AnyObject) }.class();
+        if current_cls != panel_cls
+            && NSPanel::class().instance_size() == NSWindow::class().instance_size()
+            && panel_cls.instance_size() <= current_cls.instance_size()
+        {
+            unsafe {
+                objc2::ffi::object_setClass(raw.cast(), panel_cls);
+            }
+        }
         // NSWindow is a pointer-sized wrapper around the Objective-C object,
         // so the raw handle borrows as a reference for the window's lifetime.
         let window = unsafe { &*(raw as *const NSWindow) };
+        // Step 2: add `NonactivatingPanel` after the class swap so clicking the
+        // panel never activates MIMI over a fullscreen app. Restore first
+        // responder because `setStyleMask:` can rebuild the window's frame view.
+        let mask = window.styleMask();
+        if !mask.contains(NSWindowStyleMask::NonactivatingPanel) {
+            window.setStyleMask(mask | NSWindowStyleMask::NonactivatingPanel);
+            if let Some(content_view) = window.contentView() {
+                let _ = window.makeFirstResponder(Some(&content_view));
+            }
+        }
+        // Step 3: configure NSPanel-specific properties once converted.
+        let is_panel = unsafe { &*(raw as *const AnyObject) }.class() == panel_cls;
+        if is_panel {
+            let ns_panel = unsafe { &*(raw as *const NSPanel) };
+            if !ns_panel.isFloatingPanel() {
+                ns_panel.setFloatingPanel(true);
+            }
+            ns_panel.setBecomesKeyOnlyIfNeeded(false);
+            ns_panel.setWorksWhenModal(true);
+        }
+        // Step 4: apply level and space behavior AFTER `setFloatingPanel(true)`,
+        // which resets the window level back to `NSFloatingWindowLevel` (3).
+        // `hidesOnDeactivate` defaults to YES on NSPanel and must be cleared so
+        // the non-activating panel stays visible while another app is active.
+        // Do not combine `MoveToActiveSpace` with `CanJoinAllSpaces` — AppKit
+        // rejects that combination.
+        window.setHidesOnDeactivate(false);
+        window.setLevel(NSPopUpMenuWindowLevel);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::IgnoresCycle,
         );
     }
     #[cfg(not(target_os = "macos"))]
@@ -219,8 +290,27 @@ pub fn configure_panel_spaces<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>
     }
 }
 
+/// Show the panel above fullscreen apps without activating MIMI. Tauri's
+/// `set_focus()` calls `NSApp.activateIgnoringOtherApps(true)`, which breaks
+/// non-activating overlay semantics and can pull focus away from the fullscreen
+/// space.
+#[cfg(target_os = "macos")]
+fn show_panel_macos<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
+    let Ok(raw) = panel.ns_window() else {
+        let _ = panel.show();
+        return;
+    };
+    if raw.is_null() {
+        let _ = panel.show();
+        return;
+    }
+    let window = unsafe { &*(raw as *const NSWindow) };
+    window.orderFrontRegardless();
+    window.makeKeyAndOrderFront(None);
+}
+
 /// Toggle the panel window under the status item: a click while it is visible
-/// hides it, otherwise position it beneath the clicked status item and focus.
+/// hides it, otherwise position it beneath the clicked status item and show it.
 fn toggle_panel<R: tauri::Runtime>(tray: &tauri::tray::TrayIcon<R>) {
     let app = tray.app_handle();
     let Some(panel) = app.get_webview_window("panel") else {
@@ -230,48 +320,65 @@ fn toggle_panel<R: tauri::Runtime>(tray: &tauri::tray::TrayIcon<R>) {
         let _ = panel.hide();
         return;
     }
-    // Re-assert the space / fullscreen behavior right before showing. The panel
-    // is created hidden on the launch space; a plain window stays there, so a
-    // click while another app is fullscreen would show the panel behind the
-    // fullscreen window. Joining all spaces plus the fullscreen auxiliary
-    // behavior lets it float over the fullscreen window on the active space.
-    configure_panel_spaces(&panel);
+    // Re-assert the NSPanel class, level, and space behavior right before
+    // showing so the panel stays above any fullscreen space.
+    configure_panel(&panel);
     #[cfg(target_os = "macos")]
     {
         let _ = position_panel_macos(tray, &panel);
+        show_panel_macos(&panel);
     }
-    let _ = panel.show();
-    let _ = panel.set_focus();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = panel.show();
+        let _ = panel.set_focus();
+    }
 }
 
 /// Pure placement geometry in AppKit screen points (bottom-left origin): center
 /// the panel horizontally under the status item's center and clamp it into the
 /// display's work area, hanging its top edge just below the menu bar. Returns
 /// the window's bottom-left origin for `setFrameOrigin`.
-fn panel_origin(item_center_x: f64, work: (f64, f64, f64, f64)) -> (f64, f64) {
+fn panel_origin(item_center_x: f64, item_bottom_y: f64, work: (f64, f64, f64, f64)) -> (f64, f64) {
     let (work_x, work_y, work_width, work_height) = work;
     let mut x = item_center_x - PANEL_WIDTH / 2.0;
     let max_x = (work_x + work_width - PANEL_WIDTH).max(work_x);
     x = x.clamp(work_x, max_x);
-    // The work area's top edge sits just below the menu bar; the panel hangs
-    // from there. When the work area is shorter than the panel, anchor its
-    // bottom to the work area's bottom instead of hanging it off-screen.
+    // The work area's top edge sits just below the menu bar on normal spaces.
+    // In a fullscreen space with an auto-hidden menu bar, `visibleFrame` can
+    // still span the full display height, so cap the anchor at the status
+    // item's bottom edge to keep the panel below the revealed menu bar.
+    // When the work area is shorter than the panel, anchor its bottom to the
+    // work area's bottom instead of hanging it off-screen.
     let work_top = work_y + work_height;
+    let anchor_top = if item_bottom_y > work_y {
+        work_top.min(item_bottom_y)
+    } else {
+        work_top
+    };
     let max_y = work_y + (work_height - PANEL_HEIGHT).max(0.0);
-    let y = (work_top - PANEL_TOP_GAP - PANEL_HEIGHT).clamp(work_y, max_y);
+    let y = (anchor_top - PANEL_TOP_GAP - PANEL_HEIGHT).clamp(work_y, max_y);
     (x, y)
 }
 
-/// The status item's center X and its display's work area, both in AppKit
-/// screen points (bottom-left origin). Reading them straight from AppKit keeps
-/// the placement in one coordinate space: the click event's rect lives in a
-/// pre-flipped physical-pixel space whose scale a HiDPI display does not line
-/// up with the monitors' top-left-origin logical bounds, which is what made the
-/// panel land on the wrong display. `None` when the chain is unavailable.
+#[cfg(target_os = "macos")]
+struct TrayGeometry {
+    center_x: f64,
+    bottom_y: f64,
+    work: (f64, f64, f64, f64),
+}
+
+/// The status item's center X, its bottom edge Y, and its display's work area,
+/// all in AppKit screen points (bottom-left origin). Reading them straight from
+/// AppKit keeps the placement in one coordinate space: the click event's rect
+/// lives in a pre-flipped physical-pixel space whose scale a HiDPI display does
+/// not line up with the monitors' top-left-origin logical bounds, which is what
+/// made the panel land on the wrong display. `None` when the chain is
+/// unavailable.
 #[cfg(target_os = "macos")]
 fn tray_appkit_geometry<R: tauri::Runtime>(
     tray: &tauri::tray::TrayIcon<R>,
-) -> Option<(f64, f64, f64, f64, f64)> {
+) -> Option<TrayGeometry> {
     tray.with_inner_tray_icon(|inner| {
         let item = inner.ns_status_item()?;
         let mtm = MainThreadMarker::new()?;
@@ -280,13 +387,16 @@ fn tray_appkit_geometry<R: tauri::Runtime>(
         let screen = window.screen()?;
         let frame = window.frame();
         let visible = screen.visibleFrame();
-        Some((
-            frame.origin.x + frame.size.width / 2.0,
-            visible.origin.x,
-            visible.origin.y,
-            visible.size.width,
-            visible.size.height,
-        ))
+        Some(TrayGeometry {
+            center_x: frame.origin.x + frame.size.width / 2.0,
+            bottom_y: frame.origin.y,
+            work: (
+                visible.origin.x,
+                visible.origin.y,
+                visible.size.width,
+                visible.size.height,
+            ),
+        })
     })
     .ok()
     .flatten()
@@ -300,13 +410,11 @@ fn position_panel_macos<R: tauri::Runtime>(
     tray: &tauri::tray::TrayIcon<R>,
     panel: &tauri::WebviewWindow<R>,
 ) -> bool {
-    use objc2_app_kit::NSWindow;
     use objc2_foundation::NSPoint;
-    let Some((center_x, work_x, work_y, work_width, work_height)) = tray_appkit_geometry(tray)
-    else {
+    let Some(geometry) = tray_appkit_geometry(tray) else {
         return false;
     };
-    let (x, y) = panel_origin(center_x, (work_x, work_y, work_width, work_height));
+    let (x, y) = panel_origin(geometry.center_x, geometry.bottom_y, geometry.work);
     let Ok(raw) = panel.ns_window() else {
         return false;
     };
@@ -486,18 +594,41 @@ mod tests {
         let work = (0.0, 0.0, 1512.0, 921.0);
         // An item near the right edge right-aligns the panel inside the work
         // area instead of hanging it off the screen.
-        let (x, y) = panel_origin(1400.0, work);
+        let (x, y) = panel_origin(1400.0, 921.0, work);
         assert!((x - (1512.0 - PANEL_WIDTH)).abs() < 1e-9);
         assert!((y - (921.0 - PANEL_TOP_GAP - PANEL_HEIGHT)).abs() < 1e-9);
         // An item near the left edge left-aligns it to the work area's edge.
-        let (x_left, _) = panel_origin(100.0, work);
+        let (x_left, _) = panel_origin(100.0, 921.0, work);
         assert!((x_left - 0.0).abs() < 1e-9);
         // An item in the middle centers the panel directly under it.
-        let (x_mid, _) = panel_origin(756.0, work);
+        let (x_mid, _) = panel_origin(756.0, 921.0, work);
         assert!((x_mid - (756.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
+        // A fullscreen space with an auto-hidden menu bar can report a visible
+        // frame covering the whole display; anchor below the revealed status
+        // item instead of overlapping the menu bar.
+        let (_, y_fullscreen) = panel_origin(1400.0, 921.0, (0.0, 0.0, 1512.0, 945.0));
+        assert!((y_fullscreen - (921.0 - PANEL_TOP_GAP - PANEL_HEIGHT)).abs() < 1e-9);
+        // If the reported status item bottom is not above the work area origin,
+        // fall back to the work area's top edge.
+        let (_, y_fallback) = panel_origin(756.0, 0.0, work);
+        assert!((y_fallback - (921.0 - PANEL_TOP_GAP - PANEL_HEIGHT)).abs() < 1e-9);
         // A work area shorter than the panel anchors its bottom to the work
         // area's bottom instead of pushing it off-screen.
-        let (_, y_short) = panel_origin(756.0, (0.0, 0.0, 1512.0, 300.0));
+        let (_, y_short) = panel_origin(756.0, 300.0, (0.0, 0.0, 1512.0, 300.0));
         assert!((y_short - 0.0).abs() < 1e-9);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tray_panel_class_matches_nspanel_layout() {
+        use objc2::ClassType;
+        assert_eq!(
+            NSPanel::class().instance_size(),
+            NSWindow::class().instance_size()
+        );
+        assert_eq!(
+            MimiTrayPanel::class().instance_size(),
+            NSPanel::class().instance_size()
+        );
     }
 }

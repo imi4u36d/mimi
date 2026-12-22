@@ -55,6 +55,8 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSControl",
     "NSFont",
     "NSFontDescriptor",
+    "NSPanel",
+    "NSResponder",
     "NSStatusItem",
     "NSStatusBarButton",
     "NSView",
@@ -65,5 +67,6 @@ objc2-app-kit = { version = "0.3.2", features = [
 # setFrameOrigin 的参数 NSPoint 由 objc2-foundation 重导出。
 objc2-foundation = { version = "0.3.2", features = [
     "NSGeometry",
+    "NSObject",
     "objc2-core-foundation",
 ], default-features = false }
