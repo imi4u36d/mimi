@@ -1045,12 +1045,28 @@ impl DownloadManager {
         if let Some(stdout) = stdout {
             use tokio::io::AsyncBufReadExt;
             let mut lines = tokio::io::BufReader::new(stdout).lines();
+            // The installer only reports when it moves: the tick samples a
+            // silent network too, so a stall decays the rate instead of
+            // freezing the estimate at the last burst.
+            let mut ticker = tokio::time::interval(Duration::from_millis(200));
             loop {
                 let line = tokio::select! {
                     _ = cancel.cancelled() => {
                         crate::engine::runtime::kill_process_group(child.id().unwrap_or(0));
                         let _ = child.wait().await;
                         return Err("paused".into());
+                    }
+                    _ = ticker.tick() => {
+                        let elapsed = last_sample.elapsed().as_secs_f64();
+                        if elapsed >= 0.2 {
+                            last_sample = std::time::Instant::now();
+                            let instant =
+                                received.saturating_sub(last_sampled) as f64 / elapsed;
+                            speed = smooth_speed(speed, instant);
+                            last_sampled = received;
+                            self.progress(state, id, epoch, received, total, 0, 0, speed);
+                        }
+                        continue;
                     }
                     line = lines.next_line() => line,
                 };
@@ -1537,22 +1553,29 @@ impl DownloadManager {
             // Anchor the rate to the bytes already on disk: a resumed file's
             // first sample must measure only what this run downloads.
             let mut last_sampled = received_total.saturating_add(file_received);
+            // A silent network still owes progress: the tick samples every
+            // 200 ms even without chunks, so a stall decays the rate instead
+            // of freezing the estimate at the last burst until the next
+            // chunk lands.
+            let mut ticker = tokio::time::interval(Duration::from_millis(200));
             loop {
-                let chunk = tokio::select! {
+                tokio::select! {
                     _ = cancel.cancelled() => {
                         let _ = file.flush().await;
                         return Err("paused".into());
                     }
-                    chunk = stream.next() => chunk,
-                };
-                let Some(chunk) = chunk else { break };
-                let chunk =
-                    chunk.map_err(|error| format!("下载 {} 中断：{error}", entry.remote))?;
-                file.write_all(&chunk)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                hasher.update(&chunk);
-                file_received = file_received.saturating_add(chunk.len() as u64);
+                    _ = ticker.tick() => {}
+                    chunk = stream.next() => {
+                        let Some(chunk) = chunk else { break };
+                        let chunk =
+                            chunk.map_err(|error| format!("下载 {} 中断：{error}", entry.remote))?;
+                        file.write_all(&chunk)
+                            .await
+                            .map_err(|error| error.to_string())?;
+                        hasher.update(&chunk);
+                        file_received = file_received.saturating_add(chunk.len() as u64);
+                    }
+                }
                 let done = received_total.saturating_add(file_received);
                 if last_emit.elapsed() >= Duration::from_millis(200) {
                     let elapsed = last_emit.elapsed().as_secs_f64();
@@ -2507,6 +2530,18 @@ mod tests {
         assert!(variant_matches("model-UD-Q4_K_M.gguf", "UD-Q4_K_M"));
         assert!(variant_matches("mmproj-model-f16.gguf", "UD-Q4_K_M"));
         assert!(!variant_matches("model-Q2_K.gguf", "UD-Q4_K_M"));
+    }
+
+    #[test]
+    fn smooth_speed_seeds_then_decays_on_stalls() {
+        // The first sample seeds the smoothed rate with the measured instant.
+        assert_eq!(smooth_speed(0.0, 50.0), 50.0);
+        // A stalled sample — zero bytes inside the window — halves the rate,
+        // and keeps halving while the stall persists.
+        assert_eq!(smooth_speed(50.0, 0.0), 25.0);
+        assert_eq!(smooth_speed(25.0, 0.0), 12.5);
+        // A recovered sample pulls the rate back toward the new instant.
+        assert_eq!(smooth_speed(12.5, 100.0), 56.25);
     }
 
     const BF16_NGRAM: &str = "ngram/Qwen4-35B-A3B-ngram-BF16.gguf";
