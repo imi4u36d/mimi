@@ -55,6 +55,11 @@ pub struct InstalledPacks {
     pub issues: Vec<String>,
 }
 
+/// How many user-installed versions per engine stay on disk; installing a
+/// fourth one prunes the oldest user-installed pack. Bundled, vendor and
+/// `ENGINE_PACKS_DIR` packs are never deleted and never take a slot.
+pub const MAX_KEPT_VERSIONS: usize = 3;
+
 impl InstalledPacks {
     pub fn scan(paths: &Paths) -> Self {
         let mut result = Self::default();
@@ -156,6 +161,42 @@ impl InstalledPacks {
 
     pub fn all(&self) -> impl Iterator<Item = &InstalledPack> {
         self.by_engine.values().flat_map(|packs| packs.iter())
+    }
+
+    /// Delete user-installed packs beyond the newest `MAX_KEPT_VERSIONS` per
+    /// engine. `skip` guards engines whose runtime is still running so an
+    /// install while an engine is up never deletes the pack it runs from.
+    /// Packs are sorted newest-first, so the tail is the oldest.
+    pub fn prune_over_limit(
+        &mut self,
+        engines_dir: &Path,
+        skip: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        let mut removed = Vec::new();
+        for (id, packs) in self.by_engine.iter_mut() {
+            if skip(id) {
+                continue;
+            }
+            let mut kept: Vec<InstalledPack> = Vec::new();
+            let mut user_versions = 0usize;
+            for pack in packs.drain(..) {
+                let deletable = pack.removable && pack.root.starts_with(engines_dir);
+                // A failed deletion keeps the pack; it still occupies a slot.
+                let pruned = deletable
+                    && user_versions >= MAX_KEPT_VERSIONS
+                    && std::fs::remove_dir_all(&pack.root).is_ok();
+                if pruned {
+                    removed.push(pack.version.clone());
+                    continue;
+                }
+                if deletable {
+                    user_versions += 1;
+                }
+                kept.push(pack);
+            }
+            *packs = kept;
+        }
+        removed
     }
 }
 
@@ -337,5 +378,52 @@ mod tests {
     fn versions_sort_numerically() {
         assert_eq!(version_cmp("1.10.0", "1.9.9"), std::cmp::Ordering::Greater);
         assert_eq!(version_cmp("2.13.3", "2.13.10"), std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn prune_keeps_three_user_versions_and_spares_foreign_packs() {
+        let root = std::env::temp_dir().join("mimi-prune-over-limit-test");
+        let engines = root.join("engines");
+        let _ = std::fs::remove_dir_all(&root);
+        let mut packs = InstalledPacks::default();
+        let mut push = |version: &str, dir: PathBuf, source: &str, removable: bool| {
+            std::fs::create_dir_all(&dir).unwrap();
+            packs
+                .by_engine
+                .entry("splash".to_string())
+                .or_default()
+                .push(InstalledPack {
+                    id: "splash".to_string(),
+                    version: version.to_string(),
+                    root: dir,
+                    source: source.to_string(),
+                    removable,
+                    manifest: Default::default(),
+                });
+        };
+        // Newest first, as `scan` sorts them: an override pack outside the
+        // engines dir and a bundled pack neither count towards the limit.
+        push("9.9.0", root.join("extra").join("9.9.0"), "override", true);
+        push(
+            "2.0.0",
+            engines.join("splash").join("2.0.0"),
+            "bundle",
+            false,
+        );
+        push("1.0.0", engines.join("splash").join("1.0.0"), "user", true);
+        push("0.9.0", engines.join("splash").join("0.9.0"), "user", true);
+        push("0.8.0", engines.join("splash").join("0.8.0"), "user", true);
+        push("0.7.0", engines.join("splash").join("0.7.0"), "user", true);
+        let removed = packs.prune_over_limit(&engines, |_| false);
+        assert_eq!(removed, vec!["0.7.0".to_string()]);
+        assert!(!engines.join("splash/0.7.0").exists());
+        assert!(engines.join("splash/0.8.0").exists());
+        assert!(engines.join("splash/2.0.0").exists());
+        assert!(root.join("extra/9.9.0").exists());
+        // A running engine keeps every version until it stops.
+        assert!(packs
+            .prune_over_limit(&engines, |id| id == "splash")
+            .is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

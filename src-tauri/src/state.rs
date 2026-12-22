@@ -106,7 +106,9 @@ impl AppState {
     pub fn new(app: AppHandle, paths: Paths) -> Arc<Self> {
         let settings = SettingsStore::load(&paths);
         let config = EngineConfigStore::load(&paths);
-        let packs = InstalledPacks::scan(&paths);
+        let mut packs = InstalledPacks::scan(&paths);
+        // The retention limit applies before any runtime process exists.
+        packs.prune_over_limit(&paths.engines_dir(), |_| false);
         let logs = LogStore::new(&paths);
         let meter = Meter::new(&paths);
         let chat = ChatStore::load(&paths);
@@ -193,7 +195,12 @@ impl AppState {
     }
 
     pub fn refresh_packs(&self) {
-        let packs = InstalledPacks::scan(&self.paths);
+        let mut packs = InstalledPacks::scan(&self.paths);
+        // Keep at most MAX_KEPT_VERSIONS per engine, but never prune an engine
+        // whose runtime is still running from one of its packs.
+        packs.prune_over_limit(&self.paths.engines_dir(), |id| {
+            self.runtime.engine_running(id)
+        });
         *self.packs.write() = packs;
         crate::sharing::synchronize(&self.paths);
     }
