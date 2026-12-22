@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, LogicalPosition, Manager, Rect};
+use tauri::Manager;
 
 #[cfg(target_os = "macos")]
 use objc2::MainThreadMarker;
@@ -30,8 +30,6 @@ const PANEL_WIDTH: f64 = 420.0;
 const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.
 const PANEL_TOP_GAP: f64 = 4.0;
-/// Inset from the work area's right edge when no status item rect is available.
-const PANEL_EDGE_MARGIN: f64 = 8.0;
 
 /// What the status item currently shows. The engine poller refreshes once a
 /// second; this cache keeps a no-change refresh from dispatching to the main
@@ -58,12 +56,10 @@ pub fn install(app: &mut tauri::App) -> Option<tauri::tray::TrayIcon> {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
-                rect,
                 ..
             } = event
             {
-                let scale = tray_screen_scale(tray);
-                toggle_panel(tray.app_handle(), rect, scale);
+                toggle_panel(tray);
             }
         })
         .build(app)
@@ -98,30 +94,6 @@ pub fn apply_title_font(tray: &tauri::tray::TrayIcon) {
             button.setFont(Some(&font));
         });
     }
-}
-
-/// The scale of the display owning the status item, read straight from AppKit.
-/// The click event's rect is physical pixels times that display's scale, and
-/// with mixed-DPI monitors the physical intervals of different displays
-/// overlap, so only the owning display's scale turns the rect back into an
-/// unambiguous global point. `None` off macOS or when the chain is unavailable.
-#[cfg(target_os = "macos")]
-fn tray_screen_scale(tray: &tauri::tray::TrayIcon) -> Option<f64> {
-    tray.with_inner_tray_icon(|inner| {
-        let item = inner.ns_status_item()?;
-        let mtm = MainThreadMarker::new()?;
-        let button = item.button(mtm)?;
-        let window = button.window()?;
-        let screen = window.screen()?;
-        Some(screen.backingScaleFactor())
-    })
-    .ok()
-    .flatten()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn tray_screen_scale(_tray: &tauri::tray::TrayIcon) -> Option<f64> {
-    None
 }
 
 /// Point the status item at the requested Dock / menu bar mode and render it.
@@ -249,7 +221,8 @@ pub fn configure_panel_spaces<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>
 
 /// Toggle the panel window under the status item: a click while it is visible
 /// hides it, otherwise position it beneath the clicked status item and focus.
-fn toggle_panel(app: &AppHandle, rect: Rect, tray_scale: Option<f64>) {
+fn toggle_panel<R: tauri::Runtime>(tray: &tauri::tray::TrayIcon<R>) {
+    let app = tray.app_handle();
     let Some(panel) = app.get_webview_window("panel") else {
         return;
     };
@@ -257,108 +230,94 @@ fn toggle_panel(app: &AppHandle, rect: Rect, tray_scale: Option<f64>) {
         let _ = panel.hide();
         return;
     }
-    position_panel(&panel, rect, tray_scale);
+    // Re-assert the space / fullscreen behavior right before showing. The panel
+    // is created hidden on the launch space; a plain window stays there, so a
+    // click while another app is fullscreen would show the panel behind the
+    // fullscreen window. Joining all spaces plus the fullscreen auxiliary
+    // behavior lets it float over the fullscreen window on the active space.
+    configure_panel_spaces(&panel);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = position_panel_macos(tray, &panel);
+    }
     let _ = panel.show();
     let _ = panel.set_focus();
 }
 
-/// Place the panel centered beneath the status item's rect, clamped into the
-/// status item's monitor work area. Falls back to the primary display's
-/// top-right corner below the menu bar when the rect is unavailable.
-fn position_panel<R: tauri::Runtime>(
-    panel: &tauri::WebviewWindow<R>,
-    rect: Rect,
-    tray_scale: Option<f64>,
-) {
-    let monitors = panel.available_monitors().unwrap_or_default();
-    let position = rect.position.to_physical::<f64>(1.0);
-    let size = rect.size.to_physical::<u32>(1.0);
-    let has_rect = size.width > 0 && size.height > 0;
-    // The owning display's scale turns the physical rect back into the global
-    // point space, where each display's logical bounds are disjoint.
-    let scale = tray_scale.unwrap_or(1.0);
-    let point = (
-        (position.x + size.width as f64 / 2.0) / scale,
-        (position.y + size.height as f64) / scale,
-    );
-    let bounds: Vec<(f64, f64, f64, f64, f64)> = monitors
-        .iter()
-        .map(|monitor| {
-            (
-                monitor.scale_factor(),
-                monitor.position().x as f64,
-                monitor.position().y as f64,
-                monitor.size().width as f64,
-                monitor.size().height as f64,
-            )
-        })
-        .collect();
-    let owned = if has_rect {
-        monitor_index_for_point(&bounds, point).map(|index| monitors[index].clone())
-    } else {
-        None
-    };
-    let Some(monitor) = owned.or_else(|| panel.primary_monitor().ok().flatten()) else {
-        return;
-    };
-    let work = monitor.work_area();
-    let position = panel_position(
-        &rect,
-        (
-            work.position.x as f64,
-            work.position.y as f64,
-            work.size.width as f64,
-            work.size.height as f64,
-        ),
-        monitor.scale_factor(),
-    );
-    let _ = panel.set_position(position);
-}
-
-/// Pure display matching: `monitors` carries each display's physical bounds
-/// and scale, `point` the tray's global point. Mixed-DPI displays overlap in
-/// physical pixels, so match in point space, where their logical bounds are
-/// disjoint and the match is unique.
-fn monitor_index_for_point(
-    monitors: &[(f64, f64, f64, f64, f64)],
-    point: (f64, f64),
-) -> Option<usize> {
-    monitors.iter().position(|(scale, x, y, width, height)| {
-        point.0 >= x / scale
-            && point.0 < (x + width) / scale
-            && point.1 >= y / scale
-            && point.1 < (y + height) / scale
-    })
-}
-
-/// Pure placement geometry: center the panel under the status item's rect at
-/// the target monitor's scale, or fall back to the work area's top-right
-/// corner; clamp both axes into the work area so the panel stays reachable.
-fn panel_position(rect: &Rect, work: (f64, f64, f64, f64), scale: f64) -> LogicalPosition<f64> {
-    // The work area and the rect are physical pixels of the target display;
-    // the placement math runs in its logical points.
-    let (work_x, work_y, work_width, work_height) = (
-        work.0 / scale,
-        work.1 / scale,
-        work.2 / scale,
-        work.3 / scale,
-    );
-    let position = rect.position.to_physical::<f64>(1.0);
-    let size = rect.size.to_physical::<u32>(1.0);
-    let has_rect = size.width > 0 && size.height > 0;
-    let (x, y) = if has_rect {
-        let center = (position.x + size.width as f64 / 2.0) / scale;
-        let below = (position.y + size.height as f64) / scale + PANEL_TOP_GAP;
-        (center - PANEL_WIDTH / 2.0, below)
-    } else {
-        (
-            work_x + work_width - PANEL_WIDTH - PANEL_EDGE_MARGIN,
-            work_y + PANEL_TOP_GAP,
-        )
-    };
-    let max_x = work_x + (work_width - PANEL_WIDTH).max(0.0);
+/// Pure placement geometry in AppKit screen points (bottom-left origin): center
+/// the panel horizontally under the status item's center and clamp it into the
+/// display's work area, hanging its top edge just below the menu bar. Returns
+/// the window's bottom-left origin for `setFrameOrigin`.
+fn panel_origin(item_center_x: f64, work: (f64, f64, f64, f64)) -> (f64, f64) {
+    let (work_x, work_y, work_width, work_height) = work;
+    let mut x = item_center_x - PANEL_WIDTH / 2.0;
+    let max_x = (work_x + work_width - PANEL_WIDTH).max(work_x);
+    x = x.clamp(work_x, max_x);
+    // The work area's top edge sits just below the menu bar; the panel hangs
+    // from there. When the work area is shorter than the panel, anchor its
+    // bottom to the work area's bottom instead of hanging it off-screen.
+    let work_top = work_y + work_height;
     let max_y = work_y + (work_height - PANEL_HEIGHT).max(0.0);
-    LogicalPosition::new(x.clamp(work_x, max_x), y.clamp(work_y, max_y))
+    let y = (work_top - PANEL_TOP_GAP - PANEL_HEIGHT).clamp(work_y, max_y);
+    (x, y)
+}
+
+/// The status item's center X and its display's work area, both in AppKit
+/// screen points (bottom-left origin). Reading them straight from AppKit keeps
+/// the placement in one coordinate space: the click event's rect lives in a
+/// pre-flipped physical-pixel space whose scale a HiDPI display does not line
+/// up with the monitors' top-left-origin logical bounds, which is what made the
+/// panel land on the wrong display. `None` when the chain is unavailable.
+#[cfg(target_os = "macos")]
+fn tray_appkit_geometry<R: tauri::Runtime>(
+    tray: &tauri::tray::TrayIcon<R>,
+) -> Option<(f64, f64, f64, f64, f64)> {
+    tray.with_inner_tray_icon(|inner| {
+        let item = inner.ns_status_item()?;
+        let mtm = MainThreadMarker::new()?;
+        let button = item.button(mtm)?;
+        let window = button.window()?;
+        let screen = window.screen()?;
+        let frame = window.frame();
+        let visible = screen.visibleFrame();
+        Some((
+            frame.origin.x + frame.size.width / 2.0,
+            visible.origin.x,
+            visible.origin.y,
+            visible.size.width,
+            visible.size.height,
+        ))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Position the panel beneath the status item on the display that owns it, in
+/// AppKit coordinates end to end. Returns false when the status item's geometry
+/// or the panel's window handle is unavailable, leaving the panel where it was.
+#[cfg(target_os = "macos")]
+fn position_panel_macos<R: tauri::Runtime>(
+    tray: &tauri::tray::TrayIcon<R>,
+    panel: &tauri::WebviewWindow<R>,
+) -> bool {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSPoint;
+    let Some((center_x, work_x, work_y, work_width, work_height)) = tray_appkit_geometry(tray)
+    else {
+        return false;
+    };
+    let (x, y) = panel_origin(center_x, (work_x, work_y, work_width, work_height));
+    let Ok(raw) = panel.ns_window() else {
+        return false;
+    };
+    if raw.is_null() {
+        return false;
+    }
+    // NSWindow is a pointer-sized wrapper around the Objective-C object, so the
+    // raw handle borrows as a reference for the window's lifetime.
+    let window = unsafe { &*(raw as *const NSWindow) };
+    window.setFrameOrigin(NSPoint::new(x, y));
+    true
 }
 
 /// The menu bar's speed readout: one number — the active engine's decode rate
@@ -520,62 +479,25 @@ mod tests {
     }
 
     #[test]
-    fn panel_position_follows_the_monitor_scale_and_clamps() {
-        // Real physical work areas: a 2x display's 3024x1890 panel space is
-        // 1512x945 logical points, a 1x display's 1512x945 is the same in
-        // points. Passing logical values here would mask the unit bug.
-        let work_2x = (0.0, 50.0, 3024.0, 1890.0);
-        let work_1x = (0.0, 50.0, 1512.0, 945.0);
-        let rect = Rect {
-            position: tauri::PhysicalPosition::new(600.0, 48.0).into(),
-            size: tauri::PhysicalSize::new(40u32, 54u32).into(),
-        };
-        // The same physical rect lands at different logical places on a 2x and
-        // a 1x monitor: the monitor's scale decides, not the panel's own.
-        let two_x = panel_position(&rect, work_2x, 2.0);
-        assert!((two_x.x - (620.0 / 2.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
-        assert!((two_x.y - ((48.0 + 54.0) / 2.0 + PANEL_TOP_GAP)).abs() < 1e-9);
-        let one_x = panel_position(&rect, work_1x, 1.0);
-        assert!((one_x.x - (620.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
-        assert!((one_x.y - (48.0 + 54.0 + PANEL_TOP_GAP)).abs() < 1e-9);
-        // A tray at the 2x display's right edge clamps inside its logical
-        // width instead of hanging off the screen.
-        let edge = Rect {
-            position: tauri::PhysicalPosition::new(2900.0, 48.0).into(),
-            size: tauri::PhysicalSize::new(40u32, 54u32).into(),
-        };
-        let clamped = panel_position(&edge, work_2x, 2.0);
-        assert!((clamped.x - (1512.0 - PANEL_WIDTH)).abs() < 1e-9);
-        // A work area too short for the panel clamps y the same way.
-        let short = panel_position(&rect, (0.0, 50.0, 3024.0, 1160.0), 2.0);
-        assert!((short.y - (50.0 / 2.0 + (1160.0 / 2.0 - PANEL_HEIGHT))).abs() < 1e-9);
-        // No rect at all: the work area's top-right corner in logical points.
-        let none = Rect {
-            position: tauri::PhysicalPosition::new(0.0, 0.0).into(),
-            size: tauri::PhysicalSize::new(0u32, 0u32).into(),
-        };
-        let corner = panel_position(&none, work_2x, 2.0);
-        assert!((corner.x - (3024.0 / 2.0 - PANEL_WIDTH - PANEL_EDGE_MARGIN)).abs() < 1e-9);
-        assert!((corner.y - (50.0 / 2.0 + PANEL_TOP_GAP)).abs() < 1e-9);
-    }
-
-    #[test]
-    fn monitor_matching_resolves_mixed_scale_displays() {
-        // A 2x built-in display and a 1x external display whose physical
-        // intervals overlap ([0,3024] vs [1512,4072]): matching in point
-        // space keeps the two displays' logical bounds disjoint.
-        let monitors = [
-            (2.0, 0.0, 0.0, 3024.0, 1890.0),
-            (1.0, 1512.0, 0.0, 2560.0, 1440.0),
-        ];
-        // A tray on the external display (point 2000) matches only it.
-        assert_eq!(monitor_index_for_point(&monitors, (2000.0, 100.0)), Some(1));
-        // A tray on the built-in display (point 700) matches only it.
-        assert_eq!(monitor_index_for_point(&monitors, (700.0, 100.0)), Some(0));
-        // The point-space edge 1512 belongs to the external display, matching
-        // the half-open [x, x + width) bounds.
-        assert_eq!(monitor_index_for_point(&monitors, (1512.0, 100.0)), Some(1));
-        // Nothing on any display matches nowhere.
-        assert_eq!(monitor_index_for_point(&monitors, (-10.0, 100.0)), None);
+    fn panel_origin_centers_under_the_item_and_clamps_into_the_work_area() {
+        // AppKit screen points, bottom-left origin. A 1512x945 display with a
+        // 24pt menu bar and no Dock: visible frame origin (0, 0), size
+        // (1512, 921), so the work area's top edge is at y = 921.
+        let work = (0.0, 0.0, 1512.0, 921.0);
+        // An item near the right edge right-aligns the panel inside the work
+        // area instead of hanging it off the screen.
+        let (x, y) = panel_origin(1400.0, work);
+        assert!((x - (1512.0 - PANEL_WIDTH)).abs() < 1e-9);
+        assert!((y - (921.0 - PANEL_TOP_GAP - PANEL_HEIGHT)).abs() < 1e-9);
+        // An item near the left edge left-aligns it to the work area's edge.
+        let (x_left, _) = panel_origin(100.0, work);
+        assert!((x_left - 0.0).abs() < 1e-9);
+        // An item in the middle centers the panel directly under it.
+        let (x_mid, _) = panel_origin(756.0, work);
+        assert!((x_mid - (756.0 - PANEL_WIDTH / 2.0)).abs() < 1e-9);
+        // A work area shorter than the panel anchors its bottom to the work
+        // area's bottom instead of pushing it off-screen.
+        let (_, y_short) = panel_origin(756.0, (0.0, 0.0, 1512.0, 300.0));
+        assert!((y_short - 0.0).abs() < 1e-9);
     }
 }

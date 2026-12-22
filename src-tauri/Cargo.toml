@@ -61,3 +61,9 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSWindow",
     "NSScreen",
 ], default-features = false }
+# 面板定位直接用 AppKit 屏幕坐标（状态条窗口 frame + 所在屏 visibleFrame），
+# setFrameOrigin 的参数 NSPoint 由 objc2-foundation 重导出。
+objc2-foundation = { version = "0.3.2", features = [
+    "NSGeometry",
+    "objc2-core-foundation",
+], default-features = false }
