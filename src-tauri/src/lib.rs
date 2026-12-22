@@ -86,10 +86,10 @@ pub fn run() {
                 tray::apply_title_font(&tray);
                 *state.tray.lock() = Some(tray);
             }
-            // 面板要能跟着用户出现在任何空间（含别的应用全屏时的空间），
-            // 否则在全屏空间点托盘图标看不到面板。
+            // 把托盘面板配置为非激活 NSPanel 并置顶到弹出层、加入所有空间，
+            // 否则在别的应用全屏时点击托盘图标会被全屏窗口遮挡。
             if let Some(panel) = app.get_webview_window("panel") {
-                tray::configure_panel_spaces(&panel);
+                tray::configure_panel(&panel);
             }
             let mode = state.settings.read().value.tray_icon.clone();
             if let Err(error) = tray::apply_mode(&state, &mode) {
