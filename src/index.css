@@ -850,13 +850,12 @@ html.panel-window #root {
   box-shadow: var(--shadow-float);
 }
 
-/* 全屏遮罩：整窗 backdrop-filter 在 WKWebView 里会缓存模糊瓦片。切换
-   Space / 显示器再回到窗口时，旧瓦片会短暂错位（撕裂）。下面由
-   GlassRepaintSync 在回到前台时微调一次半径，强制 WebKit 重建图层。 */
+/* 全屏遮罩：只铺纯色压暗，不做 backdrop-filter。整窗模糊在 WKWebView 里
+   会被缓成瓦片：切换 Space / 显示器再回到窗口时旧瓦片错位合成，遮罩后面
+   留下一块闪烁的黑框；回前台微调半径重建图层压不住它。遮罩的职责是压暗，
+   毛玻璃留给 glass-pill、glass-panel、toast-surface 这些小块玻璃面。 */
 .glass-scrim {
   background: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .dark .glass-scrim {
@@ -865,22 +864,10 @@ html.panel-window #root {
 
 .glass-scrim-soft {
   background: rgba(0, 0, 0, 0.26);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
 }
 
 .dark .glass-scrim-soft {
   background: rgba(0, 0, 0, 0.48);
-}
-
-html.glass-repaint .glass-scrim {
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-}
-
-html.glass-repaint .glass-scrim-soft {
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .toast-surface {
