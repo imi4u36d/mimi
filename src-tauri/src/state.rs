@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 use serde::Serialize;
+use serde_json::json;
 use tauri::{AppHandle, Emitter};
 
 use crate::chat::{ChatSnapshot, ChatStore};
@@ -106,7 +107,9 @@ impl AppState {
     pub fn new(app: AppHandle, paths: Paths) -> Arc<Self> {
         let settings = SettingsStore::load(&paths);
         let config = EngineConfigStore::load(&paths);
-        let packs = InstalledPacks::scan(&paths);
+        let mut packs = InstalledPacks::scan(&paths);
+        // The retention limit applies before any runtime process exists.
+        packs.prune_over_limit(&paths.engines_dir(), &[]);
         let logs = LogStore::new(&paths);
         let meter = Meter::new(&paths);
         let chat = ChatStore::load(&paths);
@@ -193,9 +196,18 @@ impl AppState {
     }
 
     pub fn refresh_packs(&self) {
-        let packs = InstalledPacks::scan(&self.paths);
+        let mut packs = InstalledPacks::scan(&self.paths);
+        // Keep at most MAX_KEPT_VERSIONS per engine, but never delete a pack a
+        // managed process still runs from; stopping an engine refreshes again.
+        let protected = self.runtime.running_pack_roots();
+        let removed = packs.prune_over_limit(&self.paths.engines_dir(), &protected);
         *self.packs.write() = packs;
         crate::sharing::synchronize(&self.paths);
+        if !removed.is_empty() {
+            // Prune can delete versions nobody triggered (e.g. after a stop), so
+            // announce it the same way install and remove do.
+            self.emit("packs://changed", json!({"removed": removed}));
+        }
     }
 
     pub fn engine_views(&self) -> Vec<EngineView> {
