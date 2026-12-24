@@ -108,12 +108,6 @@ impl Paths {
         self.support.join("model-downloads.json")
     }
 
-    /// Last known upstream releases for each engine; lets the engine page show
-    /// update badges immediately on the next launch instead of probing GitHub.
-    pub fn upstream_cache_file(&self) -> PathBuf {
-        self.support.join("upstream-cache.json")
-    }
-
     pub fn control_file(&self) -> PathBuf {
         self.support.join("control.json")
     }
