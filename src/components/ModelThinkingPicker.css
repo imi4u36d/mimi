@@ -641,7 +641,7 @@
   width: var(--cmp-size);
   height: var(--cmp-size);
   border-radius: 50%;
-  background: var(--cmp-color, #b487ff);
+  background: var(--cmp-color, var(--accent));
   opacity: 0;
   animation: cmp-burst-particle 760ms var(--cmp-snappy) forwards;
   animation-delay: var(--cmp-delay, 0ms);

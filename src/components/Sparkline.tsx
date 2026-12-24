@@ -155,7 +155,7 @@ export function Sparkline({
     >
       {activeHover ? (
         <div
-          className="glass-pill pointer-events-none absolute -top-6 z-20 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium text-ink shadow-sm"
+          className="glass-pill pointer-events-none absolute -top-6 z-20 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:shadow-none"
           style={{ left: `${hoverLeftPct}%` }}
         >
           <span className="num font-semibold">{formatValue(activeHover.tps)}</span>

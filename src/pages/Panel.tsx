@@ -446,7 +446,7 @@ export function PanelPage() {
     return (
       <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
         <ThemeSync />
-        <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-[14px] px-4 text-[12px] text-ink3">
+        <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
           {fatal ? (
             <p className="text-center leading-5 text-bad">{fatal}</p>
           ) : (
@@ -487,7 +487,7 @@ export function PanelPage() {
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
       <ThemeSync />
-      <div className="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[14px] px-3 py-2.5">
+      <div className="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-card px-3 py-2.5">
         {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
         <header className="flex shrink-0 flex-col gap-1.5">
           <div className="flex min-w-0 items-center gap-2">

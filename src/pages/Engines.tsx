@@ -285,7 +285,7 @@ export function EnginesPage() {
           ) : null}
         </PanelToolbar>
 
-        <section className="settings-card rounded-[14px] px-5 py-1">
+        <section className="settings-card rounded-card px-5 py-1">
           <div>
             {engines.map((engine) => (
               <EngineRow

@@ -65,7 +65,12 @@ const HIGHLIGHT_PARTICLES: ParticleSpec[] = [
   { x: 96, y: 64, size: 1.8, alpha: 0.58, blur: 0, dx: -2, dy: -1, duration: 4.3, delay: -2.9 },
 ];
 
-const BURST_COLORS = ["#8cc8ff", "#b487ff", "#ffffff", "#6ea6ff"];
+const BURST_COLORS = [
+  "var(--accent)",
+  "var(--accent-fill)",
+  "var(--accent-top)",
+  "var(--ink3)",
+];
 const BURST_PARTICLES = Array.from({ length: 16 }, (_, index) => {
   const angle = Math.PI * (0.08 + (0.84 * index) / 15);
   const radius = 17 + (index % 4) * 5;

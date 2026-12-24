@@ -261,7 +261,7 @@ export function SettingsPage() {
                       className={cx(
                         "relative flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] transition-[background-color,color,box-shadow] duration-150 tactile",
                         active
-                          ? "bg-white font-medium text-ink shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.06)] dark:bg-[#232326] dark:text-ink dark:shadow-[0_0_0_0.5px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.07),0_2px_6px_rgba(0,0,0,0.3)]"
+                          ? "bg-surface font-medium text-ink shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.06)] dark:bg-raised dark:text-ink dark:shadow-[0_0_0_0.5px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.07),0_2px_6px_rgba(0,0,0,0.3)]"
                           : "text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_4.5%,transparent)] hover:text-ink",
                       )}
                     >
@@ -396,7 +396,7 @@ export function SettingsPage() {
                           style={{ background: preset.color }}
                         >
                           {selected ? (
-                            <span className="animate-pop-in flex h-[16px] w-[16px] items-center justify-center rounded-full bg-white/95 text-[#171717]">
+                            <span className="animate-pop-in flex h-[16px] w-[16px] items-center justify-center rounded-full bg-surface text-ink">
                               <Icon name="check" size={9} strokeWidth={3} />
                             </span>
                           ) : null}
@@ -980,7 +980,7 @@ function SettingsCard({
   className?: string;
 }) {
   return (
-    <section className={cx("settings-card rounded-[14px] px-5 py-4", className)}>
+    <section className={cx("settings-card rounded-card px-5 py-4", className)}>
       {children}
     </section>
   );
