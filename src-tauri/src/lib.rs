@@ -58,6 +58,25 @@ fn install_termination_cleanup(state: Arc<AppState>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Engine, gateway, and control traffic all targets 127.0.0.1, but reqwest
+    // (>= 0.12.24) adopts the macOS system proxy automatically, and its system
+    // matcher ignores the system bypass list. With a system proxy running
+    // (Clash, FlClash, …), even loopback calls take a proxy hop, and a stopped
+    // engine surfaces as an opaque HTTP 502 instead of a connection error.
+    // Loopback never needs a proxy: append it to NO_PROXY before any client is
+    // built, keeping entries a launcher may already have set. External fetches
+    // (pack releases, HuggingFace / ModelScope) keep using the system proxy,
+    // which is what makes them reachable at all.
+    let bypass = std::env::var("NO_PROXY")
+        .or_else(|_| std::env::var("no_proxy"))
+        .unwrap_or_default();
+    let no_proxy = if bypass.trim().is_empty() {
+        "localhost,127.0.0.1,::1".to_string()
+    } else {
+        format!("{bypass},localhost,127.0.0.1,::1")
+    };
+    std::env::set_var("NO_PROXY", &no_proxy);
+    std::env::set_var("no_proxy", &no_proxy);
     let app = tauri::Builder::default()
         .setup(|app| {
             let paths = Paths::discover();
