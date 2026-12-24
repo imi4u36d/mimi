@@ -493,10 +493,7 @@ export function PanelPage() {
   const statusText = engine
     ? stateLabel(runtime?.state ?? "stopped")
     : t("common.noEngineInstalled");
-  const isPulsing =
-    runtime?.state === "ready" ||
-    runtime?.state === "starting" ||
-    runtime?.state === "loading";
+  const isPulsing = runtime?.state === "starting" || runtime?.state === "loading";
 
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">

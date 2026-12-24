@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { Icon, type IconName } from "../icon";
@@ -508,6 +508,7 @@ export function ModelTrigger({
   status = "ready",
   open = false,
   onClick,
+  triggerRef,
   maxWidth = 210,
   className,
 }: {
@@ -516,11 +517,13 @@ export function ModelTrigger({
   status?: "ready" | "loading" | "offline";
   open?: boolean;
   onClick?: () => void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   maxWidth?: number;
   className?: string;
 }) {
   return (
     <motion.button
+      ref={triggerRef}
       type="button"
       aria-expanded={open}
       aria-haspopup="listbox"
@@ -582,6 +585,7 @@ export function AttachmentChip({
   thumbnail,
   preview,
   loading,
+  removeLabel,
   onRemove,
   className,
 }: {
@@ -591,6 +595,7 @@ export function AttachmentChip({
   thumbnail?: string;
   preview?: ReactNode;
   loading?: boolean;
+  removeLabel?: string;
   onRemove?: () => void;
   className?: string;
 }) {
@@ -634,7 +639,7 @@ export function AttachmentChip({
       {onRemove ? (
         <button
           type="button"
-          aria-label={`移除 ${name}`}
+          aria-label={removeLabel ?? `Remove ${name}`}
           onClick={onRemove}
           className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink3 transition-colors hover:bg-surface hover:text-ink"
         >

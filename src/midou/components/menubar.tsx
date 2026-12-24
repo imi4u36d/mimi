@@ -115,11 +115,7 @@ export function TrayHeader({
           </span>
           {status ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-ink2">
-              <PulseDot
-                size={6}
-                color={statusToneColor[statusTone]}
-                active={pulse && (statusTone === "good" || statusTone === "accent")}
-              />
+              <PulseDot size={6} color={statusToneColor[statusTone]} active={pulse} />
               {status}
             </span>
           ) : null}

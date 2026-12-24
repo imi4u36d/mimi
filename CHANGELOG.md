@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 修复
+
+- **对话输入区拖入图片在打包应用里生效。** 之前只挂了 HTML5 `onDragEnter/onDragOver/onDrop`，但 Tauri 主窗口默认 `dragDropEnabled: true`，原生层接管 OS 文件拖放、WKWebView 收不到 HTML5 drop，打包后拖图完全不生效。现在主窗口设 `dragDropEnabled: false` 让 webview 自己的 HTML5 拖放生效；`onDrop` 对所有文件先 `preventDefault`（非图片文件拖入不再触发 webview 导航），整窗另加了文件拖放的 `dragover/drop` 拦截兜底。
+- **菜单栏面板状态点脉冲恢复旧语义。** 之前 `starting/loading`（warn 色）不脉冲、`ready`（good 色）反而脉冲；现在 `TrayHeader` 的 `pulse` 直接决定状态点是否脉冲，面板只在 `starting/loading` 时闪、`ready` 时静止。
+- **模型 / 推理强度切换器关闭后焦点回到触发按钮。** Escape 或选中模型关闭弹层后焦点回到 `ModelTrigger`，不再落到 body；`ModelTrigger` 新增可选 `triggerRef`。
+- **附件芯片移除按钮读屏文案本地化。** `AttachmentChip` 新增 `removeLabel`（默认英文 `Remove <name>`），对话页传入 `t("chat.removeImage")`，英文界面不再读出中文「移除 …」。
+
 ## [3.1.0] - 2026-12-24
 
 3.0.5 之后的一轮大版本更新：对话移除人格预设与音色预设、语音只留默认内置声音；模型支持网关级别名；引擎新版本改读 pack 索引、引擎行菜单精简并去掉启停主按钮；Splash 模型下载改走自带下载器（支持断点续传）；界面同步 midou v0.2.3，接入图表与菜单栏托盘组件族并重做菜单栏浮窗、概览图表与对话输入区，下载中心补上剩余时间估算与进度留存；CI 只在发版 tag 推送时运行。
