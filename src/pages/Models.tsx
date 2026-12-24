@@ -1694,7 +1694,9 @@ function DownloadTaskCard({
         <span className="font-mono">
           {task.state === "done" && task.updating && task.total === 0
             ? t("models.noFileChanges")
-            : `${bytes(task.received)} / ${bytes(task.total)}`}
+            : task.phase === "verifying" && task.total === 0
+              ? t("models.verifyingHint")
+              : `${bytes(task.received)} / ${bytes(task.total)}`}
         </span>
         {task.state === "done" && task.updating && task.total === 0 ? null : (
           <span className="font-mono">{Math.round(fraction * 100)}%</span>

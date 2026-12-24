@@ -120,18 +120,20 @@ pub struct RepoInstall {
     /// Top-level file names, so the model square can infer the quantization of
     /// a copy downloaded before manifests existed.
     pub files: Vec<String>,
-    /// The companion table this install downloaded, emitted only while the
-    /// file still sits at its recorded path with the recorded size — the disk
-    /// truth the model square needs before it promises a reuse.
-    pub companion_file: Option<RepoInstallCompanion>,
+    /// Table-shaped files of this install that could stand in for a companion
+    /// the square offers: the manifest's recorded table first, then any
+    /// table-shaped file the folder holds. The downloader verifies an
+    /// inferred copy before it links it.
+    pub companion_files: Vec<RepoInstallCompanion>,
 }
 
-/// One local companion record: the manifest's entry for the table the install
-/// downloaded, with the hashes the downloader would compare against.
+/// One local companion candidate. `remote` is set only for the manifest's
+/// recorded table; an inferred candidate carries the file's own shape and
+/// size, which the downloader re-verifies against the Hub before linking.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoInstallCompanion {
-    pub remote: String,
+    pub remote: Option<String>,
     pub local: String,
     pub bytes: u64,
     pub sha256: Option<String>,
@@ -150,8 +152,6 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
         result.push(view);
     }
     let packs = crate::engine::store::InstalledPacks::scan(paths);
-    let name = base.rsplit('/').next().unwrap_or(base);
-    let slug_prefix = format!("{name}--");
     for engine in crate::engine::descriptor::catalog_ids() {
         let layout = packs
             .latest(engine)
@@ -166,15 +166,12 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
             let mut splash: Vec<RepoInstall> = Vec::new();
             if let Some(owner) = path.parent() {
                 if let Ok(entries) = std::fs::read_dir(owner) {
+                    let repo_name = base.rsplit('/').next().unwrap_or(base);
                     let mut siblings: Vec<PathBuf> = entries
                         .flatten()
                         .map(|entry| entry.path())
                         .filter(|candidate| {
-                            candidate.is_dir()
-                                && candidate
-                                    .file_name()
-                                    .and_then(|value| value.to_str())
-                                    .is_some_and(|value| value.starts_with(&slug_prefix))
+                            candidate.is_dir() && sibling_is_of(base, repo_name, candidate)
                         })
                         .collect();
                     siblings.sort();
@@ -202,6 +199,36 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
         }
     }
     result
+}
+
+/// Whether a folder beside the plain repository folder belongs to this
+/// repository: the current dedicated naming (`<repo>--<build>`), an older
+/// naming that dropped a `-GGUF` format suffix (`<repo-without-suffix>-<build>`),
+/// or a manifest that names this repository whatever the folder is called.
+fn sibling_is_of(base: &str, repo_name: &str, candidate: &Path) -> bool {
+    let Some(name) = candidate.file_name().and_then(|value| value.to_str()) else {
+        return false;
+    };
+    // A manifest names its repository, so it decides whatever the folder is
+    // called; a name prefix must never let a sibling repository's folder in.
+    let manifest = ModelManifest::load(candidate);
+    if !manifest.repo.is_empty() {
+        return paths::repository_base(&manifest.repo) == base;
+    }
+    // The plain repository folder is scanned through the model path itself.
+    if name == repo_name {
+        return false;
+    }
+    if name.starts_with(&format!("{repo_name}--")) {
+        return true;
+    }
+    if let Some(core) = repo_name.strip_suffix("-GGUF") {
+        // The boundary after the core: `core-…` is the older naming of this
+        // repository's builds; a longer repository name sharing the core
+        // (`-abliterated`, `-2`) or a `core2-…` folder is not.
+        return name.starts_with(&format!("{core}-"));
+    }
+    false
 }
 
 fn install_view(
@@ -240,27 +267,12 @@ fn install_view(
                 .collect()
         })
         .unwrap_or_default();
-    // The square promises a reuse only while the table file really is there
-    // at the size the manifest recorded; a deleted or truncated table must
-    // never read as reusable.
-    let companion_file = manifest
-        .companion
-        .as_deref()
-        .and_then(|remote| manifest.files.iter().find(|record| record.remote == remote))
-        .and_then(|record| {
-            let path = root.join(safe_relative(&record.local)?);
-            let metadata = std::fs::metadata(&path).ok()?;
-            if !metadata.is_file() || (record.bytes > 0 && metadata.len() != record.bytes) {
-                return None;
-            }
-            Some(RepoInstallCompanion {
-                remote: record.remote.clone(),
-                local: record.local.clone(),
-                bytes: record.bytes,
-                sha256: record.sha256.clone(),
-                etag: record.etag.clone(),
-            })
-        });
+    // The square promises a reuse only while a table-shaped file really is
+    // there: the manifest's recorded table at its recorded size first, then
+    // any table-shaped file the folder holds — a download made without a
+    // manifest still leaves its table on disk. A deleted or truncated table
+    // never reads as reusable.
+    let companion_files = companion_candidates(root, &manifest);
     Some(RepoInstall {
         engine: engine.map(str::to_string),
         shared,
@@ -268,7 +280,7 @@ fn install_view(
         variant: manifest.variant.clone(),
         companion: manifest.companion.clone(),
         source: manifest.source.clone(),
-        companion_file,
+        companion_files,
         // A copy downloaded before manifests existed is still a usable model;
         // a manifest that never reached `complete` is not.
         complete: if has_manifest {
@@ -279,6 +291,95 @@ fn install_view(
         modified,
         files,
     })
+}
+
+/// The table candidates of one install folder: the manifest's recorded
+/// companion when its file still sits at the recorded path and size, then
+/// every table-shaped top-level file — the last shard of a split build or a
+/// file named as an n-gram table — for folders downloaded without a manifest.
+fn companion_candidates(root: &Path, manifest: &ModelManifest) -> Vec<RepoInstallCompanion> {
+    let mut candidates = Vec::new();
+    if let Some(remote) = manifest.companion.as_deref() {
+        if let Some(record) = manifest.files.iter().find(|record| record.remote == remote) {
+            if let Some(relative) = safe_relative(&record.local) {
+                let path = root.join(relative);
+                // A missing or truncated recorded file declines only this
+                // candidate: the inferred and ngram/ scans below still run,
+                // so a folder that lost its recorded table but holds another
+                // copy still lists it.
+                match std::fs::metadata(&path) {
+                    Ok(metadata)
+                        if metadata.is_file()
+                            && (record.bytes == 0 || metadata.len() == record.bytes) =>
+                    {
+                        candidates.push(RepoInstallCompanion {
+                            remote: Some(record.remote.clone()),
+                            local: record.local.clone(),
+                            bytes: record.bytes,
+                            sha256: record.sha256.clone(),
+                            etag: record.etag.clone(),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return candidates;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let table_shaped = crate::hub::is_ngram_file(&name)
+            || hub::split_part(&name).is_some_and(|part| part.number == part.count);
+        if !table_shaped || candidates.iter().any(|row| row.local == name) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() || metadata.len() == 0 {
+            continue;
+        }
+        candidates.push(RepoInstallCompanion {
+            remote: None,
+            local: name,
+            bytes: metadata.len(),
+            sha256: None,
+            etag: None,
+        });
+    }
+    // A complete build that explicitly chose a table lands it under `ngram/`;
+    // an install holding the table there is reusable just the same.
+    if let Ok(entries) = std::fs::read_dir(root.join("ngram")) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.')
+                || candidates
+                    .iter()
+                    .any(|row| row.local == format!("ngram/{name}"))
+            {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if !metadata.is_file() || metadata.len() == 0 {
+                continue;
+            }
+            candidates.push(RepoInstallCompanion {
+                remote: None,
+                local: format!("ngram/{name}"),
+                bytes: metadata.len(),
+                sha256: None,
+                etag: None,
+            });
+        }
+    }
+    candidates
 }
 
 fn model_dir_has_files(root: &Path) -> bool {
@@ -1473,10 +1574,34 @@ impl DownloadManager {
             }
             let mut decision = decide_file(destination, entry, previous.get(&entry.local)).await;
             // A companion table another build of this repository already has
-            // lands as a hard link instead of a second transfer.
+            // lands as a hard link instead of a second transfer. The one-time
+            // read that verifies an inferred copy can take minutes without
+            // moving a byte: name the phase so the card reads as verifying
+            // instead of a frozen download.
             if decision.fetch && hub::is_ngram_file(&entry.remote) {
-                if let Some(reused) = reuse_ngram(&state.paths, repo, destination, entry) {
+                let verifying = local_ngram_source(&state.paths, repo, destination, entry)
+                    .iter()
+                    .any(|found| found.verify);
+                // The pre-pass may already be showing the verifying phase for
+                // the update's own hash pass; restore it afterwards instead
+                // of clearing a phase that is still true.
+                let saved_phase = {
+                    let tasks = self.tasks.lock();
+                    tasks
+                        .get(id)
+                        .and_then(|runtime| {
+                            (runtime.epoch == epoch).then(|| runtime.task.phase.clone())
+                        })
+                        .unwrap_or_default()
+                };
+                if verifying {
+                    self.set_phase(state, id, epoch, "verifying");
+                }
+                if let Some(reused) = reuse_ngram(&state.paths, repo, destination, entry).await {
                     decision = reused;
+                }
+                if verifying {
+                    self.set_phase(state, id, epoch, &saved_phase);
                 }
             }
             verified_total = verified_total.saturating_add(decision.verified_bytes);
@@ -1986,6 +2111,21 @@ impl DownloadManager {
         for task in tasks {
             state.emit("download://progress", task);
         }
+    }
+
+    /// Name the phase the download card shows while a long local read runs
+    /// without moving bytes, so verifying never reads as a frozen download.
+    fn set_phase(&self, state: &Arc<crate::state::AppState>, id: &str, epoch: u64, phase: &str) {
+        {
+            let mut tasks = self.tasks.lock();
+            if let Some(runtime) = tasks.get_mut(id) {
+                if runtime.epoch == epoch {
+                    runtime.task.phase = phase.to_string();
+                    runtime.task.updated_at = now_seconds();
+                }
+            }
+        }
+        self.emit(state, id);
     }
 
     fn persist(&self) {
@@ -2735,19 +2875,32 @@ fn missing_part_name(target: &hub::GgufTarget, part: u32) -> String {
     )
 }
 
-/// The verified local copy of the companion table another complete build of
-/// this repository already downloaded. The stored hash or change token must
-/// match what the Hub publishes now: a table that changed between the two
-/// downloads is not reusable.
+/// A table file another install can stand in for the entry's companion.
+struct NgramReuse {
+    source: PathBuf,
+    record: ModelFileRecord,
+    /// True when the copy carries no recorded digest and must be read once
+    /// and hashed against what the Hub publishes before the link.
+    verify: bool,
+}
+
+/// Where the table for `entry` can be hard-linked from without a transfer,
+/// in trust order: the manifest's own record when its hash or change token
+/// still matches what the Hub publishes, then every table-shaped file a
+/// manifest-less folder holds at the entry's size, sorted by name so a retry
+/// never depends on the directory listing. The inferred copies carry no
+/// digest and wait for `verify_reuse_candidate`'s one read — the same
+/// once-only digest the first update of an old download pays.
 fn local_ngram_source(
     paths: &Paths,
     repo: &str,
     destination: &Path,
     entry: &PlannedFile,
-) -> Option<(PathBuf, ModelFileRecord)> {
+) -> Vec<NgramReuse> {
     let self_root = destination
         .canonicalize()
         .unwrap_or_else(|_| destination.to_path_buf());
+    let mut candidates = Vec::new();
     for install in installs_for(paths, repo) {
         if !install.complete {
             continue;
@@ -2758,46 +2911,154 @@ fn local_ngram_source(
             continue;
         }
         let manifest = ModelManifest::load(&root);
-        let Some(record) = manifest
+        let mut recorded: Option<PathBuf> = None;
+        if let Some(record) = manifest
             .files
             .iter()
             .find(|record| record.remote == entry.remote)
-        else {
-            continue;
-        };
-        if record.bytes != entry.bytes {
-            continue;
+        {
+            if record.bytes == entry.bytes {
+                let hash_match = match (record.sha256.as_deref(), entry.sha256.as_deref()) {
+                    (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+                    _ => false,
+                };
+                let token_match = match (record.etag.as_deref(), entry.etag.as_deref()) {
+                    (Some(left), Some(right)) => left == right,
+                    _ => false,
+                };
+                if hash_match || token_match {
+                    if let Some(relative) = safe_relative(&record.local) {
+                        let source = root.join(relative);
+                        // A sibling file truncated or replaced after its
+                        // manifest was written is not the recorded table: the
+                        // same size rule the keep path applies before it
+                        // trusts a file on disk. An unreadable recorded file
+                        // only declines this candidate — the inferred scan
+                        // below still runs for this folder and the loop still
+                        // reaches the next install.
+                        match std::fs::metadata(&source) {
+                            Ok(metadata)
+                                if metadata.is_file()
+                                    && (entry.bytes == 0 || metadata.len() == entry.bytes) =>
+                            {
+                                candidates.push(NgramReuse {
+                                    source: source.clone(),
+                                    record: record.clone(),
+                                    verify: false,
+                                });
+                                recorded = Some(source);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
         }
-        let hash_match = match (record.sha256.as_deref(), entry.sha256.as_deref()) {
-            (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
-            _ => false,
-        };
-        let token_match = match (record.etag.as_deref(), entry.etag.as_deref()) {
-            (Some(left), Some(right)) => left == right,
-            _ => false,
-        };
-        if !hash_match && !token_match {
+        let want = hub::split_part(&entry.local);
+        let Ok(entries) = std::fs::read_dir(&root) else {
             continue;
+        };
+        let mut inferred: Vec<(String, PathBuf)> = Vec::new();
+        for file in entries.flatten() {
+            let name = file.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(metadata) = file.metadata() else {
+                continue;
+            };
+            if entry.bytes == 0 || !metadata.is_file() || metadata.len() != entry.bytes {
+                continue;
+            }
+            let same_part = want.is_some_and(|want| {
+                hub::split_part(&name)
+                    .is_some_and(|part| part.number == want.number && part.count == want.count)
+            });
+            if !same_part && !crate::hub::is_ngram_file(&name) {
+                continue;
+            }
+            let path = file.path();
+            if recorded.as_ref().is_some_and(|source| *source == path) {
+                continue;
+            }
+            inferred.push((name, path));
         }
-        let Some(relative) = safe_relative(&record.local) else {
-            continue;
-        };
-        let source = root.join(relative);
-        let Ok(metadata) = std::fs::metadata(&source) else {
-            continue;
-        };
-        if !metadata.is_file() {
-            continue;
+        inferred.sort_by(|left, right| left.0.cmp(&right.0));
+        for (_, path) in inferred {
+            candidates.push(NgramReuse {
+                source: path,
+                record: ModelFileRecord {
+                    remote: entry.remote.clone(),
+                    local: entry.local.clone(),
+                    bytes: entry.bytes,
+                    sha256: entry.sha256.clone(),
+                    etag: entry.etag.clone(),
+                },
+                verify: true,
+            });
         }
-        // A sibling file truncated or replaced after its manifest was written
-        // is not the recorded table: the same size rule the keep path applies
-        // before it trusts a file on disk.
-        if entry.bytes > 0 && metadata.len() != entry.bytes {
-            continue;
+        // The table of an explicit complete-build download lives under
+        // `ngram/`; the same size and verification rules apply there.
+        let mut nested: Vec<(String, PathBuf)> = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(root.join("ngram")) {
+            for file in entries.flatten() {
+                let name = file.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let Ok(metadata) = file.metadata() else {
+                    continue;
+                };
+                if entry.bytes == 0 || !metadata.is_file() || metadata.len() != entry.bytes {
+                    continue;
+                }
+                nested.push((name, file.path()));
+            }
         }
-        return Some((source, record.clone()));
+        nested.sort_by(|left, right| left.0.cmp(&right.0));
+        for (_, path) in nested {
+            if recorded.as_ref().is_some_and(|source| *source == path) {
+                continue;
+            }
+            candidates.push(NgramReuse {
+                source: path,
+                record: ModelFileRecord {
+                    remote: entry.remote.clone(),
+                    local: entry.local.clone(),
+                    bytes: entry.bytes,
+                    sha256: entry.sha256.clone(),
+                    etag: entry.etag.clone(),
+                },
+                verify: true,
+            });
+        }
     }
-    None
+    candidates
+}
+
+/// The one read that proves an inferred sibling copy is the table the Hub
+/// publishes today: its digest must equal the entry's SHA-256, or a blob id
+/// the change token names. A mismatch declines the link and the transfer
+/// proceeds.
+async fn verify_reuse_candidate(entry: &PlannedFile, path: &Path) -> bool {
+    let owned = path.to_path_buf();
+    match (entry.sha256.as_deref(), entry.etag.as_deref()) {
+        (Some(expected), _) => {
+            tauri::async_runtime::spawn_blocking(move || crate::hashing::sha256_file(&owned))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .is_some_and(|hash| hash.eq_ignore_ascii_case(expected))
+        }
+        (None, Some(expected)) => {
+            tauri::async_runtime::spawn_blocking(move || crate::hashing::git_blob_sha1_file(&owned))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .is_some_and(|hash| hash == expected)
+        }
+        (None, None) => false,
+    }
 }
 
 /// Materialize the companion table another build of the same repository
@@ -2807,39 +3068,53 @@ fn local_ngram_source(
 /// renames a new file over its path and never writes through this one. A
 /// cross-volume source, a missing file or an occupied target declines and the
 /// ordinary download proceeds.
-fn reuse_ngram(
+async fn reuse_ngram(
     paths: &Paths,
     repo: &str,
     destination: &Path,
     entry: &PlannedFile,
 ) -> Option<FileDecision> {
-    let (source, record) = local_ngram_source(paths, repo, destination, entry)?;
+    // An occupied target declines the link before any candidate is read:
+    // hashing tens of GB only to refuse the hardlink would waste minutes.
     let relative = safe_relative(&entry.local)?;
     let target = destination.join(relative);
     if target.exists() {
         return None;
     }
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).ok()?;
+    // Candidates arrive in trust order; a failing verification tries the next
+    // candidate instead of giving up on the reuse and downloading the table.
+    for found in local_ngram_source(paths, repo, destination, entry) {
+        if found.verify && !verify_reuse_candidate(entry, &found.source).await {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).ok()?;
+        }
+        // A link that fails here (source on another volume, permissions)
+        // declines this candidate only; the next one gets its turn.
+        if std::fs::hard_link(&found.source, &target).is_err() {
+            continue;
+        }
+        return Some(FileDecision {
+            fetch: false,
+            record: Some(ModelFileRecord {
+                remote: entry.remote.clone(),
+                local: entry.local.clone(),
+                bytes: entry.bytes,
+                // A hash-verified source copy carries its own digest. A
+                // token-only match means identical content (a git blob id is
+                // a content hash), so the Hub's digest of the same bytes
+                // applies here too.
+                sha256: found.record.sha256.clone().or_else(|| entry.sha256.clone()),
+                etag: entry.etag.clone(),
+            }),
+            // Nothing is read or hashed here: the link materializes the
+            // bytes, so the verifying progress owes zero and can never
+            // overrun the total computed before the link existed.
+            verified_bytes: 0,
+        });
     }
-    std::fs::hard_link(&source, &target).ok()?;
-    Some(FileDecision {
-        fetch: false,
-        record: Some(ModelFileRecord {
-            remote: entry.remote.clone(),
-            local: entry.local.clone(),
-            bytes: entry.bytes,
-            // A hash-verified source copy carries its own digest. A token-only
-            // match means identical content (a git blob id is a content hash),
-            // so the Hub's digest of the same bytes applies here too.
-            sha256: record.sha256.clone().or_else(|| entry.sha256.clone()),
-            etag: entry.etag.clone(),
-        }),
-        // Nothing is read or hashed here: the link materializes the bytes, so
-        // the verifying progress owes zero and can never overrun the total
-        // computed before the link existed.
-        verified_bytes: 0,
-    })
+    None
 }
 
 #[cfg(test)]
@@ -3096,11 +3371,13 @@ mod tests {
         (paths, source_file, destination, entry)
     }
 
-    #[test]
-    fn a_build_reuses_the_table_a_sibling_build_already_has() {
+    #[tokio::test]
+    async fn a_build_reuses_the_table_a_sibling_build_already_has() {
         let sha = "ab".repeat(32);
         let (paths, source, destination, entry) = reuse_fixture(&sha);
-        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry).unwrap();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
         assert!(!decision.fetch);
         // The link reads nothing, so the verifying progress owes zero.
         assert_eq!(decision.verified_bytes, 0);
@@ -3119,23 +3396,313 @@ mod tests {
         let _ = std::fs::remove_dir_all(paths.home);
     }
 
-    #[test]
-    fn a_table_that_changed_since_the_sibling_download_is_not_reused() {
+    #[tokio::test]
+    async fn a_table_that_changed_since_the_sibling_download_is_not_reused() {
         let (paths, _source, destination, entry) = reuse_fixture(&"ab".repeat(32));
         let mut changed = entry.clone();
         changed.sha256 = Some("cd".repeat(32));
-        assert!(reuse_ngram(&paths, "owner/repo", &destination, &changed).is_none());
+        assert!(reuse_ngram(&paths, "owner/repo", &destination, &changed)
+            .await
+            .is_none());
         assert!(!destination.join(&entry.local).exists());
         let _ = std::fs::remove_dir_all(paths.home);
     }
 
-    #[test]
-    fn a_truncated_sibling_table_falls_back_to_the_transfer() {
+    #[tokio::test]
+    async fn a_truncated_sibling_table_falls_back_to_the_transfer() {
         let (paths, source, destination, entry) = reuse_fixture(&"ab".repeat(32));
         // The sibling lost bytes after its manifest recorded them: the size
         // rule declines the link and the ordinary download proceeds.
         std::fs::write(&source, vec![7u8; 39]).unwrap();
-        assert!(reuse_ngram(&paths, "owner/repo", &destination, &entry).is_none());
+        assert!(reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .is_none());
+        assert!(!destination.join(&entry.local).exists());
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    /// A folder an older or pack-installed download leaves behind: the table
+    /// sits on disk under its part name, with no manifest to record it.
+    fn bare_fixture() -> (Paths, PathBuf, PathBuf, PlannedFile) {
+        let root = std::env::temp_dir().join(format!("flashcat-bare-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        let source_root = paths.support.join("models/splash/owner/repo--IQ3_S");
+        std::fs::create_dir_all(&source_root).unwrap();
+        let local = "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf";
+        let source_file = source_root.join(local);
+        std::fs::write(&source_file, vec![7u8; 40]).unwrap();
+        // The first shard keeps out of the way: another size, another number.
+        std::fs::write(
+            source_root.join("Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"),
+            vec![9u8; 13],
+        )
+        .unwrap();
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let entry = PlannedFile {
+            remote: BF16_NGRAM.into(),
+            local: "Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        (paths, source_file, destination, entry)
+    }
+
+    #[tokio::test]
+    async fn a_manifest_less_sibling_table_is_verified_and_linked() {
+        let (paths, source, destination, entry) = bare_fixture();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
+        assert!(!decision.fetch);
+        let target = destination.join(&entry.local);
+        assert!(target.is_file());
+        // The link carries the verified digest into the new manifest.
+        assert_eq!(
+            decision.record.as_ref().unwrap().sha256.as_deref(),
+            entry.sha256.as_deref()
+        );
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&source).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn a_legacy_named_sibling_folder_is_scanned() {
+        let root = std::env::temp_dir().join(format!("flashcat-legacy-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // An older build named the folder after the repo minus its format
+        // suffix and the build; it still holds this repository's table.
+        let legacy = paths.support.join("models/splash/owner/legacy-GGUF-IQ3_S");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(
+            legacy.join("legacy-GGUF-IQ3_S-00002-of-00002.gguf"),
+            vec![7u8; 40],
+        )
+        .unwrap();
+        // An unrelated folder under the same owner stays out.
+        let other = paths.support.join("models/splash/owner/unrelated");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("weights.gguf"), vec![1u8; 40]).unwrap();
+        // A longer repository name sharing the core stays out through its own
+        // manifest; the core prefix needs a boundary for `core2-…` folders.
+        let cousin = paths
+            .support
+            .join("models/splash/owner/legacy-GGUF-abliterated-IQ3_S");
+        std::fs::create_dir_all(&cousin).unwrap();
+        std::fs::write(cousin.join("weights.gguf"), vec![1u8; 40]).unwrap();
+        ModelManifest {
+            repo: "owner/legacy-GGUF-abliterated-GGUF".into(),
+            variant: None,
+            companion: None,
+            source: None,
+            complete: true,
+            files: vec![],
+            updated_at: 0.0,
+        }
+        .save(&cousin)
+        .unwrap();
+        let core2 = paths.support.join("models/splash/owner/legacy2-GGUF-IQ3_S");
+        std::fs::create_dir_all(&core2).unwrap();
+        std::fs::write(core2.join("weights.gguf"), vec![1u8; 40]).unwrap();
+        let foreign = paths.support.join("models/splash/owner/legacy-GGUF-Q9");
+        std::fs::create_dir_all(&foreign).unwrap();
+        ModelManifest {
+            repo: "owner/somewhere-else".into(),
+            variant: None,
+            companion: None,
+            source: None,
+            complete: true,
+            files: vec![],
+            updated_at: 0.0,
+        }
+        .save(&foreign)
+        .unwrap();
+        let installs = installs_for(&paths, "owner/legacy-GGUF");
+        assert!(installs
+            .iter()
+            .any(|row| row.destination.ends_with("legacy-GGUF-IQ3_S")));
+        assert!(!installs
+            .iter()
+            .any(|row| row.destination.ends_with("unrelated")));
+        assert!(!installs
+            .iter()
+            .any(|row| row.destination.ends_with("legacy-GGUF-abliterated-IQ3_S")));
+        assert!(!installs
+            .iter()
+            .any(|row| row.destination.ends_with("legacy2-GGUF-IQ3_S")));
+        assert!(!installs
+            .iter()
+            .any(|row| row.destination.ends_with("legacy-GGUF-Q9")));
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[tokio::test]
+    async fn a_reuse_retries_later_candidates_when_the_first_fails() {
+        let root = std::env::temp_dir().join(format!("flashcat-retry-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        let source_root = paths.support.join("models/splash/owner/repo--IQ3_S");
+        std::fs::create_dir_all(&source_root).unwrap();
+        // Two same-size table-shaped copies; the first holds other bytes, so
+        // its verification fails and the retry lands the second.
+        let wrong = source_root.join("a-00002-of-00002.gguf");
+        std::fs::write(&wrong, vec![7u8; 40]).unwrap();
+        let right = source_root.join("b-00002-of-00002.gguf");
+        std::fs::write(&right, vec![9u8; 40]).unwrap();
+        let entry = PlannedFile {
+            remote: "ngram/table.gguf".into(),
+            local: "repo-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(crate::hashing::sha256_file(&right).unwrap()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
+        assert!(!decision.fetch);
+        let target = destination.join(&entry.local);
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&right).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[tokio::test]
+    async fn a_deleted_recorded_table_does_not_end_the_search() {
+        let root = std::env::temp_dir().join(format!("flashcat-deleted-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // Sibling A records the table but the file is gone; sibling B holds a
+        // manifest-less valid copy. The recorded-file miss must fall through
+        // to the next install instead of ending the search. B is created
+        // first so A's directory is newer and sorts ahead: the recorded
+        // sibling is the one the search meets first.
+        let b = paths.support.join("models/splash/owner/repo--Q8_0");
+        std::fs::create_dir_all(&b).unwrap();
+        let source_file = b.join("b-00002-of-00002.gguf");
+        std::fs::write(&source_file, vec![9u8; 40]).unwrap();
+        let a = paths.support.join("models/splash/owner/repo--IQ3_S");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::write(a.join("weights.gguf"), vec![1u8; 13]).unwrap();
+        ModelManifest {
+            repo: "owner/repo".into(),
+            variant: Some("IQ3_S".into()),
+            companion: None,
+            source: None,
+            complete: true,
+            files: vec![ModelFileRecord {
+                remote: "ngram/table.gguf".into(),
+                local: "gone-00002-of-00002.gguf".into(),
+                bytes: 40,
+                sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+                etag: None,
+            }],
+            updated_at: 0.0,
+        }
+        .save(&a)
+        .unwrap();
+        let entry = PlannedFile {
+            remote: "ngram/table.gguf".into(),
+            local: "repo-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
+        assert!(!decision.fetch);
+        let target = destination.join(&entry.local);
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&source_file).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[tokio::test]
+    async fn a_table_in_the_ngram_subdirectory_is_listed_and_reused() {
+        let root = std::env::temp_dir().join(format!("flashcat-ngramdir-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // A complete-build download lands its explicit table under ngram/;
+        // an install holding it there is listed and reusable the same way.
+        let source_root = paths.support.join("models/splash/owner/repo--IQ3_S/ngram");
+        std::fs::create_dir_all(&source_root).unwrap();
+        let source_file = source_root.join("table.gguf");
+        std::fs::write(&source_file, vec![7u8; 40]).unwrap();
+        let installs = installs_for(&paths, "owner/repo");
+        assert!(installs.iter().any(|row| {
+            row.companion_files
+                .iter()
+                .any(|file| file.local == "ngram/table.gguf")
+        }));
+        let entry = PlannedFile {
+            remote: "ngram/table.gguf".into(),
+            local: "repo-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
+        assert!(!decision.fetch);
+        let target = destination.join(&entry.local);
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&source_file).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[tokio::test]
+    async fn a_manifest_less_table_with_other_bytes_is_not_linked() {
+        let (paths, _source, destination, mut entry) = bare_fixture();
+        entry.sha256 = Some("cd".repeat(32));
+        assert!(reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .is_none());
         assert!(!destination.join(&entry.local).exists());
         let _ = std::fs::remove_dir_all(paths.home);
     }
