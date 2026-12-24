@@ -23,7 +23,6 @@ import {
   useClickOutside,
 } from "../components/ui";
 import { api, errorMessage, on } from "../lib/api";
-import { isImageModel } from "../lib/capabilities";
 import { bytes, displayModel, stateLabel } from "../lib/format";
 import type {
   EngineView,
@@ -79,7 +78,7 @@ export function EnginesPage() {
   const [packIndex, setPackIndex] = useState<PackIndexView | null>(null);
   const [packTasks, setPackTasks] = useState<PackTaskView[]>([]);
   const [removeTarget, setRemoveTarget] = useState<{ engine: EngineView; version: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: "stop" | "restart"; engine: EngineView } | null>(null);
+  const [confirm, setConfirm] = useState<EngineView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -192,49 +191,6 @@ export function EnginesPage() {
     }
   };
 
-  const start = async (engine: EngineView) => {
-    // Only chat/video weights are foreground engines. Image models are started
-    // by the drawing helper when `generate_images` needs them.
-    const model =
-      [engine.lastModel, ...engine.models.map((row) => row.id)].find(
-        (id) =>
-          Boolean(id) &&
-          !isImageModel(engine.models.find((row) => row.id === id)),
-      ) ?? null;
-    if (!model) {
-      if (engine.models.length === 0) {
-        toast("warning", t("engines.downloadModelFirst"));
-        openSettingsSection("models");
-      } else {
-        toast("warning", t("engines.imageOnlyNotice"));
-      }
-      return;
-    }
-    setBusy(`start:${engine.id}`);
-    try {
-      selectEngine(engine.id, model);
-      await api.startEngine(engine.id, model);
-      toast("info", t("engines.startingToast", { name: engine.name }));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const stop = async (engine: EngineView) => {
-    setBusy(`stop:${engine.id}`);
-    try {
-      await api.stopEngine(engine.id);
-      toast("success", t("engines.stoppedToast", { name: engine.name }));
-      setConfirm(null);
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const restart = async (engine: EngineView) => {
     setBusy(`restart:${engine.id}`);
     try {
@@ -340,7 +296,6 @@ export function EnginesPage() {
                 expanded={expanded === engine.id}
                 menuOpen={menuFor === engine.id}
                 menuRef={menuRef}
-                busy={busy}
                 onToggle={() =>
                   setExpanded((current) => (current === engine.id ? null : engine.id))
                 }
@@ -348,9 +303,7 @@ export function EnginesPage() {
                   setMenuFor((current) => (current === engine.id ? null : engine.id))
                 }
                 onInstall={() => openInstall(engine)}
-                onStart={() => void start(engine)}
-                onStop={() => setConfirm({ kind: "stop", engine })}
-                onRestart={() => setConfirm({ kind: "restart", engine })}
+                onRestart={() => setConfirm(engine)}
                 onSetDefault={() => void setDefault(engine)}
                 onPreset={() => void preset(engine)}
                 onUninstall={() => {
@@ -446,7 +399,7 @@ export function EnginesPage() {
       <Modal
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}
-        title={confirm?.kind === "restart" ? t("engines.restartEngineTitle") : t("engines.stopEngineTitle")}
+        title={t("engines.restartEngineTitle")}
         width={410}
         footer={
           <>
@@ -458,20 +411,15 @@ export function EnginesPage() {
               loading={Boolean(busy)}
               onClick={() => {
                 if (!confirm) return;
-                if (confirm.kind === "stop") void stop(confirm.engine);
-                else void restart(confirm.engine);
+                void restart(confirm);
               }}
             >
-              {confirm?.kind === "restart" ? t("engines.restart") : t("engines.stop")}
+              {t("engines.restart")}
             </Button>
           </>
         }
       >
-        <p className="text-[12.5px] leading-5 text-ink2">
-          {confirm?.kind === "restart"
-            ? t("engines.restartWarning")
-            : t("engines.stopWarning")}
-        </p>
+        <p className="text-[12.5px] leading-5 text-ink2">{t("engines.restartWarning")}</p>
       </Modal>
     </div>
   );
@@ -484,12 +432,9 @@ function EngineRow({
   expanded,
   menuOpen,
   menuRef,
-  busy,
   onToggle,
   onToggleMenu,
   onInstall,
-  onStart,
-  onStop,
   onRestart,
   onSetDefault,
   onPreset,
@@ -505,12 +450,9 @@ function EngineRow({
   expanded: boolean;
   menuOpen: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
-  busy: string | null;
   onToggle: () => void;
   onToggleMenu: () => void;
   onInstall: () => void;
-  onStart: () => void;
-  onStop: () => void;
   onRestart: () => void;
   onSetDefault: () => void;
   onPreset: () => void;
@@ -586,19 +528,6 @@ function EngineRow({
         <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
           {engine.installed ? (
             <>
-              <Button
-                size="xs"
-                variant="primary"
-                icon={running ? "stop" : "play"}
-                loading={
-                  busy === `start:${engine.id}` ||
-                  busy === `stop:${engine.id}` ||
-                  busy === `restart:${engine.id}`
-                }
-                onClick={running ? onStop : onStart}
-              >
-                {running ? t("engines.stop") : t("engines.start")}
-              </Button>
               <Button
                 size="xs"
                 variant={expanded ? "secondary" : "ghost"}
