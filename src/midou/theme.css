@@ -167,9 +167,9 @@
 /* Cobalt · 钴蓝 */
 [data-accent="cobalt"] {
   --accent: #1d4ed8;
-  --accent-fill: #3b82f6;
+  --accent-fill: #2563eb;
   --on-accent: #ffffff;
-  --on-accent-fill: #0b1528;
+  --on-accent-fill: #ffffff;
 }
 .dark[data-accent="cobalt"],
 .dark [data-accent="cobalt"] {
@@ -182,9 +182,9 @@
 /* Emerald · 翡翠 */
 [data-accent="emerald"] {
   --accent: #047857;
-  --accent-fill: #10b981;
+  --accent-fill: #059669;
   --on-accent: #ffffff;
-  --on-accent-fill: #062118;
+  --on-accent-fill: #ffffff;
 }
 .dark[data-accent="emerald"],
 .dark [data-accent="emerald"] {
@@ -197,9 +197,9 @@
 /* Violet · 靛紫 */
 [data-accent="violet"] {
   --accent: #6d28d9;
-  --accent-fill: #8b5cf6;
+  --accent-fill: #7c3aed;
   --on-accent: #ffffff;
-  --on-accent-fill: #1a0d36;
+  --on-accent-fill: #ffffff;
 }
 .dark[data-accent="violet"],
 .dark [data-accent="violet"] {
@@ -212,9 +212,9 @@
 /* Rose · 玫瑰 */
 [data-accent="rose"] {
   --accent: #be123c;
-  --accent-fill: #f43f5e;
+  --accent-fill: #e11d48;
   --on-accent: #ffffff;
-  --on-accent-fill: #2c0812;
+  --on-accent-fill: #ffffff;
 }
 .dark[data-accent="rose"],
 .dark [data-accent="rose"] {
@@ -227,9 +227,9 @@
 /* Cyan · 冰青 */
 [data-accent="cyan"] {
   --accent: #0e7490;
-  --accent-fill: #06b6d4;
+  --accent-fill: #0891b2;
   --on-accent: #ffffff;
-  --on-accent-fill: #07222b;
+  --on-accent-fill: #ffffff;
 }
 .dark[data-accent="cyan"],
 .dark [data-accent="cyan"] {

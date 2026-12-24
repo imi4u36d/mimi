@@ -55,8 +55,6 @@ export default {
   videoPlaceholder: "描述想生成的视频…",
   voicePlaceholder: "想让她用语音回答什么？",
   addImages: "添加图片",
-  toChatMode: "切换到对话模式",
-  toVideoMode: "切换到视频模式（只生成下一段）",
   video: "视频",
   pickModel: "选择模型",
   stopGenerating: "停止生成",

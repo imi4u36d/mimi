@@ -455,7 +455,6 @@ html.panel-window #root {
 
   .chat-column,
   .composer-column,
-  .composer-shell,
   .chat-stage-spacer {
     transition: none !important;
   }
@@ -632,22 +631,6 @@ html.panel-window #root {
   position: relative;
   min-width: 0;
   overflow: hidden;
-}
-
-.composer-shell {
-  background: color-mix(in oklab, var(--surface) 68%, transparent);
-  border: 1px solid var(--line);
-  box-shadow: none;
-  transition: border-color 260ms var(--ease-spring);
-}
-
-.composer-shell:hover {
-  border-color: var(--line-strong);
-}
-
-/* 聚焦时只让边框平滑点亮为暖色，不叠加描边或阴影。 */
-.composer-shell:focus-within {
-  border-color: color-mix(in oklab, var(--accent) 58%, transparent);
 }
 
 .tactile-pill-well {

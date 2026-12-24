@@ -12,6 +12,7 @@ import {
   ArrowsLeftRightIcon,
   BookOpenTextIcon,
   BrainIcon,
+  CameraIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
@@ -31,6 +32,7 @@ import {
   DotsThreeVerticalIcon,
   DownloadSimpleIcon,
   EyeIcon,
+  FileTextIcon,
   FilmStripIcon,
   FolderIcon,
   FunnelSimpleIcon,
@@ -51,6 +53,7 @@ import {
   MoonIcon,
   NotePencilIcon,
   PaletteIcon,
+  PaperclipIcon,
   PaperPlaneTiltIcon,
   PauseIcon,
   PlayIcon,
@@ -157,7 +160,10 @@ export type IconName =
   | "waveform"
   | "code"
   | "key"
-  | "lock";
+  | "lock"
+  | "paperclip"
+  | "fileText"
+  | "camera";
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
   name: IconName;
@@ -316,7 +322,30 @@ const iconMap: Record<IconName, ComponentType<PhosphorIconProps>> = {
   code: CodeIcon,
   key: KeyIcon,
   lock: LockIcon,
+  paperclip: PaperclipIcon,
+  fileText: FileTextIcon,
+  camera: CameraIcon,
 };
+
+// Phosphor 的 duotone 样式会给 +、×、✓、箭头等极简线条图标垫上一块半透明灰底，
+// 看起来像脏色块；在全局 duotone 模式下自动回落为干净的 regular 线条。
+const CLEAN_STROKE_ICONS: ReadonlySet<IconName> = new Set<IconName>([
+  "plus",
+  "close",
+  "check",
+  "chevronDown",
+  "chevronRight",
+  "chevronLeft",
+  "arrowUp",
+  "arrowDown",
+  "arrowLeft",
+  "more",
+  "dots",
+  "filter",
+  "transfer",
+  "refresh",
+  "restore",
+]);
 
 export function Icon({
   name,
@@ -327,9 +356,13 @@ export function Icon({
   ...rest
 }: IconProps) {
   const { iconWeight } = useTheme();
-  const resolvedWeight: IconWeight =
+  const baseWeight: IconWeight =
     weight ??
     (strokeWidth !== undefined && strokeWidth >= 2.1 ? "bold" : iconWeight);
+  const resolvedWeight: IconWeight =
+    baseWeight === "duotone" && CLEAN_STROKE_ICONS.has(name)
+      ? "regular"
+      : baseWeight;
   const Comp = iconMap[name];
   return (
     <Comp

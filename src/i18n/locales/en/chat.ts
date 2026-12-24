@@ -55,8 +55,6 @@ export default {
   videoPlaceholder: "Describe the video you want…",
   voicePlaceholder: "What should she answer by voice?",
   addImages: "Add images",
-  toChatMode: "Switch to chat mode",
-  toVideoMode: "Switch to video mode (generates only the next clip)",
   video: "Video",
   pickModel: "Select model",
   stopGenerating: "Stop generating",

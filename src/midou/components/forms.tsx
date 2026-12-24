@@ -463,7 +463,7 @@ export function Checkbox({
         className={cx(
           "flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-[5.5px] border transition-[background-color,border-color,box-shadow] duration-150",
           checked
-            ? "border-transparent bg-accent-fill text-on-accent-fill shadow-[0_1px_2px_rgba(0,0,0,0.14),0_0_0_2px_var(--accent-soft)]"
+            ? "border-transparent bg-accent text-on-accent shadow-[0_1px_2px_rgba(0,0,0,0.14),0_0_0_2px_var(--accent-soft)]"
             : "border-line-strong bg-surface shadow-[var(--shadow-inset)]",
         )}
       >
