@@ -1387,7 +1387,14 @@ impl DownloadManager {
             if cancel.is_cancelled() {
                 return Err("paused".into());
             }
-            let decision = decide_file(destination, entry, previous.get(&entry.local)).await;
+            let mut decision = decide_file(destination, entry, previous.get(&entry.local)).await;
+            // A companion table another build of this repository already has
+            // lands as a hard link instead of a second transfer.
+            if decision.fetch && hub::is_ngram_file(&entry.remote) {
+                if let Some(reused) = reuse_ngram(&state.paths, repo, destination, entry) {
+                    decision = reused;
+                }
+            }
             verified_total = verified_total.saturating_add(decision.verified_bytes);
             if decision.verified_bytes > 0 {
                 verified_files += 1;
@@ -2630,6 +2637,101 @@ fn missing_part_name(target: &hub::GgufTarget, part: u32) -> String {
     )
 }
 
+/// The verified local copy of the companion table another complete build of
+/// this repository already downloaded. The stored hash or change token must
+/// match what the Hub publishes now: a table that changed between the two
+/// downloads is not reusable.
+fn local_ngram_source(
+    paths: &Paths,
+    repo: &str,
+    destination: &Path,
+    entry: &PlannedFile,
+) -> Option<(PathBuf, ModelFileRecord)> {
+    let self_root = destination
+        .canonicalize()
+        .unwrap_or_else(|_| destination.to_path_buf());
+    for install in installs_for(paths, repo) {
+        if !install.complete {
+            continue;
+        }
+        let root = PathBuf::from(&install.destination);
+        let normalized = root.canonicalize().unwrap_or_else(|_| root.clone());
+        if normalized == self_root {
+            continue;
+        }
+        let manifest = ModelManifest::load(&root);
+        let Some(record) = manifest
+            .files
+            .iter()
+            .find(|record| record.remote == entry.remote)
+        else {
+            continue;
+        };
+        if record.bytes != entry.bytes {
+            continue;
+        }
+        let hash_match = match (record.sha256.as_deref(), entry.sha256.as_deref()) {
+            (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+            _ => false,
+        };
+        let token_match = match (record.etag.as_deref(), entry.etag.as_deref()) {
+            (Some(left), Some(right)) => left == right,
+            _ => false,
+        };
+        if !hash_match && !token_match {
+            continue;
+        }
+        let Some(relative) = safe_relative(&record.local) else {
+            continue;
+        };
+        let source = root.join(relative);
+        if !source.is_file() {
+            continue;
+        }
+        return Some((source, record.clone()));
+    }
+    None
+}
+
+/// Materialize the companion table another build of the same repository
+/// already has: the bytes are the repository's own file, so a hard link on
+/// the same volume stands in for the transfer — no second download of tens of
+/// GB. The link keeps the source's snapshot: a later update of that build
+/// renames a new file over its path and never writes through this one. A
+/// cross-volume source, a missing file or an occupied target declines and the
+/// ordinary download proceeds.
+fn reuse_ngram(
+    paths: &Paths,
+    repo: &str,
+    destination: &Path,
+    entry: &PlannedFile,
+) -> Option<FileDecision> {
+    let (source, record) = local_ngram_source(paths, repo, destination, entry)?;
+    let relative = safe_relative(&entry.local)?;
+    let target = destination.join(relative);
+    if target.exists() {
+        return None;
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).ok()?;
+    }
+    std::fs::hard_link(&source, &target).ok()?;
+    Some(FileDecision {
+        fetch: false,
+        record: Some(ModelFileRecord {
+            remote: entry.remote.clone(),
+            local: entry.local.clone(),
+            bytes: entry.bytes,
+            // A hash-verified source copy carries its own digest. A token-only
+            // match means identical content (a git blob id is a content hash),
+            // so the Hub's digest of the same bytes applies here too.
+            sha256: record.sha256.clone().or_else(|| entry.sha256.clone()),
+            etag: entry.etag.clone(),
+        }),
+        verified_bytes: entry.bytes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2810,6 +2912,82 @@ mod tests {
             .collect();
         let error = plan_download(&files, Some("IQ3_XXS"), None).unwrap_err();
         assert!(error.contains("n-gram"), "{error}");
+    }
+
+    fn reuse_fixture(sha: &str) -> (Paths, PathBuf, PathBuf, PlannedFile) {
+        let root = std::env::temp_dir().join(format!("flashcat-reuse-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // A complete sibling build that already holds the table under its own
+        // part name — exactly what `installs_for` reports for Splash.
+        let source_root = paths.support.join("models/splash/owner/repo--IQ2_S");
+        std::fs::create_dir_all(&source_root).unwrap();
+        let local = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00002-of-00002.gguf";
+        let source_file = source_root.join(local);
+        ModelManifest {
+            repo: "owner/repo".into(),
+            variant: Some("IQ2_S".into()),
+            companion: Some(BF16_NGRAM.into()),
+            source: Some("huggingFace".into()),
+            complete: true,
+            files: vec![ModelFileRecord {
+                remote: BF16_NGRAM.into(),
+                local: local.into(),
+                bytes: 40,
+                sha256: Some(sha.into()),
+                etag: None,
+            }],
+            updated_at: 0.0,
+        }
+        .save(&source_root)
+        .unwrap();
+        std::fs::write(&source_file, vec![7u8; 40]).unwrap();
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let entry = PlannedFile {
+            remote: BF16_NGRAM.into(),
+            local: "Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(sha.into()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        (paths, source_file, destination, entry)
+    }
+
+    #[test]
+    fn a_build_reuses_the_table_a_sibling_build_already_has() {
+        let sha = "ab".repeat(32);
+        let (paths, source, destination, entry) = reuse_fixture(&sha);
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry).unwrap();
+        assert!(!decision.fetch);
+        assert_eq!(
+            decision.record.as_ref().unwrap().sha256.as_deref(),
+            Some(sha.as_str())
+        );
+        let target = destination.join(&entry.local);
+        assert!(target.is_file());
+        // A hard link, not a copy: one inode serves both builds.
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&source).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn a_table_that_changed_since_the_sibling_download_is_not_reused() {
+        let (paths, _source, destination, entry) = reuse_fixture(&"ab".repeat(32));
+        let mut changed = entry.clone();
+        changed.sha256 = Some("cd".repeat(32));
+        assert!(reuse_ngram(&paths, "owner/repo", &destination, &changed).is_none());
+        assert!(!destination.join(&entry.local).exists());
+        let _ = std::fs::remove_dir_all(paths.home);
     }
 
     #[test]

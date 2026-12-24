@@ -219,6 +219,8 @@ export default {
   optional: "Optional",
   ngramNote: "This repository's quantizations only publish part 1; part 2 is a shared n-gram table. During download it is renamed to match the selected quantization as -00002-of-00002.gguf and placed in the same directory.",
   noCompanion: "Without companion",
+  ngramDownloaded: "Downloaded",
+  ngramReuseNote: "This n-gram table is already on disk; the download reuses the local copy instead of fetching it again.",
   recommended: "Recommended",
   shareWeightsDetailSplash: "Only one copy is downloaded to shared-models; granted engines read it via symlinks; Splash loads it by absolute path directly.",
   grantTo: "Grant to",
