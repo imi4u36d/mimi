@@ -37,7 +37,6 @@ export default {
   accentDetail: "默认图标橙；只影响强调色，状态色与引擎色不跟随",
   accentReset: "已恢复图标橙",
   restoreDefaults: "恢复默认",
-  accentPicked: "主题色：{{label}}",
   custom: "自定义",
   accentCustomTitle: "选择自定义强调色",
   accentUpdated: "主题色已更新",

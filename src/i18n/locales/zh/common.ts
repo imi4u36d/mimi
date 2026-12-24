@@ -3,12 +3,10 @@
 export default {
   // Chrome.tsx — Topbar
   settings: "设置",
-  settingsTooltip: "设置  ⌘,",
   engineStarting: "{{name}} 正在启动",
   engineStopped: "{{name}} 已停止",
   overview: "概览",
   chat: "对话",
-  pageSwitch: "页面切换",
   decodeRate: "实时解码速度",
   // Chrome.tsx — engine status glyph
   noEngineInstalled: "还没有安装引擎",
@@ -37,9 +35,4 @@ export default {
   copied: "已复制",
   attachment: "附件",
   // ToastHost.tsx
-  copyErrorDetails: "复制错误详情",
-  copyDetails: "复制详情",
-  dismissNotification: "关闭通知",
-  clickToDismiss: "点击关闭",
-  notifications: "通知",
 };

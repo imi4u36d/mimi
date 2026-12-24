@@ -316,7 +316,7 @@ export function PanelPage() {
   );
 
   // 服务端 60 秒采样只覆盖解码；预填速率在面板侧按同一秒拍攒出 60 秒曲线，
-  // 隐藏/空洞由 Sparkline 按时间间隔自动断线。
+  // 空洞由 contiguousRateSeries 断线（库 Sparkline 无时间轴，见其定义）。
   prefillValueRef.current = prefill.value;
   useEffect(() => {
     if (!visible) return;
@@ -704,6 +704,17 @@ export function PanelPage() {
   );
 }
 
+/// 库 Sparkline 无时间轴（点按下标均匀铺开）：只取距离现在最近的一段连续
+/// 采样，间隔超过 2.5s 处断线，避免窗口重开后旧缓冲点跨未采样区间连成假直线。
+function contiguousRateSeries(points: RateSample[]): number[] {
+  const values: number[] = [];
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    if (values.length > 0 && points[index].at - points[index - 1].at > 2.5) break;
+    values.push(points[index].tps);
+  }
+  return values.reverse();
+}
+
 function RateBlock({
   icon,
   label,
@@ -787,7 +798,7 @@ function RateBlock({
       <div ref={chartRef} className="min-w-0">
         <Sparkline
           className="mt-1"
-          data={points.map((point) => point.tps)}
+          data={contiguousRateSeries(points)}
           width={chartWidth > 0 ? chartWidth : 160}
           color="var(--accent)"
           height={26}

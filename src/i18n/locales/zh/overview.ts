@@ -90,6 +90,4 @@ export default {
   copy: "复制",
   anthropicNote: "Anthropic 客户端把 Base URL 指向 `{{base}}`，请求 `/v1/messages`；不需要 API Key。",
   // Sparkline hover tooltip
-  sparkJustNow: "刚刚",
-  sparkAgo: "{{seconds}}s 前",
 };

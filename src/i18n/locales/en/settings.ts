@@ -37,7 +37,6 @@ export default {
   accentDetail: "Default is icon orange; only affects the accent color — status and engine colors don't follow",
   accentReset: "Restored icon orange",
   restoreDefaults: "Restore defaults",
-  accentPicked: "Accent color: {{label}}",
   custom: "Custom",
   accentCustomTitle: "Choose a custom accent color",
   accentUpdated: "Accent color updated",

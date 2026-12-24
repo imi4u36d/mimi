@@ -932,7 +932,7 @@ const AssistantMessage = memo(function AssistantMessage({
         {anchorModel ? (
           <FamilyMark id={anchorModel} size={20} className="!rounded-[6px] ring-1 ring-line/65" />
         ) : (
-          <span className="flex h-[20px] w-[20px] items-center justify-center rounded-[6px] border border-line bg-[var(--surface-grad)] shadow-[var(--shadow-control)]">
+          <span className="flex h-[20px] w-[20px] items-center justify-center rounded-[6px] border border-line bg-surface shadow-[var(--shadow-control)]">
             <AppMark size={14} />
           </span>
         )}
@@ -1267,7 +1267,7 @@ function AudioBubble({ path, note }: { path: string; note?: string | null }) {
           "flex h-[38px] items-center gap-2 rounded-[11px] border px-3 text-left transition-[width,background-color,border-color,color] duration-200 ease-[var(--ease-spring-out)] tactile",
           playing
             ? "border-accent-line bg-accent-soft text-accent"
-            : "border-line bg-[var(--surface-grad)] text-ink2 hover:border-accent-line/60 hover:text-ink",
+            : "border-line bg-surface text-ink2 hover:border-accent-line/60 hover:text-ink",
           failed && "opacity-55",
         )}
         style={{ width }}

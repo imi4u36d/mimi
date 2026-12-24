@@ -29,12 +29,6 @@ export default {
   needModel: "先下载或选择一个模型",
   needVideoModel: "先选择一个视频模型",
   // lib data labels (accent presets, thinking levels, model family)
-  accentIconOrange: "图标橙",
-  accentPeach: "杏桃",
-  accentRose: "玫瑰",
-  accentTeal: "青瓷",
-  accentIndigo: "靛蓝",
-  accentViolet: "紫罗兰",
   thinkOff: "关闭",
   thinkOffDetail: "关闭思考，直接作答",
   thinkLow: "低",
