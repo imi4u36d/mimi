@@ -745,6 +745,10 @@ button.btn-primary:active:not(:disabled) {
   animation: indeterminate-slide 1.45s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
+.animate-beam-spin {
+  animation: orbit 3.6s linear infinite;
+}
+
 .marquee-mask {
   mask-image: linear-gradient(
     90deg,
@@ -787,6 +791,7 @@ button.btn-primary:active:not(:disabled) {
   .animate-pulse-ring,
   .animate-progress-sheen,
   .animate-indeterminate,
+  .animate-beam-spin,
   .working-orbit,
   .skeleton-shimmer::after,
   .ai-text-shimmer {

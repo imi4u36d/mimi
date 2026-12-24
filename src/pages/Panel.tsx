@@ -11,6 +11,7 @@ import {
   Button,
   copyText,
   cx,
+  GlowFrame,
   Icon,
   type IconName,
   PulseDot,
@@ -490,7 +491,12 @@ export function PanelPage() {
 
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-      <div className="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-card px-3 py-2.5">
+      <GlowFrame
+        active={running}
+        radius={14}
+        className="flex min-h-0 flex-1 flex-col"
+        innerClassName="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
+      >
         {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
         <header className="flex shrink-0 flex-col gap-1.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -699,7 +705,7 @@ export function PanelPage() {
             </div>
           )}
         </section>
-      </div>
+      </GlowFrame>
     </div>
   );
 }

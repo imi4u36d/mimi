@@ -111,5 +111,22 @@ export type { ToastOptions, ToastAction, ToasterPosition } from "./components/to
 export { ThinkingIndicator, ResourceMeter, Sparkline } from "./components/ai";
 export type { ThinkingVariant, ResourceSegment } from "./components/ai";
 
+export {
+  Reveal,
+  StaggerList,
+  StaggerItem,
+  AnimatedNumber,
+  SpotlightCard,
+  Magnetic,
+  MorphPill,
+  GlowFrame,
+  StreamingText,
+} from "./components/Motion";
+export type {
+  SpringPreset,
+  RevealDirection,
+  SpotlightCardProps,
+} from "./components/Motion";
+
 export { usePresence, useClickOutside, useOverlayEscape } from "./hooks";
 export { cx, copyText } from "./utils";
