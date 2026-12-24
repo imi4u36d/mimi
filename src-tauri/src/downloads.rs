@@ -377,6 +377,19 @@ fn resumed_offset(append: bool, already: u64) -> u64 {
     }
 }
 
+/// Seed a resumed task with the numbers the paused card showed. The listing
+/// fetch and the pre-pass take seconds, and the card must not blank to 0 / 0
+/// in between: the run re-derives the same bytes from the files on disk, so
+/// its first sample lands on this number instead of jumping to it. Only a
+/// paused / failed / cancelled task resumes; a finished task starting an
+/// update reports just its changed bytes and starts from zero.
+fn carry_over_progress(task: &mut DownloadTask, previous: &DownloadTask) {
+    if matches!(previous.state.as_str(), "paused" | "failed" | "cancelled") {
+        task.received = previous.received;
+        task.total = previous.total;
+    }
+}
+
 /// Sliding-window transfer rate in bytes per second. The download center
 /// divides the remaining bytes by it for the ETA, so a raw per-chunk sample —
 /// one 0.2 s burst — makes the estimate swing with every burst; folding
@@ -631,7 +644,7 @@ impl DownloadManager {
             task_variant_key(variant.as_deref(), companion.as_deref())
         );
         let updating = update && looks_installed(&destination);
-        let task = DownloadTask {
+        let mut task = DownloadTask {
             id: id.clone(),
             engine: targets[0].clone(),
             repo: base.clone(),
@@ -657,6 +670,7 @@ impl DownloadManager {
                 if matches!(runtime.task.state.as_str(), "downloading" | "pending") {
                     return Ok(runtime.task.clone());
                 }
+                carry_over_progress(&mut task, &runtime.task);
             }
             if destination.is_dir() && !update {
                 // A complete shared copy is not downloaded twice. A paused or
@@ -741,7 +755,7 @@ impl DownloadManager {
         // retargets it to the build's own folder before any file is written,
         // and `download_planned` decides there whether the run is an update.
         let updating = update && engine != "splash" && looks_installed(&destination);
-        let task = DownloadTask {
+        let mut task = DownloadTask {
             id: id.clone(),
             engine: engine.to_string(),
             repo: base.clone(),
@@ -764,6 +778,7 @@ impl DownloadManager {
                 if matches!(runtime.task.state.as_str(), "downloading" | "pending") {
                     return Ok(runtime.task.clone());
                 }
+                carry_over_progress(&mut task, &runtime.task);
             }
             if same_folder_running(&tasks, &task) {
                 return Err(format!("「{base}」正在下载另一个版本，请先暂停或等它完成"));
@@ -821,7 +836,7 @@ impl DownloadManager {
             task_variant_key(variant.as_deref(), None)
         );
         let updating = update && looks_installed(&destination);
-        let task = DownloadTask {
+        let mut task = DownloadTask {
             id: id.clone(),
             engine: "splash".into(),
             repo: base.clone(),
@@ -844,6 +859,7 @@ impl DownloadManager {
                 if matches!(runtime.task.state.as_str(), "downloading" | "pending") {
                     return Ok(runtime.task.clone());
                 }
+                carry_over_progress(&mut task, &runtime.task);
             }
             if same_folder_running(&tasks, &task) {
                 return Err(format!("「{base}」正在下载另一个版本，请先暂停或等它完成"));
@@ -1407,11 +1423,37 @@ impl DownloadManager {
         manifest.files = inventory;
         manifest.save(destination)?;
 
+        // Bytes this run starts from: the valid partial bytes of every file
+        // it refetches, plus — for an initial download only — the whole files
+        // an earlier attempt already completed. An update reports just its
+        // changed bytes, so kept files stay out of its total and its start.
+        let mut resume_bytes = 0u64;
+        for (entry, decision) in plan.files.iter().zip(&decisions) {
+            if !decision.fetch {
+                continue;
+            }
+            let target = destination.join(
+                safe_relative(&entry.local)
+                    .ok_or_else(|| format!("仓库返回了不安全的文件路径：{}", entry.local))?,
+            );
+            resume_bytes =
+                resume_bytes.saturating_add(resumable_partial(&partial_path(&target), entry));
+        }
+        let kept_bytes: u64 = if update {
+            0
+        } else {
+            plan.files
+                .iter()
+                .zip(&decisions)
+                .filter(|(_, decision)| !decision.fetch)
+                .map(|(entry, _)| entry.bytes)
+                .sum()
+        };
         let total: u64 = plan
             .files
             .iter()
             .zip(&decisions)
-            .filter(|(_, decision)| decision.fetch)
+            .filter(|(_, decision)| decision.fetch || !update)
             .map(|(entry, _)| entry.bytes)
             .sum();
         let files_total = decisions.iter().filter(|decision| decision.fetch).count() as u64;
@@ -1422,7 +1464,10 @@ impl DownloadManager {
                     runtime.task.phase.clear();
                     runtime.task.total = total;
                     runtime.task.files_total = files_total;
-                    runtime.task.received = 0;
+                    // The card starts at the bytes already on disk, not zero:
+                    // a resumed run continues from the number the paused card
+                    // showed, and a fresh run has nothing on disk to count.
+                    runtime.task.received = kept_bytes.saturating_add(resume_bytes);
                     runtime.task.files_done = 0;
                     runtime.task.updated_at = now_seconds();
                 }
@@ -1434,10 +1479,11 @@ impl DownloadManager {
         // not blink between them.
         let mut speed = 0.0f64;
         let mut rate = RateWindow::new();
-        // Pre-existing partial bytes already counted in the display total,
-        // kept out of the rate window so a resume does not read as a burst.
-        let mut pre_existing = 0u64;
-        let mut received_total = 0u64;
+        // Bytes already counted in the display total but not transferred by
+        // this run — kept files and resumed partials — held out of the rate
+        // window so a resume does not read as a burst.
+        let mut pre_existing = kept_bytes;
+        let mut received_total = kept_bytes;
         let mut files_done = 0u64;
         let mut written: HashMap<String, ModelFileRecord> = HashMap::new();
         for (entry, decision) in plan.files.iter().zip(&decisions) {
@@ -2587,6 +2633,36 @@ fn missing_part_name(target: &hub::GgufTarget, part: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resume_carries_the_paused_card_numbers_only() {
+        // Paused, failed and cancelled tasks resume into their partial files:
+        // the card keeps showing the bytes already transferred.
+        for state in ["paused", "failed", "cancelled"] {
+            let mut task = DownloadTask::default();
+            let previous = DownloadTask {
+                state: state.into(),
+                received: 4096,
+                total: 8192,
+                ..DownloadTask::default()
+            };
+            carry_over_progress(&mut task, &previous);
+            assert_eq!((task.received, task.total), (4096, 8192));
+        }
+        // A live run keeps its own accounting, and a finished task starting
+        // an update must not inherit the whole model as "received".
+        for state in ["downloading", "pending", "done"] {
+            let mut task = DownloadTask::default();
+            let previous = DownloadTask {
+                state: state.into(),
+                received: 8192,
+                total: 8192,
+                ..DownloadTask::default()
+            };
+            carry_over_progress(&mut task, &previous);
+            assert_eq!((task.received, task.total), (0, 0));
+        }
+    }
 
     #[test]
     fn variants_keep_projectors() {

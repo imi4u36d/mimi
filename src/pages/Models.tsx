@@ -1691,8 +1691,15 @@ function DownloadTaskCard({
           )}
         </div>
       </div>
-      {task.state !== "done" ? <Progress value={fraction} className="mt-1.5 h-1" /> : null}
-      {task.error ? <div className="mt-1 text-[10px] text-bad">{task.error}</div> : null}
+      {/* Bar and error slot stay mounted in every state: dropping the bar on
+          "done" or popping an error line on "failed" resizes this card and
+          shoves every card below it. A finished download keeps a full bar;
+          the error slot reserves one line and stays empty until there is an
+          error to show. */}
+      <Progress value={fraction} className="mt-1.5 h-1" />
+      <div className="mt-1 min-h-[14px] text-[10px] leading-[14px] text-bad">
+        {task.error}
+      </div>
     </div>
   );
 }
