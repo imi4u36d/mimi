@@ -528,17 +528,12 @@ function EngineRow({
         <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
           {engine.installed ? (
             <>
-              <Button
-                size="xs"
-                variant={expanded ? "secondary" : "ghost"}
-                icon="sliders"
-                onClick={onToggle}
-              >
+              <Button size="xs" variant="secondary" icon="sliders" onClick={onToggle}>
                 {expanded ? t("engines.collapse") : t("engines.configure")}
               </Button>
               <div className="relative" ref={menuOpen ? menuRef : undefined}>
                 <IconButton
-                  size="iconXs"
+                  size="xs"
                   variant="secondary"
                   icon="more"
                   label={t("engines.more")}
