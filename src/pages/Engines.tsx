@@ -1373,14 +1373,14 @@ function PackSheet({
         </>
       }
     >
-      <div className="space-y-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink3">
+      <div className="space-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-[10px] border border-line bg-well/50 px-2.5 py-2 text-[10.5px] text-ink3">
           <span className="inline-flex items-center gap-1.5">
             {engine.installed ? (
               <>
                 <span>{t("engines.installed")}</span>
-                <span className="font-mono text-[11px] text-ink">v{engine.installed.version}</span>
-                <span className="font-mono text-[9px]">{engine.installed.source}</span>
+                <span className="font-mono text-[11px] font-medium text-ink">v{engine.installed.version}</span>
+                <span className="rounded-[5px] border border-line bg-surface px-1 py-px font-mono text-[9px] text-ink3">{engine.installed.source}</span>
               </>
             ) : (
               <span className="text-ink2">{t("engines.notInstalled")}</span>
@@ -1391,7 +1391,7 @@ function PackSheet({
             <button
               type="button"
               onClick={() => onOpenExternal(upstream.latest!.pageUrl)}
-              className="inline-flex min-w-0 items-center gap-1 transition-colors hover:text-ink2"
+              className="inline-flex min-w-0 items-center gap-1 rounded-[6px] border border-line bg-surface/70 px-1.5 py-0.5 transition-colors hover:border-line-strong hover:bg-surface hover:text-ink2"
             >
               <span>{t("engines.githubUpstream")}</span>
               <span className="font-mono text-[10.5px] text-ink2">
@@ -1410,7 +1410,7 @@ function PackSheet({
             </button>
           ) : null}
 
-          <span className="num ml-auto inline-flex shrink-0 items-center gap-2">
+          <span className="num inline-flex shrink-0 basis-full items-center gap-2">
             {index?.updatedAt
               ? `${t("engines.indexUpdated")} ${new Date(
                   index.updatedAt * 1000,
@@ -1432,7 +1432,7 @@ function PackSheet({
         </div>
 
         {showMeta ? (
-          <div className="rounded-[9px] border border-line bg-well/50 px-3 py-2 text-[10px] leading-4 text-ink3">
+          <div className="rounded-[10px] border border-line bg-well/50 px-3 py-2 text-[10px] leading-4 text-ink3">
             <div className="flex min-w-0 items-start gap-1.5">
               <Icon name="folder" size={11} className="mt-0.5 shrink-0" />
               <span className="min-w-0 selectable break-all font-mono">
@@ -1447,7 +1447,7 @@ function PackSheet({
         ) : null}
 
         {index?.error ? (
-          <div className="flex items-start gap-1.5 rounded-[9px] border border-[color-mix(in_oklab,var(--warn)_30%,transparent)] bg-[color-mix(in_oklab,var(--warn)_8%,transparent)] px-3 py-2 text-[10.5px] leading-4 text-warn">
+          <div className="flex items-start gap-1.5 rounded-[10px] border border-[color-mix(in_oklab,var(--warn)_30%,transparent)] bg-[color-mix(in_oklab,var(--warn)_8%,transparent)] px-3 py-2 text-[10.5px] leading-4 text-warn">
             <Icon name="warning" size={11} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-all">{index.error}</span>
           </div>
@@ -1489,13 +1489,13 @@ function PackSheet({
         ) : null}
 
         <div>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-[10.5px] font-medium text-ink3">{t("engines.installableVersions")}</span>
-            <span className="font-mono text-[9.5px] text-ink3">{t("engines.releaseCount", { count: releases.length })}</span>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-ink2">{t("engines.installableVersions")}</span>
+            <span className="num rounded-full bg-well px-1.5 py-px font-mono text-[9.5px] text-ink3">{t("engines.releaseCount", { count: releases.length })}</span>
           </div>
-          <div className="max-h-[320px] space-y-1 overflow-y-auto pr-1">
+          <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
             {releases.length === 0 ? (
-              <div className="rounded-[9px] border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-ink3">
+              <div className="rounded-[10px] border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-ink3">
                 {t("engines.noArchives")}
               </div>
             ) : (
@@ -1509,39 +1509,39 @@ function PackSheet({
                         type="button"
                         onClick={() => setSelected(release.version)}
                         className={[
-                          "flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] border px-3 py-2 text-left transition-colors",
+                          "group flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-150",
                           selected === release.version
-                            ? "border-accent-line bg-accent-soft"
-                            : "border-line hover:border-line-strong",
+                            ? "border-accent-line bg-accent-soft shadow-[0_1px_6px_color-mix(in_oklab,var(--accent)_14%,transparent)]"
+                            : "border-line hover:border-line-strong hover:bg-well/45",
                         ].join(" ")}
                       >
                         <span
                           className={[
-                            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border",
+                            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
                             selected === release.version
                               ? "border-accent bg-accent text-on-accent"
-                              : "border-line-strong",
+                              : "border-line-strong group-hover:border-ink3",
                           ].join(" ")}
                         >
                           {selected === release.version ? (
-                            <Icon name="check" size={8} strokeWidth={3} />
+                            <Icon name="check" size={9} strokeWidth={3} />
                           ) : null}
                         </span>
-                        <span className="font-mono text-[11.5px] font-medium text-ink">
+                        <span className="font-mono text-[12px] font-medium text-ink">
                           v{release.version}
                         </span>
                         {isInstalled ? (
-                          <Pill tone="neutral" className="h-[17px] px-1.5 text-[8.5px]">
+                          <Pill tone="neutral" className="h-[18px] px-1.5 text-[9px]">
                             {t("engines.installed")}
                           </Pill>
                         ) : null}
                         {release.version === releases[0]?.version ? (
-                          <Pill tone="accent" className="h-[17px] px-1.5 text-[8.5px]">
+                          <Pill tone="accent" className="h-[18px] px-1.5 text-[9px]">
                             {upstreamOnly ? t("engines.indexLatest") : t("engines.latest")}
                           </Pill>
                         ) : null}
                         {release.minMacos ? (
-                          <span className="shrink-0 text-[9px] text-ink3">
+                          <span className="shrink-0 text-[9.5px] text-ink3">
                             macOS {release.minMacos}+
                           </span>
                         ) : null}
@@ -1552,7 +1552,7 @@ function PackSheet({
                         ) : (
                           <span className="flex-1" />
                         )}
-                        <span className="num shrink-0 font-mono text-[9.5px] text-ink3">
+                        <span className="num shrink-0 font-mono text-[10px] text-ink3">
                           {bytes(release.bytes)}
                         </span>
                       </button>
