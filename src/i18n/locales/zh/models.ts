@@ -138,7 +138,6 @@ export default {
   incrementalUpdate: "增量更新",
   verifying: "校验中",
   updating: "更新中",
-  downloading: "下载中",
   paused: "已暂停",
   upToDate: "已是最新",
   updateDone: "更新完成",

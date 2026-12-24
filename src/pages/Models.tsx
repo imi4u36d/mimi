@@ -1604,6 +1604,38 @@ function DownloadTaskCard({
   const active = task.state === "downloading" || task.state === "pending";
   const resumable =
     task.state === "paused" || task.state === "failed" || task.state === "cancelled";
+  // Status pill label; null for a plain in-flight download, where the
+  // progress bar, byte counts and rate already convey "downloading".
+  const status =
+    task.state === "downloading"
+      ? task.phase === "verifying"
+        ? t("models.verifying")
+        : task.updating
+          ? t("models.updating")
+          : null
+      : task.state === "paused"
+        ? t("models.paused")
+        : task.state === "done"
+          ? task.updating
+            ? task.total === 0
+              ? t("models.upToDate")
+              : t("models.updateDone")
+            : t("models.done")
+          : task.state === "failed"
+            ? task.updating
+              ? t("models.updateFailed")
+              : t("models.failed")
+            : task.state === "cancelled"
+              ? t("models.cancelled")
+              : t("models.waiting");
+  const statusTone =
+    task.state === "done"
+      ? "good"
+      : task.state === "failed"
+        ? "bad"
+        : task.state === "paused"
+          ? "warn"
+          : "neutral";
   return (
     <div className="rounded-[10px] border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">
@@ -1629,40 +1661,11 @@ function DownloadTaskCard({
             {t("models.incrementalUpdate")}
           </Pill>
         ) : null}
-        <Pill
-          tone={
-            task.state === "done"
-              ? "good"
-              : task.state === "failed"
-                ? "bad"
-                : task.state === "paused"
-                  ? "warn"
-                  : "neutral"
-          }
-          className="ml-auto"
-        >
-          {task.state === "downloading"
-            ? task.phase === "verifying"
-              ? t("models.verifying")
-              : task.updating
-                ? t("models.updating")
-                : t("models.downloading")
-            : task.state === "paused"
-              ? t("models.paused")
-              : task.state === "done"
-                ? task.updating
-                  ? task.total === 0
-                    ? t("models.upToDate")
-                    : t("models.updateDone")
-                  : t("models.done")
-                : task.state === "failed"
-                  ? task.updating
-                    ? t("models.updateFailed")
-                    : t("models.failed")
-                  : task.state === "cancelled"
-                    ? t("models.cancelled")
-                    : t("models.waiting")}
-        </Pill>
+        {status === null ? null : (
+          <Pill tone={statusTone} className="ml-auto">
+            {status}
+          </Pill>
+        )}
       </div>
       <div className="mt-1 flex items-center gap-2 text-[10px] text-ink3">
         <span className="font-mono">
