@@ -367,6 +367,12 @@ impl RateWindow {
     }
 }
 
+/// How often progress samples refresh the state file. The file is what a
+/// crash or a restart falls back to, so a paused-then-reopened download must
+/// still show how far it got; samples arrive far more often than this and one
+/// write is a single small JSON file.
+const PERSIST_INTERVAL_SECONDS: f64 = 5.0;
+
 /// One task's progress across the installer's stages: each stage (the DFlash2
 /// draft assistant, then the weights) reports its own total from zero, so the
 /// bytes of the finished stages ride on top of the running stage's and the
@@ -410,6 +416,9 @@ pub struct DownloadManager {
     /// the same file at once and could truncate each other's JSON.
     persist_lock: Mutex<()>,
     next_epoch: AtomicU64,
+    /// When the state file was last written; gates `persist_if_stale` so a
+    /// running transfer refreshes the file without writing per sample.
+    last_persist: Mutex<f64>,
 }
 
 impl DownloadManager {
@@ -473,6 +482,7 @@ impl DownloadManager {
             path,
             persist_lock: Mutex::new(()),
             next_epoch: AtomicU64::new(1),
+            last_persist: Mutex::new(0.0),
         }
     }
 
@@ -1807,21 +1817,52 @@ impl DownloadManager {
         files_total: u64,
         speed: f64,
     ) {
-        {
-            let mut tasks = self.tasks.lock();
-            if let Some(runtime) = tasks.get_mut(id) {
-                if runtime.epoch != epoch {
-                    return;
-                }
-                runtime.task.received = received;
-                runtime.task.total = total;
-                runtime.task.speed = speed;
-                runtime.task.files_done = files_done;
-                runtime.task.files_total = files_total;
-                runtime.task.updated_at = now_seconds();
-            }
+        let (applied, stale) =
+            self.record_progress(id, epoch, received, total, files_done, files_total, speed);
+        if stale {
+            self.persist();
         }
-        self.emit(state, id);
+        if applied {
+            self.emit(state, id);
+        }
+    }
+
+    /// Fold one progress sample into the task. Returns whether the sample was
+    /// applied (epoch match) and whether the state file is due for a refresh.
+    /// Split from `progress` so the bookkeeping can be tested without
+    /// emitting events; the caller persists and emits outside these locks.
+    #[allow(clippy::too_many_arguments)]
+    fn record_progress(
+        &self,
+        id: &str,
+        epoch: u64,
+        received: u64,
+        total: u64,
+        files_done: u64,
+        files_total: u64,
+        speed: f64,
+    ) -> (bool, bool) {
+        let mut tasks = self.tasks.lock();
+        let Some(runtime) = tasks.get_mut(id) else {
+            return (false, false);
+        };
+        if runtime.epoch != epoch {
+            return (false, false);
+        }
+        runtime.task.received = received;
+        runtime.task.total = total;
+        runtime.task.speed = speed;
+        runtime.task.files_done = files_done;
+        runtime.task.files_total = files_total;
+        runtime.task.updated_at = now_seconds();
+        (true, self.persist_if_stale())
+    }
+
+    /// Whether the state file is due for a progress refresh. `persist` stamps
+    /// the clock, so any other write (a pause, a state change) also restarts
+    /// the window instead of stacking a second write on top of it.
+    fn persist_if_stale(&self) -> bool {
+        now_seconds() - *self.last_persist.lock() >= PERSIST_INTERVAL_SECONDS
     }
 
     /// Returns whether the transition applied. A cancelled run that is still
@@ -1894,6 +1935,7 @@ impl DownloadManager {
         // another writer's must not land after it, or the file would roll
         // back to older task states.
         let _write = self.persist_lock.lock();
+        *self.last_persist.lock() = now_seconds();
         let tasks: Vec<DownloadTask> = self
             .tasks
             .lock()
@@ -3196,6 +3238,7 @@ mod tests {
             path: dir.join("tasks.json"),
             persist_lock: Mutex::new(()),
             next_epoch: AtomicU64::new(8),
+            last_persist: Mutex::new(0.0),
         };
         // The cancelled run still unwinding has epoch 6; it must not turn the
         // resumed task (epoch 7) back into paused/done, and must not announce.
@@ -3203,6 +3246,45 @@ mod tests {
         assert_eq!(manager.list()[0].state, "paused");
         assert!(manager.set_state("task", 7, "done", None));
         assert_eq!(manager.list()[0].state, "done");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn progress_reaches_the_state_file_for_a_restart() {
+        let dir = std::env::temp_dir().join(format!("flashcat-persist-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let task = DownloadTask {
+            id: "task".into(),
+            state: "downloading".into(),
+            ..Default::default()
+        };
+        let manager = DownloadManager {
+            tasks: Mutex::new(HashMap::from([(
+                "task".to_string(),
+                TaskRuntime {
+                    task,
+                    cancel: CancellationToken::new(),
+                    epoch: 1,
+                },
+            )])),
+            path: dir.join("tasks.json"),
+            persist_lock: Mutex::new(()),
+            next_epoch: AtomicU64::new(2),
+            last_persist: Mutex::new(0.0),
+        };
+        // First sample lands in the file: a crash after it still shows how far
+        // the download got once the app reopens the paused task.
+        let (applied, stale) = manager.record_progress("task", 1, 1024, 4096, 1, 2, 512.0);
+        assert!(applied && stale);
+        manager.persist();
+        let stored: Vec<DownloadTask> =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("tasks.json")).unwrap())
+                .unwrap();
+        assert_eq!(stored[0].received, 1024);
+        assert_eq!(stored[0].total, 4096);
+        // Samples inside the throttle window do not stack writes.
+        let (_, stale) = manager.record_progress("task", 1, 2048, 4096, 1, 2, 512.0);
+        assert!(!stale);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
