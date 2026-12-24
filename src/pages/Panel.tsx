@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark } from "../components/Brand";
 import {
-  AnimatedNumber,
   Button,
   copyText,
   cx,
@@ -495,7 +494,8 @@ export function PanelPage() {
       <GlowFrame
         active={running}
         radius={14}
-        innerClassName="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
+        className="flex min-h-0 flex-1 flex-col"
+        innerClassName="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
       >
         {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
         <header className="flex shrink-0 flex-col gap-1.5">
@@ -797,7 +797,7 @@ function RateBlock({
             value ? "text-ink" : "text-ink3",
           )}
         >
-          {value ? <AnimatedNumber value={value} format={rate} /> : "—"}
+          {value ? rate(value) : "—"}
         </span>
         {value ? (
           <span className="text-[11px] font-medium text-ink3">tok/s</span>

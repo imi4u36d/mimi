@@ -330,7 +330,9 @@ export function SpotlightCard({
           />
         </>
       ) : null}
-      <div className="relative z-10">{children}</div>
+      {/* vendor 本地改动：包装层作为 flex 项持有 z 层级而不再 position，
+          children 的 flex/尺寸类与绝对定位基准回到卡片外层（见 README）。 */}
+      <div className="z-10 flex min-h-0 flex-1 flex-col">{children}</div>
     </motion.div>
   );
 }
