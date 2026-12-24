@@ -192,25 +192,34 @@ async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
             }),
         );
     }
-    let data: Vec<Value> = rows
-        .iter()
-        .map(|row| {
-            json!({
-                "id": row.id,
-                "object": "model",
-                "created": 1767225600,
-                "owned_by": row.engine,
-                "mimi": {
-                    "engine": row.engine,
-                    "loaded": row.loaded,
-                    "active": row.active,
-                    "alias": row.alias
-                },
-                "capabilities": row.capabilities
-            })
-        })
-        .collect();
+    let data: Vec<Value> = rows.iter().map(openai_model_entry).collect();
     json_response(StatusCode::OK, json!({"object": "list", "data": data}))
+}
+
+/// An OpenAI-dialect list entry. `id` stays the canonical model name:
+/// clients key saved picks, routing rules and per-model settings by it, and
+/// magpie drops picks whose id left a re-fetched list — so the alias never
+/// replaces it. Clients that label models by a display name (magpie reads
+/// `display_name`, then `name`) get the short name here.
+fn openai_model_entry(row: &ModelEntry) -> Value {
+    let mut entry = json!({
+        "id": row.id,
+        "object": "model",
+        "created": 1767225600,
+        "owned_by": row.engine,
+        "mimi": {
+            "engine": row.engine,
+            "loaded": row.loaded,
+            "active": row.active,
+            "alias": row.alias
+        },
+        "capabilities": row.capabilities
+    });
+    if let Some(alias) = row.alias.as_deref() {
+        entry["display_name"] = json!(alias);
+        entry["name"] = json!(alias);
+    }
+    entry
 }
 
 #[derive(Debug, Clone)]
@@ -367,16 +376,7 @@ async fn model(
             }),
         )
     } else {
-        json_response(
-            StatusCode::OK,
-            json!({
-                "id": row.id,
-                "object": "model",
-                "created": 1767225600,
-                "owned_by": row.engine,
-                "capabilities": row.capabilities
-            }),
-        )
+        json_response(StatusCode::OK, openai_model_entry(row))
     }
 }
 
@@ -2150,6 +2150,28 @@ mod tests {
         assert_eq!(client_label(&headers, "gateway"), "gateway");
         headers.insert(header::USER_AGENT, "  test-client  ".parse().unwrap());
         assert_eq!(client_label(&headers, "gateway"), "test-client");
+    }
+
+    #[test]
+    fn openai_entries_show_alias_as_display_name_and_keep_canonical_id() {
+        let row = ModelEntry {
+            id: "owner/repo--build-q4".into(),
+            engine: "splash".into(),
+            capabilities: vec!["chat".into()],
+            loaded: false,
+            active: true,
+            alias: Some("short-q4".into()),
+        };
+        let entry = openai_model_entry(&row);
+        assert_eq!(entry["id"], "owner/repo--build-q4");
+        assert_eq!(entry["display_name"], "short-q4");
+        assert_eq!(entry["name"], "short-q4");
+        assert_eq!(entry["mimi"]["alias"], "short-q4");
+        let plain = ModelEntry { alias: None, ..row };
+        let plain_entry = openai_model_entry(&plain);
+        assert_eq!(plain_entry["id"], "owner/repo--build-q4");
+        assert!(plain_entry.get("display_name").is_none());
+        assert!(plain_entry.get("name").is_none());
     }
 
     #[test]
