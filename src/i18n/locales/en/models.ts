@@ -138,7 +138,6 @@ export default {
   incrementalUpdate: "Incremental update",
   verifying: "Verifying",
   updating: "Updating",
-  downloading: "Downloading",
   paused: "Paused",
   upToDate: "Up to date",
   updateDone: "Update complete",

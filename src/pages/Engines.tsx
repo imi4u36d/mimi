@@ -23,7 +23,6 @@ import {
   useClickOutside,
 } from "../components/ui";
 import { api, errorMessage, on } from "../lib/api";
-import { isImageModel } from "../lib/capabilities";
 import { bytes, displayModel, stateLabel } from "../lib/format";
 import type {
   EngineView,
@@ -79,7 +78,7 @@ export function EnginesPage() {
   const [packIndex, setPackIndex] = useState<PackIndexView | null>(null);
   const [packTasks, setPackTasks] = useState<PackTaskView[]>([]);
   const [removeTarget, setRemoveTarget] = useState<{ engine: EngineView; version: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: "stop" | "restart"; engine: EngineView } | null>(null);
+  const [confirm, setConfirm] = useState<EngineView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -192,49 +191,6 @@ export function EnginesPage() {
     }
   };
 
-  const start = async (engine: EngineView) => {
-    // Only chat/video weights are foreground engines. Image models are started
-    // by the drawing helper when `generate_images` needs them.
-    const model =
-      [engine.lastModel, ...engine.models.map((row) => row.id)].find(
-        (id) =>
-          Boolean(id) &&
-          !isImageModel(engine.models.find((row) => row.id === id)),
-      ) ?? null;
-    if (!model) {
-      if (engine.models.length === 0) {
-        toast("warning", t("engines.downloadModelFirst"));
-        openSettingsSection("models");
-      } else {
-        toast("warning", t("engines.imageOnlyNotice"));
-      }
-      return;
-    }
-    setBusy(`start:${engine.id}`);
-    try {
-      selectEngine(engine.id, model);
-      await api.startEngine(engine.id, model);
-      toast("info", t("engines.startingToast", { name: engine.name }));
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const stop = async (engine: EngineView) => {
-    setBusy(`stop:${engine.id}`);
-    try {
-      await api.stopEngine(engine.id);
-      toast("success", t("engines.stoppedToast", { name: engine.name }));
-      setConfirm(null);
-    } catch (error) {
-      toast("error", errorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const restart = async (engine: EngineView) => {
     setBusy(`restart:${engine.id}`);
     try {
@@ -340,7 +296,6 @@ export function EnginesPage() {
                 expanded={expanded === engine.id}
                 menuOpen={menuFor === engine.id}
                 menuRef={menuRef}
-                busy={busy}
                 onToggle={() =>
                   setExpanded((current) => (current === engine.id ? null : engine.id))
                 }
@@ -348,9 +303,7 @@ export function EnginesPage() {
                   setMenuFor((current) => (current === engine.id ? null : engine.id))
                 }
                 onInstall={() => openInstall(engine)}
-                onStart={() => void start(engine)}
-                onStop={() => setConfirm({ kind: "stop", engine })}
-                onRestart={() => setConfirm({ kind: "restart", engine })}
+                onRestart={() => setConfirm(engine)}
                 onSetDefault={() => void setDefault(engine)}
                 onPreset={() => void preset(engine)}
                 onUninstall={() => {
@@ -446,7 +399,7 @@ export function EnginesPage() {
       <Modal
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}
-        title={confirm?.kind === "restart" ? t("engines.restartEngineTitle") : t("engines.stopEngineTitle")}
+        title={t("engines.restartEngineTitle")}
         width={410}
         footer={
           <>
@@ -458,20 +411,15 @@ export function EnginesPage() {
               loading={Boolean(busy)}
               onClick={() => {
                 if (!confirm) return;
-                if (confirm.kind === "stop") void stop(confirm.engine);
-                else void restart(confirm.engine);
+                void restart(confirm);
               }}
             >
-              {confirm?.kind === "restart" ? t("engines.restart") : t("engines.stop")}
+              {t("engines.restart")}
             </Button>
           </>
         }
       >
-        <p className="text-[12.5px] leading-5 text-ink2">
-          {confirm?.kind === "restart"
-            ? t("engines.restartWarning")
-            : t("engines.stopWarning")}
-        </p>
+        <p className="text-[12.5px] leading-5 text-ink2">{t("engines.restartWarning")}</p>
       </Modal>
     </div>
   );
@@ -484,12 +432,9 @@ function EngineRow({
   expanded,
   menuOpen,
   menuRef,
-  busy,
   onToggle,
   onToggleMenu,
   onInstall,
-  onStart,
-  onStop,
   onRestart,
   onSetDefault,
   onPreset,
@@ -505,12 +450,9 @@ function EngineRow({
   expanded: boolean;
   menuOpen: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
-  busy: string | null;
   onToggle: () => void;
   onToggleMenu: () => void;
   onInstall: () => void;
-  onStart: () => void;
-  onStop: () => void;
   onRestart: () => void;
   onSetDefault: () => void;
   onPreset: () => void;
@@ -586,19 +528,6 @@ function EngineRow({
         <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
           {engine.installed ? (
             <>
-              <Button
-                size="xs"
-                variant="primary"
-                icon={running ? "stop" : "play"}
-                loading={
-                  busy === `start:${engine.id}` ||
-                  busy === `stop:${engine.id}` ||
-                  busy === `restart:${engine.id}`
-                }
-                onClick={running ? onStop : onStart}
-              >
-                {running ? t("engines.stop") : t("engines.start")}
-              </Button>
               <Button
                 size="xs"
                 variant={expanded ? "secondary" : "ghost"}
@@ -1196,10 +1125,8 @@ function PackSheet({
       installedPacks.set(pack.version, pack);
     }
   }
-  const latestIndex = releases[0]?.version ?? null;
   const [selected, setSelected] = useState("");
   const [starting, setStarting] = useState(false);
-  const [showMeta, setShowMeta] = useState(false);
   const active = tasks.find(
     (task) =>
       task.engine === engine?.id &&
@@ -1214,14 +1141,19 @@ function PackSheet({
       !releases.some((row) => row.version === pack.version),
   );
   // 打开面板会强制刷新索引；只有版本集合或已安装集合变化时才重置选择，
-  // 否则一次异步刷新会把用户刚点中的版本顶回去。
+  // 否则一次异步刷新会把用户刚点中的版本顶回去。重置时默认勾选当前
+  // 启用的版本；索引里没有它时退回最新一版。
   const releaseKey = releases.map((row) => row.version).join(",");
   const installedKey = Array.from(installed).sort().join(",");
 
   useEffect(() => {
     if (!engine) return;
-    const next = releases.find((row) => !installed.has(row.version));
-    setSelected(next?.version ?? releases[0]?.version ?? "");
+    const enabled = engine.installed?.version;
+    setSelected(
+      enabled && releases.some((row) => row.version === enabled)
+        ? enabled
+        : releases[0]?.version ?? "",
+    );
   }, [engine?.id, releaseKey, installedKey]);
 
   if (!engine) return null;
@@ -1266,70 +1198,6 @@ function PackSheet({
       }
     >
       <div className="space-y-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-[10px] border border-line bg-well/50 px-2.5 py-2 text-[10.5px] text-ink3">
-          <span className="inline-flex items-center gap-1.5">
-            {engine.installed ? (
-              <>
-                <span>{t("engines.installed")}</span>
-                <span className="font-mono text-[11px] font-medium text-ink">v{engine.installed.version}</span>
-                <span className="rounded-[5px] border border-line bg-surface px-1 py-px font-mono text-[9px] text-ink3">{engine.installed.source}</span>
-              </>
-            ) : (
-              <span className="text-ink2">{t("engines.notInstalled")}</span>
-            )}
-          </span>
-
-          {latestIndex ? (
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <span>{t("engines.enginePacks")}</span>
-              <span className="font-mono text-[10.5px] text-ink2">v{latestIndex}</span>
-              {engine.installed ? (
-                compareVersion(latestIndex, engine.installed.version) > 0 ? (
-                  <span className="text-accent">{t("engines.newerThanInstalled")}</span>
-                ) : (
-                  <span>{t("engines.upToDate")}</span>
-                )
-              ) : null}
-              {index?.cached ? <span>{t("engines.cachedResult")}</span> : null}
-            </span>
-          ) : null}
-
-          <span className="num inline-flex shrink-0 basis-full items-center gap-2">
-            {index?.updatedAt
-              ? `${t("engines.indexUpdated")} ${new Date(
-                  index.updatedAt * 1000,
-                ).toLocaleString(undefined, {
-                  month: "2-digit",
-                  day: "2-digit",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}`
-              : t("engines.loadingIndex")}
-            <button
-              type="button"
-              onClick={() => setShowMeta((value) => !value)}
-              className="underline decoration-dotted underline-offset-2 transition-colors hover:text-ink2"
-            >
-              {showMeta ? t("engines.hideDetails") : t("engines.details")}
-            </button>
-          </span>
-        </div>
-
-        {showMeta ? (
-          <div className="rounded-[10px] border border-line bg-well/50 px-3 py-2 text-[10px] leading-4 text-ink3">
-            <div className="flex min-w-0 items-start gap-1.5">
-              <Icon name="folder" size={11} className="mt-0.5 shrink-0" />
-              <span className="min-w-0 selectable break-all font-mono">
-                {index?.source ?? t("engines.loadingIndex")}
-              </span>
-            </div>
-            {index?.sourceNote ? (
-              <p className="mt-1 text-warn">{index.sourceNote}</p>
-            ) : null}
-            <p className="mt-1">{t("engines.archiveNote", { id: engine.id })}</p>
-          </div>
-        ) : null}
-
         {index?.error ? (
           <div className="flex items-start gap-1.5 rounded-[10px] border border-[color-mix(in_oklab,var(--warn)_30%,transparent)] bg-[color-mix(in_oklab,var(--warn)_8%,transparent)] px-3 py-2 text-[10.5px] leading-4 text-warn">
             <Icon name="warning" size={11} className="mt-0.5 shrink-0" />
