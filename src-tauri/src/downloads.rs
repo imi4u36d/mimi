@@ -1484,10 +1484,21 @@ impl DownloadManager {
             }
             let mut decision = decide_file(destination, entry, previous.get(&entry.local)).await;
             // A companion table another build of this repository already has
-            // lands as a hard link instead of a second transfer.
+            // lands as a hard link instead of a second transfer. The one-time
+            // read that verifies an inferred copy can take minutes without
+            // moving a byte: name the phase so the card reads as verifying
+            // instead of a frozen download.
             if decision.fetch && hub::is_ngram_file(&entry.remote) {
+                let verifying = local_ngram_source(&state.paths, repo, destination, entry)
+                    .is_some_and(|found| found.verify);
+                if verifying {
+                    self.set_phase(state, id, epoch, "verifying");
+                }
                 if let Some(reused) = reuse_ngram(&state.paths, repo, destination, entry).await {
                     decision = reused;
+                }
+                if verifying {
+                    self.set_phase(state, id, epoch, "");
                 }
             }
             verified_total = verified_total.saturating_add(decision.verified_bytes);
@@ -1983,6 +1994,21 @@ impl DownloadManager {
         for task in tasks {
             state.emit("download://progress", task);
         }
+    }
+
+    /// Name the phase the download card shows while a long local read runs
+    /// without moving bytes, so verifying never reads as a frozen download.
+    fn set_phase(&self, state: &Arc<crate::state::AppState>, id: &str, epoch: u64, phase: &str) {
+        {
+            let mut tasks = self.tasks.lock();
+            if let Some(runtime) = tasks.get_mut(id) {
+                if runtime.epoch == epoch {
+                    runtime.task.phase = phase.to_string();
+                    runtime.task.updated_at = now_seconds();
+                }
+            }
+        }
+        self.emit(state, id);
     }
 
     fn persist(&self) {
@@ -2732,18 +2758,27 @@ fn missing_part_name(target: &hub::GgufTarget, part: u32) -> String {
     )
 }
 
+/// A table file another install can stand in for the entry's companion.
+struct NgramReuse {
+    source: PathBuf,
+    record: ModelFileRecord,
+    /// True when the copy carries no recorded digest and must be read once
+    /// and hashed against what the Hub publishes before the link.
+    verify: bool,
+}
+
 /// Where the table for `entry` can be hard-linked from without a transfer.
 /// The manifest's own record wins when its hash or change token still matches
 /// what the Hub publishes. A folder downloaded without a manifest still
-/// offers its table-shaped files at the entry's size; one read of the file
-/// verifies them against the Hub's digest before the link — the same
-/// once-only digest the first update of an old download pays.
-async fn local_ngram_source(
+/// offers its table-shaped files at the entry's size; those carry no digest
+/// and wait for `verify_reuse_candidate`'s one read — the same once-only
+/// digest the first update of an old download pays.
+fn local_ngram_source(
     paths: &Paths,
     repo: &str,
     destination: &Path,
     entry: &PlannedFile,
-) -> Option<(PathBuf, ModelFileRecord)> {
+) -> Option<NgramReuse> {
     let self_root = destination
         .canonicalize()
         .unwrap_or_else(|_| destination.to_path_buf());
@@ -2792,7 +2827,11 @@ async fn local_ngram_source(
             if entry.bytes > 0 && metadata.len() != entry.bytes {
                 continue;
             }
-            return Some((source, record.clone()));
+            return Some(NgramReuse {
+                source,
+                record: record.clone(),
+                verify: false,
+            });
         }
         // Without a manifest record the folder's table-shaped files at the
         // entry's size are candidates; the link waits for a verified digest.
@@ -2819,45 +2858,47 @@ async fn local_ngram_source(
                 continue;
             }
             let path = file.path();
-            let verified = match (entry.sha256.as_deref(), entry.etag.as_deref()) {
-                (Some(expected), _) => {
-                    let owned = path.clone();
-                    tauri::async_runtime::spawn_blocking(move || {
-                        crate::hashing::sha256_file(&owned)
-                    })
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .is_some_and(|hash| hash.eq_ignore_ascii_case(expected))
-                }
-                (None, Some(expected)) => {
-                    let owned = path.clone();
-                    tauri::async_runtime::spawn_blocking(move || {
-                        crate::hashing::git_blob_sha1_file(&owned)
-                    })
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .is_some_and(|hash| hash == expected)
-                }
-                (None, None) => false,
-            };
-            if !verified {
-                continue;
-            }
-            return Some((
-                path,
-                ModelFileRecord {
+            // The scan stops at the candidate: the digest is the caller's
+            // job, wrapped in the phase the card shows while it reads.
+            return Some(NgramReuse {
+                source: path,
+                record: ModelFileRecord {
                     remote: entry.remote.clone(),
                     local: entry.local.clone(),
                     bytes: entry.bytes,
                     sha256: entry.sha256.clone(),
                     etag: entry.etag.clone(),
                 },
-            ));
+                verify: true,
+            });
         }
     }
     None
+}
+
+/// The one read that proves an inferred sibling copy is the table the Hub
+/// publishes today: its digest must equal the entry's SHA-256, or a blob id
+/// the change token names. A mismatch declines the link and the transfer
+/// proceeds.
+async fn verify_reuse_candidate(entry: &PlannedFile, path: &Path) -> bool {
+    let owned = path.to_path_buf();
+    match (entry.sha256.as_deref(), entry.etag.as_deref()) {
+        (Some(expected), _) => {
+            tauri::async_runtime::spawn_blocking(move || crate::hashing::sha256_file(&owned))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .is_some_and(|hash| hash.eq_ignore_ascii_case(expected))
+        }
+        (None, Some(expected)) => {
+            tauri::async_runtime::spawn_blocking(move || crate::hashing::git_blob_sha1_file(&owned))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .is_some_and(|hash| hash == expected)
+        }
+        (None, None) => false,
+    }
 }
 
 /// Materialize the companion table another build of the same repository
@@ -2873,7 +2914,12 @@ async fn reuse_ngram(
     destination: &Path,
     entry: &PlannedFile,
 ) -> Option<FileDecision> {
-    let (source, record) = local_ngram_source(paths, repo, destination, entry).await?;
+    let found = local_ngram_source(paths, repo, destination, entry)?;
+    if found.verify && !verify_reuse_candidate(entry, &found.source).await {
+        return None;
+    }
+    let source = found.source;
+    let record = found.record;
     let relative = safe_relative(&entry.local)?;
     let target = destination.join(relative);
     if target.exists() {

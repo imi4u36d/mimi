@@ -137,6 +137,7 @@ export default {
   sharedWith: "共享给 {{engines}}",
   incrementalUpdate: "增量更新",
   verifying: "校验中",
+  verifyingHint: "校验本地副本，不走网络",
   updating: "更新中",
   paused: "已暂停",
   upToDate: "已是最新",

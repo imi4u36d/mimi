@@ -137,6 +137,7 @@ export default {
   sharedWith: "Shared with {{engines}}",
   incrementalUpdate: "Incremental update",
   verifying: "Verifying",
+  verifyingHint: "Checking the local copy; no network transfer",
   updating: "Updating",
   paused: "Paused",
   upToDate: "Up to date",
