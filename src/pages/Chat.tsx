@@ -18,19 +18,18 @@ import {
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
+import { AppMark, EngineMark } from "../components/Brand";
 import { FamilyMark } from "../components/FamilyMark";
 import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
-import { Icon } from "../components/Icon";
+import { LocalImage } from "../components/LocalImage";
 import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
 import { TypedTextarea } from "../components/TypedTextarea";
 import {
-  AppMark,
   Button,
   Collapsible,
-  EngineMark,
+  Icon,
   Input,
-  LocalImage,
   Modal,
   Pill,
   PulseDot,
@@ -39,12 +38,14 @@ import {
   Spinner,
   Tag,
   Textarea,
+  copyText,
   cx,
+  toast,
   usePresence,
-} from "../components/ui";
+} from "midou";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { basicModel, copyText, duration, maskToolMarkup, stateLabel } from "../lib/format";
+import { basicModel, duration, maskToolMarkup, stateLabel } from "../lib/format";
 import type {
   ChatMessage,
   EngineView,
@@ -91,7 +92,6 @@ export function ChatPage() {
   const send = useApp((state) => state.send);
   const generateVideo = useApp((state) => state.generateVideo);
   const stop = useApp((state) => state.stop);
-  const toast = useApp((state) => state.toast);
   const draft = useApp((state) => state.composerDraft);
   const setDraft = useApp((state) => state.setComposerDraft);
   const phase = useApp((state) => state.chatPhase);
@@ -206,11 +206,11 @@ export function ChatPage() {
     void api
       .newChat(null)
       .then((next) => applyChat(next))
-      .catch((error) => toast("error", errorMessage(error)))
+      .catch((error) => toast.error(errorMessage(error)))
       .finally(() => {
         ensuringDraftRef.current = false;
       });
-  }, [chat, activeThreadId, applyChat, toast]);
+  }, [chat, activeThreadId, applyChat]);
 
   useEffect(() => {
     if (stickRef.current) scrollToBottom(scrollRef);
@@ -236,7 +236,7 @@ export function ChatPage() {
 
   const toggleVoiceMode = async () => {
     if (!voiceCapable) {
-      toast("warning", t("chat.needVoiceModel"));
+      toast.warning(t("chat.needVoiceModel"));
       return;
     }
     const next = !voiceMode;
@@ -247,7 +247,7 @@ export function ChatPage() {
       applyChat(nextChat);
     } catch (error) {
       setVoiceMode(!next);
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -294,7 +294,7 @@ export function ChatPage() {
       return;
     }
     if (!engine || !model) {
-      toast("warning", t("chat.needModel"));
+      toast.warning(t("chat.needModel"));
       return;
     }
     const activeRuntime = engines.find((row) => row.active)?.runtime;
@@ -365,7 +365,7 @@ export function ChatPage() {
         setImages((current) => [...current, ...picked].slice(0, MAX_ATTACHMENTS));
       }
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -387,7 +387,7 @@ export function ChatPage() {
     event.preventDefault();
     const slots = MAX_ATTACHMENTS - images.length;
     if (slots <= 0) {
-      toast("warning", t("chat.maxImages", { count: MAX_ATTACHMENTS }));
+      toast.warning(t("chat.maxImages", { count: MAX_ATTACHMENTS }));
       return;
     }
     try {
@@ -400,7 +400,7 @@ export function ChatPage() {
         setImages((current) => [...current, ...saved].slice(0, MAX_ATTACHMENTS));
       }
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -408,7 +408,7 @@ export function ChatPage() {
   /// 按键后等一小会儿，如果没有任何 paste 事件，就直接读系统剪贴板。
   const pasteFromClipboard = async () => {
     if (images.length >= MAX_ATTACHMENTS) {
-      toast("warning", t("chat.maxImages", { count: MAX_ATTACHMENTS }));
+      toast.warning(t("chat.maxImages", { count: MAX_ATTACHMENTS }));
       return;
     }
     try {
@@ -418,7 +418,7 @@ export function ChatPage() {
         current.length >= MAX_ATTACHMENTS ? current : [...current, path],
       );
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -627,6 +627,7 @@ export function ChatPage() {
         onClose={() => setSwitchPrompt(null)}
         title={t("chat.confirmSwitch")}
         width={430}
+        closeLabel={t("common.close")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setSwitchPrompt(null)}>
@@ -1124,7 +1125,6 @@ function ReasoningRow({
 
 function MessageMedia({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const paths = message.imagePaths.length
     ? message.imagePaths
     : message.imagePath
@@ -1135,7 +1135,7 @@ function MessageMedia({ message }: { message: ChatMessage }) {
   const sticker = (message.imageNote ?? "").startsWith("表情包");
   if (!paths.length && !message.videoPath) return null;
   const open = (path: string) => {
-    void api.openPath(path).catch((error) => toast("error", errorMessage(error)));
+    void api.openPath(path).catch((error) => toast.error(errorMessage(error)));
   };
   return (
     <div className="mb-2">
@@ -1223,7 +1223,6 @@ function MessageMedia({ message }: { message: ChatMessage }) {
 /// policy.
 function AudioBubble({ path, note }: { path: string; note?: string | null }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const playback = useApp((state) => state.speechPlayback);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState(0);
@@ -1242,7 +1241,7 @@ function AudioBubble({ path, note }: { path: string; note?: string | null }) {
       }
     } catch (error) {
       setFailed(true);
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1483,7 +1482,6 @@ function CopyButtonIcon({ text, label }: { text: string; label: string }) {
 /// playback.
 function SpeakButton({ text }: { text: string }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const playback = useApp((state) => state.speechPlayback);
   const [busy, setBusy] = useState(false);
   const [path, setPath] = useState<string | null>(null);
@@ -1503,7 +1501,7 @@ function SpeakButton({ text }: { text: string }) {
         await api.playSpeech(next);
       }
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1709,7 +1707,7 @@ function Composer({
             title={images.length >= MAX_ATTACHMENTS ? t("chat.maxImages", { count: MAX_ATTACHMENTS }) : t("chat.addImages")}
             className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-ink2 transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink disabled:pointer-events-none disabled:opacity-35 tactile"
           >
-            <Icon name="plus" size={15} strokeWidth={1.8} />
+            <Icon name="plus" size={15} />
           </button>
           {videoCapable ? (
             <button
@@ -1776,7 +1774,6 @@ function Composer({
               <Icon
                 name="arrowUp"
                 size={14.5}
-                strokeWidth={2.2}
                 className={cx(
                   "relative transition-[color,transform] ease-[var(--ease-spring)]",
                   canSend
@@ -1838,6 +1835,7 @@ function ParamsModal({
       onClose={onClose}
       title={t("chat.generationParams")}
       width={520}
+      closeLabel={t("common.close")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

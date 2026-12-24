@@ -13,7 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
-import { cx, shortModel } from "../lib/format";
+import { shortModel } from "../lib/format";
 import {
   THINKING_LEVELS,
   THINKING_MAX_INDEX,
@@ -23,9 +23,15 @@ import {
   thinkingLevelToSettings,
 } from "../lib/thinking";
 import type { EngineView, ModelRow, Settings } from "../lib/types";
-import { Icon } from "./Icon";
-import { SwitcherList } from "./SwitcherList";
-import { EngineMark, useClickOutside, useOverlayEscape, usePresence } from "./ui";
+import {
+  Icon,
+  SwitcherList,
+  cx,
+  useClickOutside,
+  useOverlayEscape,
+  usePresence,
+} from "midou";
+import { EngineMark } from "./Brand";
 import "./ModelThinkingPicker.css";
 
 const EDGE_PAD = 13;
@@ -950,7 +956,7 @@ export function ModelThinkingPicker({
                     <MorphLayers items={modelMorphItems} value={modelText} center />
                   </span>
                   <span className="cmp-header-chevron">
-                    <Icon name="chevronRight" size={10} strokeWidth={1.5} />
+                    <Icon name="chevronRight" size={10} />
                   </span>
                 </span>
               </button>
@@ -1060,7 +1066,7 @@ export function ModelThinkingPicker({
             >
               <div className="cmp-list-toolbar">
                 <label className="cmp-search">
-                  <Icon name="search" size={14} strokeWidth={1.55} />
+                  <Icon name="search" size={14} />
                   <input
                     ref={searchRef}
                     type="search"
@@ -1082,7 +1088,7 @@ export function ModelThinkingPicker({
                     onOpenParams();
                   }}
                 >
-                  <Icon name="sliders" size={16} strokeWidth={1.5} />
+                  <Icon name="sliders" size={16} />
                 </button>
               </div>
               <div ref={modelListRef} onKeyDown={handleModelListKeyDown}>

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { SparkPoint } from "../components/Sparkline";
+import type { RateSample } from "./types";
 import { dateKey } from "./format";
 import i18n from "../i18n";
 import type { UsageDay } from "./types";
@@ -58,11 +58,11 @@ export function emaStep(
  * timestamp matches the previous reading.
  */
 export function appendSeriesPoint(
-  points: SparkPoint[],
+  points: RateSample[],
   at: number,
   tps: number,
   windowSeconds = 60,
-): SparkPoint[] {
+): RateSample[] {
   if (!Number.isFinite(tps) || tps < 0) return points;
   const cutoff = at - (windowSeconds + 5);
   const last = points[points.length - 1];

@@ -6,23 +6,24 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
-import { SwitcherList } from "../components/SwitcherList";
+import { EngineMark } from "../components/Brand";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
-import { Icon } from "../components/Icon";
 import {
   Button,
   CopyButton,
-  EngineMark,
+  copyText,
+  cx,
+  Icon,
   IconButton,
   Modal,
   PulseDot,
   Segmented,
-} from "../components/ui";
+  SwitcherList,
+  toast,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import {
   bytes,
-  copyText,
-  cx,
   dateKey,
   displayModel,
   duration,
@@ -84,7 +85,6 @@ export function OverviewPage() {
   const openSettingsSection = useApp((state) => state.openSettingsSection);
   const switchModel = useApp((state) => state.switchModel);
   const switchingModel = useApp((state) => state.switchingModel);
-  const toast = useApp((state) => state.toast);
 
   const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
   const [metricsAtMs, setMetricsAtMs] = useState<number>(() => Date.now());
@@ -470,9 +470,9 @@ export function OverviewPage() {
     setPowerBusy(true);
     try {
       await api.startEngine(engine.id, model);
-      toast("info", t("overview.engineStarting", { name: engine.name }));
+      toast.info(t("overview.engineStarting", { name: engine.name }));
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setPowerBusy(false);
     }
@@ -488,10 +488,10 @@ export function OverviewPage() {
       const payload = (await response.json()) as { data?: unknown[] };
       const elapsed = Math.max(1, Math.round(performance.now() - started));
       setGatewayLatencyMs(elapsed);
-      toast("success", t("overview.gatewayOk", { count: payload.data?.length ?? 0, ms: elapsed }));
+      toast.success(t("overview.gatewayOk", { count: payload.data?.length ?? 0, ms: elapsed }));
     } catch (error) {
       setGatewayLatencyMs(null);
-      toast("error", t("overview.gatewayFail", { error: errorMessage(error) }));
+      toast.error(t("overview.gatewayFail", { error: errorMessage(error) }));
     } finally {
       setTestingGateway(false);
     }
@@ -1497,7 +1497,6 @@ function DoneRequestRow({
   animate?: boolean;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const [copied, setCopied] = useState(false);
   const tint = dialectTint(row.dialect);
   const ttftText = row.ttftMs ? `${Math.round(row.ttftMs)} ms` : "—";
@@ -1519,7 +1518,7 @@ function DoneRequestRow({
         void copyText(summary).then((ok) => {
           if (ok) {
             setCopied(true);
-            toast("success", t("overview.summaryCopied"));
+            toast.success(t("overview.summaryCopied"));
             window.setTimeout(() => setCopied(false), 1400);
           }
         });
@@ -1647,7 +1646,6 @@ function EndpointSection({
 
 function EndpointRow({ name, url }: { name: string; url: string }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -1656,7 +1654,7 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
         void copyText(url).then((ok) => {
           if (ok) {
             setCopied(true);
-            toast("success", t("overview.endpointCopied"));
+            toast.success(t("overview.endpointCopied"));
             window.setTimeout(() => setCopied(false), 1400);
           }
         });
@@ -1865,7 +1863,13 @@ export ANTHROPIC_API_KEY="local"
 claude --model "${model}"`;
   const code = tab === "curl" ? curl : tab === "python" ? python : claudeCode;
   return (
-    <Modal open={open} onClose={onClose} title={t("overview.snippetTitle")} width={640}>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("overview.snippetTitle")}
+      width={640}
+      closeLabel={t("common.close")}
+    >
       <div className="space-y-3">
         <Segmented
           size="sm"
@@ -1882,7 +1886,12 @@ claude --model "${model}"`;
             <span className="font-mono text-[10px] text-ink3">
               {tab === "python" ? "python" : "shell"}
             </span>
-            <CopyButton text={code} label={t("overview.copy")} size="sm" />
+            <CopyButton
+              text={code}
+              label={t("overview.copy")}
+              copiedLabel={t("common.copied")}
+              size="sm"
+            />
           </div>
           <pre className="selectable max-h-[320px] overflow-auto p-3 font-mono text-[11px] leading-5 text-ink">
             {code}

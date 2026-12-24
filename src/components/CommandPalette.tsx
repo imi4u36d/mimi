@@ -4,13 +4,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  copyText,
+  cx,
+  Icon,
+  Pill,
+  toast,
+  useOverlayEscape,
+  usePresence,
+  type IconName,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
-import { copyText, cx, shortModel } from "../lib/format";
+import { shortModel } from "../lib/format";
 import type { EngineView, ModelRow, PageId } from "../lib/types";
 import { useApp } from "../store";
-import { Icon, type IconName } from "./Icon";
-import { EngineMark, Pill, useOverlayEscape, usePresence } from "./ui";
+import { EngineMark } from "./Brand";
 
 interface PaletteItem {
   id: string;
@@ -69,7 +78,6 @@ export function CommandPalette() {
   const settingsSection = useApp((state) => state.settingsSection);
   const updateSettings = useApp((state) => state.updateSettings);
   const startNewChat = useApp((state) => state.startNewChat);
-  const toast = useApp((state) => state.toast);
 
   const { mounted, state } = usePresence(open, 160);
   const [query, setQuery] = useState("");
@@ -169,7 +177,7 @@ export function CommandPalette() {
         icon: "copy",
         run: async () => {
           if (await copyText(gatewayBase)) {
-            toast("success", t("palette.gatewayCopied"));
+            toast.success(t("palette.gatewayCopied"));
           }
         },
       },
@@ -193,13 +201,13 @@ export function CommandPalette() {
                 powerTarget.id,
                 powerTarget.lastModel ?? powerTarget.runtime.model ?? null,
               );
-              toast("info", t("palette.engineStarting", { name: powerTarget.name }));
+              toast.info(t("palette.engineStarting", { name: powerTarget.name }));
             } else {
               await api.stopEngine(powerTarget.id);
-              toast("success", t("palette.engineStopped", { name: powerTarget.name }));
+              toast.success(t("palette.engineStopped", { name: powerTarget.name }));
             }
           } catch (error) {
-            toast("error", errorMessage(error));
+            toast.error(errorMessage(error));
           }
         },
       });
@@ -224,7 +232,7 @@ export function CommandPalette() {
         active,
         run: async () => {
           await updateSettings({ appearance: mode.id });
-          toast("success", t("palette.appearanceSwitched"));
+          toast.success(t("palette.appearanceSwitched"));
         },
       });
     }

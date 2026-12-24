@@ -4,10 +4,24 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../components/Icon";
-import { Button, Empty, IconButton, Modal, PanelToolbar, PulseDot, SearchInput, Segmented, Select, cx, usePresence } from "../components/ui";
+import {
+  Button,
+  Empty,
+  Icon,
+  IconButton,
+  Modal,
+  PulseDot,
+  SearchInput,
+  Segmented,
+  Select,
+  Toolbar,
+  cx,
+  copyText,
+  toast,
+  usePresence,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
-import { clock, copyText } from "../lib/format";
+import { clock } from "../lib/format";
 import type { LogLine } from "../lib/types";
 import { useApp } from "../store";
 
@@ -37,7 +51,6 @@ const sourceColors: Record<string, string> = {
 export function LogsPage() {
   const { t } = useTranslation();
   const logs = useApp((state) => state.logs);
-  const toast = useApp((state) => state.toast);
   const logsDir = useApp((state) => state.snapshot?.logsDir) ?? "~/Library/Logs/MIMI";
   const paused = useApp((state) => state.logsPaused);
   const setPaused = useApp((state) => state.setLogsPaused);
@@ -109,9 +122,9 @@ export function LogsPage() {
     try {
       await api.clearLogs(source === "all" ? null : source);
       setClearOpen(false);
-      toast("success", t("logs.cleared"));
+      toast.success(t("logs.cleared"));
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -125,10 +138,41 @@ export function LogsPage() {
   const jumpTop = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col gap-4 px-1 pb-4 pt-0.5">
-      <PanelToolbar
-        className="shrink-0"
-        actions={
+    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col px-1 pb-4 pt-0.5">
+      <Toolbar
+        left={
+          <>
+            <Segmented
+              size="sm"
+              value={level}
+              onChange={setLevel}
+              options={[
+                { value: "all", label: t("logs.levelAll", { count: counts.all }) },
+                { value: "info", label: t("logs.levelInfo", { count: counts.info }) },
+                { value: "warning", label: t("logs.levelWarning", { count: counts.warning }) },
+                { value: "error", label: t("logs.levelError", { count: counts.error }) },
+              ]}
+            />
+            <Select
+              size="sm"
+              icon="logs"
+              value={source}
+              options={sourceOptions}
+              onChange={setSource}
+              placeholder={t("common.selectPlaceholder")}
+              menuWidth={172}
+            />
+            <SearchInput
+              size="sm"
+              value={query}
+              onChange={setQuery}
+              placeholder={t("logs.searchPlaceholder")}
+              clearLabel={t("common.clearSearch")}
+              containerClassName="min-w-0 flex-1"
+            />
+          </>
+        }
+        right={
           <>
             <IconButton
               size="iconMd"
@@ -137,7 +181,7 @@ export function LogsPage() {
               label={t("logs.copyDirPath")}
               onClick={() => {
                 void copyText(logsDir).then((ok) => {
-                  if (ok) toast("success", t("logs.dirCopied"));
+                  if (ok) toast.success(t("logs.dirCopied"));
                 });
               }}
             />
@@ -154,36 +198,9 @@ export function LogsPage() {
             </Button>
           </>
         }
-      >
-        <Segmented
-          size="sm"
-          value={level}
-          onChange={setLevel}
-          options={[
-            { value: "all", label: t("logs.levelAll", { count: counts.all }) },
-            { value: "info", label: t("logs.levelInfo", { count: counts.info }) },
-            { value: "warning", label: t("logs.levelWarning", { count: counts.warning }) },
-            { value: "error", label: t("logs.levelError", { count: counts.error }) },
-          ]}
-        />
-        <Select
-          size="sm"
-          icon="logs"
-          value={source}
-          options={sourceOptions}
-          onChange={setSource}
-          menuWidth={172}
-        />
-        <SearchInput
-          size="sm"
-          value={query}
-          onChange={setQuery}
-          placeholder={t("logs.searchPlaceholder")}
-          containerClassName="min-w-0 flex-1"
-        />
-      </PanelToolbar>
+      />
 
-      <div className="settings-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
+      <div className="settings-card relative mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
         <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">
           <div className="flex items-center gap-2">
             <PulseDot
@@ -255,6 +272,7 @@ export function LogsPage() {
         open={clearOpen}
         onClose={() => setClearOpen(false)}
         title={t("logs.clearLogs")}
+        closeLabel={t("common.close")}
         width={400}
         footer={
           <>

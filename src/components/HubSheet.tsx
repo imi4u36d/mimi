@@ -4,11 +4,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "./Icon";
 import { FamilyMark } from "./FamilyMark";
+import { EngineMark } from "./Brand";
 import {
   Button,
-  EngineMark,
+  Icon,
   Modal,
   Pill,
   SearchInput,
@@ -17,7 +17,8 @@ import {
   Switch,
   Tag,
   cx,
-} from "./ui";
+  toast,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import { bytes, relativeTime } from "../lib/format";
 import type {
@@ -51,7 +52,6 @@ export function HubSheet({
   const selectedEngineId = useApp((state) => state.selectedEngine);
   const updateSettings = useApp((state) => state.updateSettings);
   const openSettingsSection = useApp((state) => state.openSettingsSection);
-  const toast = useApp((state) => state.toast);
 
   const [query, setQuery] = useState("");
   const initialSource = ((): DownloadSource => {
@@ -249,7 +249,7 @@ export function HubSheet({
       );
     } catch (error) {
       if (seq !== repoSeqRef.current) return;
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       if (seq === repoSeqRef.current) setRepoLoading(false);
     }
@@ -327,8 +327,7 @@ export function HubSheet({
           source,
           installedRepo,
         );
-        toast(
-          "info",
+        toast.info(
           installedRepo
             ? t("models.draftUpdateCheck", { repo: selectedRepo.id })
             : t("models.draftInstall", { repo: selectedRepo.id }),
@@ -336,18 +335,18 @@ export function HubSheet({
         setSelectedRepo(null);
         onClose();
       } catch (error) {
-        toast("error", errorMessage(error));
+        toast.error(errorMessage(error));
       } finally {
         setStarting(false);
       }
       return;
     }
     if (!sharedMode && !targetEngine) {
-      toast("warning", t("models.needEngineRuntime"));
+      toast.warning(t("models.needEngineRuntime"));
       return;
     }
     if (sharedMode && sharedTargets.length === 0) {
-      toast("warning", t("models.sharedNeedEngine"));
+      toast.warning(t("models.sharedNeedEngine"));
       return;
     }
     setStarting(true);
@@ -361,8 +360,7 @@ export function HubSheet({
           source,
           installedRepo,
         );
-        toast(
-          "info",
+        toast.info(
           installedRepo
             ? t("models.updateCheckStart", { repo: selectedRepo.id })
             : t("models.sharedDownloadStart", { repo: selectedRepo.id, count: sharedTargets.length }),
@@ -376,8 +374,7 @@ export function HubSheet({
           source,
           installedRepo,
         );
-        toast(
-          "info",
+        toast.info(
           installedRepo
             ? t("models.updateCheckStart", { repo: selectedRepo.id })
             : t("models.downloadStart", { repo: selectedRepo.id }),
@@ -386,7 +383,7 @@ export function HubSheet({
       setSelectedRepo(null);
       onClose();
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setStarting(false);
     }
@@ -416,6 +413,7 @@ export function HubSheet({
       open={open}
       onClose={onClose}
       title={t("models.modelHub")}
+      closeLabel={t("common.close")}
       width={920}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -524,7 +522,7 @@ export function HubSheet({
                         variant === row.id ? "border-accent bg-accent text-on-accent" : "border-line-strong",
                       )}
                     >
-                      {variant === row.id ? <Icon name="check" size={8} strokeWidth={3} /> : null}
+                      {variant === row.id ? <Icon name="check" size={8} /> : null}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
                       {row.label}
@@ -589,7 +587,7 @@ export function HubSheet({
                       )}
                     >
                       {companion === "" ? (
-                        <Icon name="check" size={8} strokeWidth={3} />
+                        <Icon name="check" size={8} />
                       ) : null}
                     </span>
                     <span className="flex-1 text-[11px] text-ink">{t("models.noCompanion")}</span>
@@ -616,7 +614,7 @@ export function HubSheet({
                       )}
                     >
                       {companion === option.id ? (
-                        <Icon name="check" size={8} strokeWidth={3} />
+                        <Icon name="check" size={8} />
                       ) : null}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
@@ -720,7 +718,7 @@ export function HubSheet({
                           <EngineMark engine={engine.id} accent={engine.accent} size={16} />
                           {engine.name}
                           {sharedMode && selected ? (
-                            <Icon name="check" size={10} strokeWidth={3} className="text-accent" />
+                            <Icon name="check" size={10} className="text-accent" />
                           ) : null}
                         </button>
                       );
@@ -788,6 +786,7 @@ export function HubSheet({
                   ? t("models.searchPlaceholderModelScope")
                   : t("models.searchPlaceholderHf")
               }
+              clearLabel={t("common.clearSearch")}
               containerClassName="min-w-[240px] flex-1"
             />
             <Segmented

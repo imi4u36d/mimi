@@ -15,20 +15,19 @@ import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import { FamilyMark } from "../components/FamilyMark";
 import { HubSheet } from "../components/HubSheet";
-import { Icon } from "../components/Icon";
+import { EngineMark } from "../components/Brand";
 import {
   Button,
   Collapsible,
   Empty,
-  EngineMark,
   Field,
+  Icon,
   IconButton,
   Input,
   MarqueeText,
   MenuDivider,
   MenuItem,
   Modal,
-  PanelToolbar,
   Pill,
   Progress,
   SearchInput,
@@ -37,11 +36,14 @@ import {
   Spinner,
   Switch,
   Tag,
+  Toolbar,
+  copyText,
   cx,
-} from "../components/ui";
+  toast,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import { isSpeechModel } from "../lib/capabilities";
-import { bytes, copyText, displayModel, eta, relativeTime, shortModel } from "../lib/format";
+import { bytes, displayModel, eta, relativeTime, shortModel } from "../lib/format";
 import type {
   DownloadSource,
   DownloadTask,
@@ -98,7 +100,6 @@ export function ModelsPage() {
   const selectedEngineId = useApp((state) => state.selectedEngine);
   const selectEngine = useApp((state) => state.selectEngine);
   const openSettingsSection = useApp((state) => state.openSettingsSection);
-  const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
   const modelSquareOpen = useApp((state) => state.modelSquareOpen);
   const setModelSquareOpen = useApp((state) => state.setModelSquareOpen);
@@ -199,19 +200,16 @@ export function ModelsPage() {
     // records the default for generate_images. The chat model, its resident
     // weights and the composer selection all stay untouched.
     if (isSpeechModel(model)) {
-      toast(
-        "info",
-        t("models.speechModelToast", { model: shortModel(model.id) }),
-      );
+      toast.info(t("models.speechModelToast", { model: shortModel(model.id) }));
       return;
     }
     if (model.capabilities.includes("image")) {
       setBusy(`use:${engine.id}:${model.id}`);
       try {
         await api.setImageModel(engine.id, model.id);
-        toast("info", t("models.imageModelToast", { model: shortModel(model.id) }));
+        toast.info(t("models.imageModelToast", { model: shortModel(model.id) }));
       } catch (error) {
-        toast("error", errorMessage(error));
+        toast.error(errorMessage(error));
       } finally {
         setBusy(null);
       }
@@ -231,9 +229,9 @@ export function ModelsPage() {
     setBusy(`use:${engine.id}:${model.id}`);
     try {
       await api.startEngine(engine.id, model.id);
-      toast("info", t("models.engineLoadingModel", { engine: engine.name, model: shortModel(model.id) }));
+      toast.info(t("models.engineLoadingModel", { engine: engine.name, model: shortModel(model.id) }));
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(null);
     }
@@ -245,17 +243,17 @@ export function ModelsPage() {
     // the resident weights would cut the reply short.
     if (Object.keys(useApp.getState().streaming).length > 0) {
       setSwitchTarget(null);
-      toast("warning", t("app.stopBeforeSwitch"));
+      toast.warning(t("app.stopBeforeSwitch"));
       return;
     }
     setBusy("switch");
     try {
       await api.switchModel(switchTarget.engine.id, switchTarget.model.id);
       selectEngine(switchTarget.engine.id, switchTarget.model.id);
-      toast("success", t("models.switchedTo", { model: shortModel(switchTarget.model.id) }));
+      toast.success(t("models.switchedTo", { model: shortModel(switchTarget.model.id) }));
       setSwitchTarget(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(null);
     }
@@ -267,15 +265,15 @@ export function ModelsPage() {
     try {
       if (deleteTarget.model.shared) {
         await api.deleteSharedModel(deleteTarget.model.id);
-        toast("success", t("models.sharedDeleted"));
+        toast.success(t("models.sharedDeleted"));
       } else {
         await api.deleteModel(deleteTarget.engine.id, deleteTarget.model.id);
-        toast("success", t("models.weightsDeleted"));
+        toast.success(t("models.weightsDeleted"));
       }
       setDeleteTarget(null);
       await refresh();
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(null);
     }
@@ -294,8 +292,71 @@ export function ModelsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
-        <PanelToolbar
-          actions={
+        <Toolbar
+          left={
+            <nav>
+              <Segmented
+                value={scope}
+                size="sm"
+                className="min-w-0 flex-wrap"
+                onChange={setScope}
+                options={[
+                  {
+                    value: "all",
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Icon name="models" size={13} />
+                        <span>{t("models.all")}</span>
+                        <span
+                          className={cx(
+                            "num font-mono text-[10.5px]",
+                            scope === "all" ? "text-accent" : "text-ink3",
+                          )}
+                        >
+                          {totalModels}
+                        </span>
+                      </span>
+                    ),
+                  },
+                  ...engines.map((engine) => {
+                    const active = scope === engine.id;
+                    const running =
+                      engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
+                    return {
+                      value: engine.id,
+                      disabled: !engine.installed,
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <EngineMark engine={engine.id} accent={engine.accent} size={14} />
+                          <span>{engine.name}</span>
+                          {engine.installed ? (
+                            <span
+                              className={cx(
+                                "num font-mono text-[10.5px]",
+                                active ? "text-accent" : "text-ink3",
+                              )}
+                            >
+                              {engine.models.length}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-ink3">{t("models.notInstalled")}</span>
+                          )}
+                          {running ? (
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: "var(--good)" }}
+                              title={t("models.engineRunning")}
+                            />
+                          ) : null}
+                        </span>
+                      ),
+                    };
+                  }),
+                ]}
+              />
+            </nav>
+          }
+          right={
             <>
               {downloads.length ? (
                 <Button
@@ -326,69 +387,7 @@ export function ModelsPage() {
               />
             </>
           }
-        >
-          <nav>
-            <Segmented
-              value={scope}
-              size="sm"
-              className="min-w-0 flex-wrap"
-              onChange={setScope}
-              options={[
-                {
-                  value: "all",
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Icon name="models" size={13} />
-                      <span>{t("models.all")}</span>
-                      <span
-                        className={cx(
-                          "num font-mono text-[10.5px]",
-                          scope === "all" ? "text-accent" : "text-ink3",
-                        )}
-                      >
-                        {totalModels}
-                      </span>
-                    </span>
-                  ),
-                },
-                ...engines.map((engine) => {
-                  const active = scope === engine.id;
-                  const running =
-                    engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
-                  return {
-                    value: engine.id,
-                    disabled: !engine.installed,
-                    label: (
-                      <span className="inline-flex items-center gap-1.5">
-                        <EngineMark engine={engine.id} accent={engine.accent} size={14} />
-                        <span>{engine.name}</span>
-                        {engine.installed ? (
-                          <span
-                            className={cx(
-                              "num font-mono text-[10.5px]",
-                              active ? "text-accent" : "text-ink3",
-                            )}
-                          >
-                            {engine.models.length}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-ink3">{t("models.notInstalled")}</span>
-                        )}
-                        {running ? (
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: "var(--good)" }}
-                            title={t("models.engineRunning")}
-                          />
-                        ) : null}
-                      </span>
-                    ),
-                  };
-                }),
-              ]}
-            />
-          </nav>
-        </PanelToolbar>
+        />
 
         {installed.length === 0 ? (
           <Empty
@@ -411,6 +410,7 @@ export function ModelsPage() {
                 value={query}
                 onChange={setQuery}
                 placeholder={t("models.searchModels")}
+                clearLabel={t("common.clearSearch")}
                 containerClassName="w-[200px]"
               />
               <Select
@@ -544,14 +544,14 @@ export function ModelsPage() {
                 source,
                 true,
               );
-              toast("info", t("models.manualSharedStart", { repo, count: targets.length }));
+              toast.info(t("models.manualSharedStart", { repo, count: targets.length }));
             } else {
               await api.downloadModel(targets[0], repo, variant || null, null, source, true);
-              toast("info", t("models.manualStart", { repo }));
+              toast.info(t("models.manualStart", { repo }));
             }
             setManualOpen(false);
           } catch (error) {
-            toast("error", errorMessage(error));
+            toast.error(errorMessage(error));
           }
         }}
       />
@@ -560,6 +560,7 @@ export function ModelsPage() {
         open={downloadsOpen}
         onClose={() => setDownloadsOpen(false)}
         title={t("models.downloadCenter")}
+        closeLabel={t("common.close")}
         width={480}
       >
         <div className="space-y-2">
@@ -592,6 +593,7 @@ export function ModelsPage() {
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title={deleteTarget?.model.shared ? t("models.deleteSharedTitle") : t("models.deleteWeightsTitle")}
+        closeLabel={t("common.close")}
         width={440}
         footer={
           <>
@@ -625,6 +627,7 @@ export function ModelsPage() {
         open={Boolean(switchTarget)}
         onClose={() => setSwitchTarget(null)}
         title={t("models.switchModelTitle")}
+        closeLabel={t("common.close")}
         width={420}
         footer={
           <>
@@ -776,7 +779,6 @@ function ModelDetail({
   onDraft?: () => void;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const { engine, model } = pair;
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{
@@ -806,7 +808,11 @@ function ModelDetail({
 
   const copyId = async () => {
     const ok = await copyText(model.id);
-    toast(ok ? "success" : "error", ok ? t("models.idCopied") : t("models.copyFailed"));
+    if (ok) {
+      toast.success(t("models.idCopied"));
+    } else {
+      toast.error(t("models.copyFailed"));
+    }
   };
 
   return (
@@ -981,7 +987,6 @@ function ModelSettingsModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
   const engine = target?.engine ?? null;
   const model = target?.model ?? null;
@@ -1122,35 +1127,35 @@ function ModelSettingsModal({
           applyOmlxResult(result);
           // Saving is not applying. A speculative setting needs the model reloaded,
           // and a busy engine defers that; say which of those happened.
-          toast(
-            result.reloadDeferred ? "warning" : "success",
-            result.reloadDeferred
-              ? t("models.settingsSavedBusy")
-              : result.requiresReload
+          if (result.reloadDeferred) {
+            toast.warning(t("models.settingsSavedBusy"));
+          } else {
+            toast.success(
+              result.requiresReload
                 ? result.autoReloaded
                   ? t("models.settingsReloaded")
                   : t("models.settingsUnloaded")
                 : t("models.settingsSaved"),
-          );
+            );
+          }
         }
       } else if (settingsChanged) {
         const next = await api.updateModelSettings(engine.id, model.id, changed);
         setFields(next);
-        toast(
-          "success",
+        toast.success(
           engine.id === "mlx-serve"
             ? t("models.settingsSavedOnLoad")
             : t("models.settingsSavedOnRestart"),
         );
       }
       if (aliasDirty && !settingsChanged) {
-        toast("success", t("models.aliasSaved"));
+        toast.success(t("models.aliasSaved"));
       }
       setDraft({});
       setAliasDraft(undefined);
       void refresh();
     } catch (reason) {
-      toast("error", errorMessage(reason));
+      toast.error(errorMessage(reason));
     } finally {
       setSaving(false);
     }
@@ -1168,10 +1173,10 @@ function ModelSettingsModal({
         setFields(next);
       }
       setDraft({});
-      toast("success", t("models.defaultsRestored"));
+      toast.success(t("models.defaultsRestored"));
       void refresh();
     } catch (reason) {
-      toast("error", errorMessage(reason));
+      toast.error(errorMessage(reason));
     } finally {
       setSaving(false);
     }
@@ -1188,6 +1193,7 @@ function ModelSettingsModal({
       open={Boolean(target)}
       onClose={close}
       title={t("models.modelSettings")}
+      closeLabel={t("common.close")}
       width={560}
       footer={
         <>
@@ -1737,7 +1743,6 @@ function DraftBindingModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
   const [options, setOptions] = useState<DraftOptions | null>(null);
   const [choice, setChoice] = useState("auto");
@@ -1783,8 +1788,7 @@ function DraftBindingModal({
       const running =
         target.engine.runtime.state !== "stopped" &&
         target.engine.runtime.model === target.model.id;
-      toast(
-        "success",
+      toast.success(
         running
           ? t("models.draftSavedRunning")
           : t("models.draftSaved"),
@@ -1792,7 +1796,7 @@ function DraftBindingModal({
       await refresh();
       onClose();
     } catch (reason) {
-      toast("error", errorMessage(reason));
+      toast.error(errorMessage(reason));
     } finally {
       setSaving(false);
     }
@@ -1804,6 +1808,7 @@ function DraftBindingModal({
       open={Boolean(target)}
       onClose={onClose}
       title={t("models.dflashDraftHead")}
+      closeLabel={t("common.close")}
       width={540}
       footer={
         <>
@@ -1938,7 +1943,7 @@ function DraftChoiceRow({
           selected ? "border-accent bg-accent text-on-accent" : "border-line-strong",
         )}
       >
-        {selected ? <Icon name="check" size={8} strokeWidth={3} /> : null}
+        {selected ? <Icon name="check" size={8} /> : null}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[11.5px] font-medium text-ink">{title}</span>
@@ -2010,6 +2015,7 @@ function CustomDownloadModal({
       open={open}
       onClose={onClose}
       title={t("models.manualRepoTitle")}
+      closeLabel={t("common.close")}
       width={520}
       footer={
         <>
@@ -2101,7 +2107,7 @@ function CustomDownloadModal({
                     <EngineMark engine={row.id} accent={row.accent} size={16} />
                     {row.name}
                     {selected ? (
-                      <Icon name="check" size={10} strokeWidth={3} className="text-accent" />
+                      <Icon name="check" size={10} className="text-accent" />
                     ) : null}
                   </button>
                 );

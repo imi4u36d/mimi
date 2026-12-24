@@ -5,17 +5,18 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../components/Icon";
 import {
   Button,
   Empty,
+  Icon,
   IconButton,
-  LocalImage,
   Modal,
-  PanelToolbar,
   Segmented,
+  Toolbar,
   cx,
-} from "../components/ui";
+  toast,
+} from "midou";
+import { LocalImage } from "../components/LocalImage";
 import { api, errorMessage } from "../lib/api";
 import { shortModel } from "../lib/format";
 import { useApp } from "../store";
@@ -33,7 +34,6 @@ export function GalleryPage() {
   const { t } = useTranslation();
   // 只订阅对话：日志 / 引擎状态推送不会让整面画廊重渲染。
   const threads = useApp((state) => state.snapshot?.chat.threads);
-  const toast = useApp((state) => state.toast);
   const setPage = useApp((state) => state.setPage);
   const refresh = useApp((state) => state.refresh);
   const supportDir = useApp((state) => state.snapshot?.supportDir);
@@ -82,7 +82,7 @@ export function GalleryPage() {
   // A missing file is a per-item failure, not a reason to lose the page: the
   // boot script swaps the whole UI out for any unhandled rejection.
   const reveal = (path: string) => {
-    void api.revealPath(path).catch((error) => toast("error", errorMessage(error)));
+    void api.revealPath(path).catch((error) => toast.error(errorMessage(error)));
   };
 
   const hasImages = items.some((item) => item.kind === "image");
@@ -112,35 +112,9 @@ export function GalleryPage() {
   }, [active, activeIndex, visible]);
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-8 pt-0.5">
-        <PanelToolbar
-          actions={
-            <>
-              <span className="num font-mono text-[11.5px] font-medium text-ink3">
-                {t(tab === "image" ? "gallery.imageCount" : "gallery.videoCount", {
-                  count: visible.length,
-                })}
-              </span>
-              <IconButton
-                size="iconMd"
-                variant="ghost"
-                icon="refresh"
-                label={t("gallery.refresh")}
-                onClick={() => void refresh()}
-              />
-              <IconButton
-                size="iconMd"
-                variant="ghost"
-                icon="folder"
-                label={t(tab === "image" ? "gallery.openImageDir" : "gallery.openVideoDir")}
-                onClick={() => {
-                  if (mediaDir) reveal(mediaDir);
-                }}
-              />
-            </>
-          }
-        >
+    <div className="flex h-full min-h-0 flex-col">
+      <Toolbar
+        left={
           <Segmented
             size="sm"
             value={tab}
@@ -150,8 +124,35 @@ export function GalleryPage() {
               { value: "video", label: t("gallery.tabVideos") },
             ]}
           />
-        </PanelToolbar>
+        }
+        right={
+          <>
+            <span className="num font-mono text-[11.5px] font-medium text-ink3">
+              {t(tab === "image" ? "gallery.imageCount" : "gallery.videoCount", {
+                count: visible.length,
+              })}
+            </span>
+            <IconButton
+              size="iconMd"
+              variant="ghost"
+              icon="refresh"
+              label={t("gallery.refresh")}
+              onClick={() => void refresh()}
+            />
+            <IconButton
+              size="iconMd"
+              variant="ghost"
+              icon="folder"
+              label={t(tab === "image" ? "gallery.openImageDir" : "gallery.openVideoDir")}
+              onClick={() => {
+                if (mediaDir) reveal(mediaDir);
+              }}
+            />
+          </>
+        }
+      />
 
+      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-8 pt-4">
         {visible.length === 0 ? (
           <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-card animate-fade-up">
             <Empty
@@ -236,6 +237,7 @@ export function GalleryPage() {
               })
             : t("gallery.resultTitle")
         }
+        closeLabel={t("common.close")}
         width={760}
       >
         {active ? (

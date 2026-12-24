@@ -6,15 +6,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
-import { ThemeSync } from "../components/Chrome";
-import { Icon, type IconName } from "../components/Icon";
-import { Sparkline, type SparkPoint } from "../components/Sparkline";
-import { Button, EngineMark, PulseDot, Spinner } from "../components/ui";
+import { EngineMark } from "../components/Brand";
+import {
+  Button,
+  copyText,
+  cx,
+  Icon,
+  type IconName,
+  PulseDot,
+  Sparkline,
+  Spinner,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import {
-  copyText,
-  cx,
   displayModel,
   gb,
   memory,
@@ -30,7 +35,7 @@ import {
   useNowTick,
   useStabilizedLiveRate,
 } from "../lib/overviewMetrics";
-import type { EngineView, MetricsSnapshot } from "../lib/types";
+import type { EngineView, MetricsSnapshot, RateSample } from "../lib/types";
 import { useApp } from "../store";
 import { buildActiveRows, ShareRing, type ActiveRow } from "./Overview";
 
@@ -95,8 +100,8 @@ export function PanelPage() {
   const [powerBusy, setPowerBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [prefillSeries, setPrefillSeries] = useState<SparkPoint[]>([]);
-  const prefillSeriesRef = useRef<SparkPoint[]>([]);
+  const [prefillSeries, setPrefillSeries] = useState<RateSample[]>([]);
+  const prefillSeriesRef = useRef<RateSample[]>([]);
   const prefillValueRef = useRef<number | null>(null);
   const lastRefreshRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
@@ -445,7 +450,6 @@ export function PanelPage() {
   if (!snapshot) {
     return (
       <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-        <ThemeSync />
         <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
           {fatal ? (
             <p className="text-center leading-5 text-bad">{fatal}</p>
@@ -486,7 +490,6 @@ export function PanelPage() {
 
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-      <ThemeSync />
       <div className="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-card px-3 py-2.5">
         {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
         <header className="flex shrink-0 flex-col gap-1.5">
@@ -715,10 +718,22 @@ function RateBlock({
   value: number | null;
   isLive: boolean;
   pending?: string | null;
-  points: SparkPoint[];
+  points: RateSample[];
   sparklineLive: boolean;
 }) {
   const { t } = useTranslation();
+  // Sparkline 需要显式宽度；RateBlock 既独占整行（解码）也落在 2×2 半宽格
+  // （预填），用 ResizeObserver 跟随容器实际宽度，避免固定值溢出或留白。
+  // observe() 会立即派发一次初始尺寸，首帧由 width 的回落值兜底。
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  useEffect(() => {
+    const node = chartRef.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setChartWidth(node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   return (
     <section className="flex shrink-0 flex-col rounded-[11px] border border-line/70 bg-well/35 px-2.5 py-1.5 dark:bg-white/[0.03]">
       <div className="flex min-w-0 items-center gap-1.5">
@@ -769,13 +784,16 @@ function RateBlock({
           <span className="text-[11px] font-medium text-ink3">tok/s</span>
         ) : null}
       </div>
-      <Sparkline
-        className="mt-1"
-        points={points}
-        color="var(--accent)"
-        height={26}
-        live={sparklineLive}
-      />
+      <div ref={chartRef} className="min-w-0">
+        <Sparkline
+          className="mt-1"
+          data={points.map((point) => point.tps)}
+          width={chartWidth > 0 ? chartWidth : 160}
+          color="var(--accent)"
+          height={26}
+          live={sparklineLive}
+        />
+      </div>
     </section>
   );
 }

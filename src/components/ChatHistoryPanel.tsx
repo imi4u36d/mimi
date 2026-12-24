@@ -14,21 +14,23 @@ import { useTranslation } from "react-i18next";
 
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { cx, relativeTime } from "../lib/format";
+import { relativeTime } from "../lib/format";
 import type { ChatThread } from "../lib/types";
 import { threadHasContent, useApp } from "../store";
-import { Icon } from "./Icon";
 import {
   Button,
   Empty,
+  Icon,
   IconButton,
   Input,
   MenuDivider,
   MenuItem,
   Modal,
   SearchInput,
+  cx,
+  toast,
   useOverlayEscape,
-} from "./ui";
+} from "midou";
 
 /// 对话历史面板：历史从侧边栏搬进对话页后，搜索、置顶、重命名、删除全部
 /// 收在这里。面板贴着窗口左缘滑入，宽度动画用页面级的弹簧曲线；它推动
@@ -43,7 +45,6 @@ export function ChatHistoryPanel({
   const { t } = useTranslation();
   const chat = useApp((state) => state.snapshot?.chat);
   const applyChat = useApp((state) => state.applyChat);
-  const toast = useApp((state) => state.toast);
 
   // 只订阅原始值：流式分片不再逐帧带动面板重渲染。
   const streamingKey = useApp((state) =>
@@ -120,7 +121,7 @@ export function ChatHistoryPanel({
       await useApp.getState().selectPageForThread(thread.id);
       setMenu(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -129,7 +130,7 @@ export function ChatHistoryPanel({
       applyChat(await api.pinChat(thread.id, !thread.pinnedAt));
       setMenu(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -145,7 +146,7 @@ export function ChatHistoryPanel({
       setRenameTarget(null);
       setMenu(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -156,7 +157,7 @@ export function ChatHistoryPanel({
       setDeleteTarget(null);
       setMenu(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -181,7 +182,7 @@ export function ChatHistoryPanel({
   return (
     <aside
       className={cx(
-        "relative h-full shrink-0 overflow-hidden bg-sidebar transition-[width] duration-[260ms] ease-[var(--ease-spring)]",
+        "relative h-full shrink-0 overflow-hidden bg-[var(--sidebar)] transition-[width] duration-[260ms] ease-[var(--ease-spring)]",
         open ? "w-[280px] border-r border-line" : "w-0",
       )}
     >
@@ -216,6 +217,7 @@ export function ChatHistoryPanel({
             value={query}
             onChange={setQuery}
             placeholder={t("chat.searchTitles")}
+            clearLabel={t("common.clearSearch")}
           />
         </div>
 
@@ -304,6 +306,7 @@ export function ChatHistoryPanel({
         onClose={() => setRenameTarget(null)}
         title={t("chat.renameConversation")}
         width={380}
+        closeLabel={t("common.close")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setRenameTarget(null)}>
@@ -331,6 +334,7 @@ export function ChatHistoryPanel({
         onClose={() => setDeleteTarget(null)}
         title={t("chat.deleteConversation")}
         width={400}
+        closeLabel={t("common.close")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
