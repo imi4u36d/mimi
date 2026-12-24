@@ -556,6 +556,46 @@ fn family_matches(target: &str, family: &str) -> bool {
         })
 }
 
+/// The DFlash2 draft repository each family Splash serves releases, as the
+/// pack's `install/families.py` lists it. A Splash download of a family's
+/// model pulls the head beside the weights, so the local profile has the
+/// draft DFlash2 prepares with and asks no Hub for it.
+const FAMILY_DRAFT_REPOS: &[(&str, &str)] = &[
+    ("Qwen3.8-27B", "incoai/Qwen3.8-27B-DFlash2"),
+    ("Qwen3.6-35B-A3B", "incoai/Qwen3.6-35B-A3B-DFlash2"),
+    ("Qwen3.5-122B-A10B", "incoai/Ornith-1.5-122B-DFlash2"),
+    ("Qwen3.8-Flash-Next", "incoai/Qwen3.8-Flash-Next-DFlash2"),
+    ("Qwen4-35B-A3B", "incoai/Qwen4-35B-A3B-DFlash2"),
+    ("Flint", "incoai/Flint-DFlash2"),
+    ("Inkling-2-Mini", "incoai/Inkling-2-Mini-DFlash2"),
+    (
+        "Muse-Glimmer-1.5-30B",
+        "meta-models/Muse-Glimmer-1.5-30B-assistant",
+    ),
+];
+
+/// The family's released DFlash2 draft repository a model belongs to, found
+/// by its name: `unsloth/Muse-Glimmer-1.5-30B-GGUF` is the
+/// Muse-Glimmer-1.5-30B family. The pack's aliases read the other way too:
+/// a target named `Ornith-1.5-122B` serves the Qwen3.5-122B-A10B family.
+pub fn family_draft_repo(model: &str) -> Option<&'static str> {
+    let base = model.rsplit('/').next().unwrap_or(model);
+    let base = base.split(':').next().unwrap_or(base);
+    let target = base.to_ascii_lowercase();
+    FAMILY_DRAFT_REPOS
+        .iter()
+        .find(|(family, _)| family_matches(&target, family))
+        .or_else(|| {
+            FAMILY_DRAFT_REPOS.iter().find(|(family, _)| {
+                DRAFT_FAMILY_ALIASES.iter().any(|(head, target_family)| {
+                    (*target_family).eq_ignore_ascii_case(family)
+                        && starts_with_family(&target, head)
+                })
+            })
+        })
+        .map(|(_, repo)| *repo)
+}
+
 /// Standalone DFlash2 drafts installed as repositories of their own under an
 /// engine's model roots, as their ids and directories. The model list hides
 /// them (`is_draft_model`), but Splash serves one when `--draft` names it.
@@ -841,7 +881,7 @@ pub fn splash_launch_files(path: &Path) -> Option<SplashLaunchFiles> {
     entries.sort();
     let mut target = path.is_file().then(|| path.to_path_buf());
     let mut mmproj = None;
-    for entry in entries {
+    for entry in &entries {
         let name = entry
             .file_name()
             .map(|name| name.to_string_lossy().to_ascii_lowercase())
@@ -850,9 +890,53 @@ pub fn splash_launch_files(path: &Path) -> Option<SplashLaunchFiles> {
             continue;
         }
         if name.contains("mmproj") || name.contains("projector") {
-            mmproj.get_or_insert(entry);
+            mmproj.get_or_insert_with(|| entry.clone());
         } else if target.is_none() {
-            target = Some(entry);
+            target = Some(entry.clone());
+        }
+    }
+    // A build published under a variant folder keeps its shards below the
+    // repository root; the local profile inspects the target's own directory
+    // and refuses one without a GGUF at its root, so the first subdirectory
+    // holding a GGUF becomes the target.
+    if target.is_none() {
+        for entry in &entries {
+            if !entry.is_dir() {
+                continue;
+            }
+            let holds_gguf = std::fs::read_dir(entry)
+                .map(|files| {
+                    files.flatten().map(|file| file.path()).any(|file| {
+                        let name = file
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+                            .unwrap_or_default();
+                        name.ends_with(".gguf")
+                            && !name.contains("mmproj")
+                            && !name.contains("projector")
+                    })
+                })
+                .unwrap_or(false);
+            if holds_gguf {
+                target = Some(entry.clone());
+                break;
+            }
+        }
+        if mmproj.is_none() {
+            if let Some(directory) = &target {
+                mmproj = std::fs::read_dir(directory)
+                    .map(|files| {
+                        files.flatten().map(|entry| entry.path()).find(|entry| {
+                            let name = entry
+                                .file_name()
+                                .map(|name| name.to_string_lossy().to_ascii_lowercase())
+                                .unwrap_or_default();
+                            name.ends_with(".gguf")
+                                && (name.contains("mmproj") || name.contains("projector"))
+                        })
+                    })
+                    .unwrap_or(None);
+            }
         }
     }
     Some(SplashLaunchFiles {
@@ -2126,6 +2210,56 @@ mod tests {
         assert!(!args.iter().any(|arg| arg == "--mmproj"));
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn splash_launch_files_find_a_build_under_a_variant_folder() {
+        let (root, paths) = temp_paths();
+        let build = paths.models_dir("splash").join("acme/main");
+        std::fs::create_dir_all(build.join("Q4_K_M")).unwrap();
+        std::fs::write(
+            build.join("Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf"),
+            b"part",
+        )
+        .unwrap();
+        std::fs::write(
+            build.join("Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf"),
+            b"part",
+        )
+        .unwrap();
+        std::fs::write(build.join("mmproj-BF16.gguf"), b"vision").unwrap();
+        let files = splash_launch_files(&build).unwrap();
+        assert_eq!(files.target, build.join("Q4_K_M"));
+        assert_eq!(files.mmproj, Some(build.join("mmproj-BF16.gguf")));
+        assert!(files.draft.is_none());
+
+        // The projector beside the shards is found inside the folder too.
+        std::fs::remove_dir_all(&build).unwrap();
+        std::fs::create_dir_all(build.join("Q8_0")).unwrap();
+        std::fs::write(build.join("Q8_0/Model-Q8_0.gguf"), b"whole").unwrap();
+        std::fs::write(build.join("Q8_0/mmproj-BF16.gguf"), b"vision").unwrap();
+        let files = splash_launch_files(&build).unwrap();
+        assert_eq!(files.target, build.join("Q8_0"));
+        assert_eq!(files.mmproj, Some(build.join("Q8_0/mmproj-BF16.gguf")));
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn family_draft_repo_reads_the_families_table() {
+        assert_eq!(
+            family_draft_repo("unsloth/Muse-Glimmer-1.5-30B-GGUF"),
+            Some("meta-models/Muse-Glimmer-1.5-30B-assistant")
+        );
+        assert_eq!(
+            family_draft_repo("unsloth/Qwen4-35B-A3B-GGUF:Q8_0"),
+            Some("incoai/Qwen4-35B-A3B-DFlash2")
+        );
+        assert_eq!(
+            family_draft_repo("incoai/Ornith-1.5-122B-GGUF"),
+            Some("incoai/Ornith-1.5-122B-DFlash2")
+        );
+        assert_eq!(family_draft_repo("acme/Whatever-7B"), None);
     }
 
     #[test]

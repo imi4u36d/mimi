@@ -184,7 +184,7 @@ export default {
   ggufQuantHint: "Only needed for Splash's GGUF repositories",
   noteShared: "Only one copy of the weights is downloaded; after landing in shared-models, symlinks are created for granted engines per the grant table; Splash reads the shared path directly.",
   noteModelScope: "ModelScope repositories are written directly into the selected engine's model directory; Splash's download only supports Hugging Face, so it is not listed here.",
-  noteEngine: "Weights land in the selected engine's own model directory. Splash's repositories are downloaded by MIMI itself and resume across interruptions; the local profile assembles them at launch, and the vision projection and DFlash2 draft are prepared together.",
+  noteEngine: "Weights land in the selected engine's own model directory. Splash's repositories are downloaded by MIMI itself and resume across interruptions; the family's DFlash2 draft head downloads beside the weights and the local profile assembles everything at launch, vision projection and draft together.",
 
   // Model picker
   searchLocalWeights: "Search local weights…",

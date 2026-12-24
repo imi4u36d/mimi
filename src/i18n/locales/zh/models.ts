@@ -184,7 +184,7 @@ export default {
   ggufQuantHint: "只有 Splash 的 GGUF 仓库需要",
   noteShared: "权重只下载一份，落到 shared-models 后按授权表给引擎建软链；Splash 直接读共享路径。",
   noteModelScope: "ModelScope 仓库直接写入所选引擎的模型目录；Splash 的下载只支持 Hugging Face，因此不在这里列出。",
-  noteEngine: "权重会落在所选引擎自己的模型目录。Splash 的仓库由 MIMI 直接下载、支持断点续传，启动时本地装配；视觉投影与 DFlash2 draft 会一起准备。",
+  noteEngine: "权重会落在所选引擎自己的模型目录。Splash 的仓库由 MIMI 直接下载、支持断点续传；家族 DFlash2 草稿头随模型一起下载，启动时本地装配，视觉投影与草稿会一起准备。",
 
   // Model picker
   searchLocalWeights: "搜索本机权重…",
