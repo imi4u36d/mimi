@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -313,9 +313,9 @@ pub struct DownloadTask {
     pub state: String,
     pub received: u64,
     pub total: u64,
-    /// Transfer rate in bytes per second over the rate window, folded from
+    /// Transfer rate in bytes per second, exponentially smoothed over
     /// progress samples while a transfer runs. 0 while paused, verifying or
-    /// before the first full window; the download center divides the
+    /// before the first measured interval; the download center divides the
     /// remaining bytes by it to estimate the time left.
     pub speed: f64,
     pub files_done: u64,
@@ -398,12 +398,19 @@ fn same_folder_running(tasks: &HashMap<String, TaskRuntime>, task: &DownloadTask
     })
 }
 
-/// Width of the sliding window the transfer rate is measured over, and the
-/// span a window needs before it reports a rate.
-const RATE_WINDOW_SECONDS: f64 = 10.0;
-const RATE_MIN_SPAN_SECONDS: f64 = 1.0;
+/// Time constant of the exponential moving average the transfer rate is
+/// smoothed with. A sliding window steps the rate the moment a burst slides
+/// out of it and steps again at the next one; an EMA lets every sample fade
+/// out gradually, so the remaining-time readout drifts instead of jumping.
+const RATE_EMA_TAU_SECONDS: f64 = 20.0;
 
-/// Baseline bytes the rate window subtracts for a resumed file. Only a 206
+/// How often a progress event reaches the UI while a transfer runs. Rate
+/// samples keep arriving far more often than this; a readout that refreshes
+/// once a second stays legible, one that refreshes five times a second
+/// blurs the numbers together.
+const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Baseline bytes the rate samples subtract for a resumed file. Only a 206
 /// append keeps the partial on disk, so only then are those bytes a baseline;
 /// a 200 restart discards them and re-downloads from zero, and subtracting
 /// them anyway would clamp this run's first bytes to zero gain.
@@ -428,46 +435,59 @@ fn carry_over_progress(task: &mut DownloadTask, previous: &DownloadTask) {
     }
 }
 
-/// Sliding-window transfer rate in bytes per second. The download center
-/// divides the remaining bytes by it for the ETA, so a raw per-chunk sample —
-/// one 0.2 s burst — makes the estimate swing with every burst; folding
-/// samples into a window averages bursts and stalls alike, and a stall decays
-/// the rate over the window instead of halving it per sample.
-struct RateWindow {
-    samples: VecDeque<(std::time::Instant, u64)>,
-    last: f64,
+/// Exponentially smoothed transfer rate in bytes per second. The download
+/// center divides the remaining bytes by it for the ETA, so a raw per-chunk
+/// sample — one 0.2 s burst — makes the estimate swing with every burst; the
+/// moving average gives each interval a weight that fades with its age, so a
+/// burst nudges the rate for a moment instead of moving it outright, and a
+/// stall decays the rate gradually instead of freezing it at the last burst.
+struct RateEma {
+    last_at: Option<std::time::Instant>,
+    last_bytes: u64,
+    seeded: bool,
+    rate: f64,
 }
 
-impl RateWindow {
+impl RateEma {
     fn new() -> Self {
         Self {
-            samples: VecDeque::new(),
-            last: 0.0,
+            last_at: None,
+            last_bytes: 0,
+            seeded: false,
+            rate: 0.0,
         }
     }
 
-    /// Fold one cumulative-byte sample and return the windowed rate.
+    /// Fold one cumulative-byte sample and return the smoothed rate.
     fn sample(&mut self, bytes: u64) -> f64 {
         self.sample_at(std::time::Instant::now(), bytes)
     }
 
     fn sample_at(&mut self, now: std::time::Instant, bytes: u64) -> f64 {
-        self.samples.push_back((now, bytes));
-        while self
-            .samples
-            .front()
-            .is_some_and(|(at, _)| now.duration_since(*at).as_secs_f64() > RATE_WINDOW_SECONDS)
-        {
-            self.samples.pop_front();
-        }
-        let Some((at, first)) = self.samples.front().copied() else {
-            return self.last;
+        let Some(last_at) = self.last_at else {
+            self.last_at = Some(now);
+            self.last_bytes = bytes;
+            return self.rate;
         };
-        let span = now.duration_since(at).as_secs_f64();
-        if span >= RATE_MIN_SPAN_SECONDS {
-            self.last = bytes.saturating_sub(first) as f64 / span;
+        let gained = bytes.saturating_sub(self.last_bytes);
+        let dt = now.duration_since(last_at).as_secs_f64();
+        self.last_at = Some(now);
+        self.last_bytes = bytes;
+        if dt <= 0.0 {
+            return self.rate;
         }
-        self.last
+        let instant = gained as f64 / dt;
+        if !self.seeded {
+            // The first measured interval seeds the rate outright: making it
+            // wait for a window to fill would leave the estimate blank for
+            // seconds after a resume.
+            self.seeded = true;
+            self.rate = instant;
+            return self.rate;
+        }
+        let alpha = dt / (dt + RATE_EMA_TAU_SECONDS);
+        self.rate += alpha * (instant - self.rate);
+        self.rate
     }
 }
 
@@ -1520,13 +1540,13 @@ impl DownloadManager {
         }
         self.emit(state, id);
 
-        // Windowed transfer rate, carried across files so the estimate does
+        // Smoothed transfer rate, carried across files so the estimate does
         // not blink between them.
         let mut speed = 0.0f64;
-        let mut rate = RateWindow::new();
+        let mut rate = RateEma::new();
         // Bytes already counted in the display total but not transferred by
         // this run — kept files and resumed partials — held out of the rate
-        // window so a resume does not read as a burst.
+        // samples so a resume does not read as a burst.
         let mut pre_existing = kept_bytes;
         let mut received_total = kept_bytes;
         let mut files_done = 0u64;
@@ -1654,7 +1674,10 @@ impl DownloadManager {
                     }
                 }
                 let done = received_total.saturating_add(file_received);
-                if last_emit.elapsed() >= Duration::from_millis(200) {
+                // Samples stay at the ticker's 200 ms; only the event that
+                // carries them to the UI is throttled, so byte counts,
+                // percentage and remaining time refresh once a second.
+                if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                     last_emit = std::time::Instant::now();
                     speed = rate.sample(done.saturating_sub(pre_existing));
                     self.progress(
@@ -2824,66 +2847,66 @@ mod tests {
     }
 
     #[test]
-    fn rate_window_averages_bursts_and_stalls() {
+    fn rate_ema_smooths_bursts_and_stalls() {
         let start = std::time::Instant::now();
-        let mut window = RateWindow::new();
-        // Spans below the minimum keep the seeded rate instead of reporting.
-        assert_eq!(window.sample_at(start, 0), 0.0);
-        assert_eq!(window.sample_at(start + Duration::from_secs(1), 100), 100.0);
-        // A burst inside the window moves the rate by its share of the span,
-        // not by the whole burst over the 0.2 s it arrived in.
-        let burst = window.sample_at(start + Duration::from_millis(1200), 1100);
-        assert!(burst > 500.0 && burst < 1000.0);
-        // A stall decays the rate over the window instead of halving it per
-        // sample: the window's gain spreads over a growing span.
-        assert_eq!(
-            window.sample_at(start + Duration::from_secs(3), 1100),
-            1100.0 / 3.0
-        );
-        // Once the window passes the transfer, a still-stalled sample reports
-        // zero instead of a frozen burst.
-        assert_eq!(window.sample_at(start + Duration::from_secs(13), 1100), 0.0);
+        let mut rate = RateEma::new();
+        // The first sample only arms the smoother; nothing has transferred.
+        assert_eq!(rate.sample_at(start, 0), 0.0);
+        // The first measured interval seeds the rate: 100 B in 1 s = 100 B/s.
+        assert_eq!(rate.sample_at(start + Duration::from_secs(1), 100), 100.0);
+        // A burst arriving over 0.2 s would read 5 000 B/s raw; the average
+        // takes only its share of the time constant, so the rate barely moves.
+        let burst = rate.sample_at(start + Duration::from_millis(1200), 1100);
+        assert!(burst > 100.0 && burst < 200.0);
+        // A stall decays the rate gradually: one 1.8 s silent interval pulls
+        // a 20 s time constant about 8 % down instead of zeroing it.
+        let stalled = rate.sample_at(start + Duration::from_secs(3), 1100);
+        assert!(stalled > 0.0 && stalled < burst);
+        // After several time constants of silence the rate is a fraction of
+        // where it stood.
+        let long_stall = rate.sample_at(start + Duration::from_secs(60), 1100);
+        assert!(long_stall > 0.0 && long_stall < stalled / 2.0);
     }
 
     #[test]
-    fn resumed_offset_and_rate_window_count_only_this_runs_bytes() {
+    fn resumed_offset_and_rate_ema_count_only_this_runs_bytes() {
         // A 206 append keeps the partial on disk: its bytes are a baseline
-        // the window subtracts, not this run's transfer.
+        // the samples subtract, not this run's transfer.
         assert_eq!(resumed_offset(true, 4096), 4096);
         // A 200 restart re-downloads from zero: the stale partial is not a
-        // baseline, or the window clamps this run's first bytes to zero gain.
+        // baseline, or the samples clamp this run's first bytes to zero gain.
         assert_eq!(resumed_offset(false, 4096), 0);
 
         let start = std::time::Instant::now();
-        let mut window = RateWindow::new();
+        let mut rate = RateEma::new();
         let pre_existing = resumed_offset(false, 4096);
         let mut done = 0u64;
         assert_eq!(
-            window.sample_at(start, done.saturating_sub(pre_existing)),
+            rate.sample_at(start, done.saturating_sub(pre_existing)),
             0.0
         );
         for second in 1..=3u64 {
             done += 100;
-            // The window sees this run's 100 B/s, not a clamped zero.
+            // The average sees this run's 100 B/s, not a clamped zero.
             assert_eq!(
-                window.sample_at(
+                rate.sample_at(
                     start + Duration::from_secs(second),
                     done.saturating_sub(pre_existing),
                 ),
                 100.0
             );
         }
-        // The append baseline cancels in the window's difference the same way.
-        let mut append_window = RateWindow::new();
+        // The append baseline cancels in the sample differences the same way.
+        let mut append_rate = RateEma::new();
         let append_pre = resumed_offset(true, 4096);
         let mut append_done = 4096u64;
         assert_eq!(
-            append_window.sample_at(start, append_done.saturating_sub(append_pre)),
+            append_rate.sample_at(start, append_done.saturating_sub(append_pre)),
             0.0
         );
         append_done += 100;
         assert_eq!(
-            append_window.sample_at(
+            append_rate.sample_at(
                 start + Duration::from_secs(1),
                 append_done.saturating_sub(append_pre),
             ),
