@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -166,7 +167,7 @@ async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
                 json!({
                     "type": "model",
                     "id": row.id,
-                    "display_name": row.id,
+                    "display_name": row.alias.as_ref().unwrap_or(&row.id),
                     "created_at": "2026-01-01T00:00:00Z"
                 })
             })
@@ -202,7 +203,8 @@ async fn models(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
                 "mimi": {
                     "engine": row.engine,
                     "loaded": row.loaded,
-                    "active": row.active
+                    "active": row.active,
+                    "alias": row.alias
                 },
                 "capabilities": row.capabilities
             })
@@ -218,6 +220,8 @@ struct ModelEntry {
     capabilities: Vec<String>,
     loaded: bool,
     active: bool,
+    /// The user's gateway alias, when set.
+    alias: Option<String>,
 }
 
 fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRow> {
@@ -245,6 +249,7 @@ fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRow> {
 
 fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
     let active = state.config.read().active_id();
+    let aliases = state.config.read().model_aliases();
     let runtime = state.runtime.snapshot();
     model_catalog(state)
         .into_iter()
@@ -253,20 +258,44 @@ fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
                 .get(&row.engine)
                 .map(|view| view.loaded_models.iter().any(|item| item == &row.id))
                 .unwrap_or(false);
+            let alias = aliases.get(&row.id).cloned();
             ModelEntry {
                 active: active.as_deref() == Some(row.engine.as_str()),
                 id: row.id,
                 engine: row.engine,
                 capabilities: row.capabilities,
                 loaded,
+                alias,
             }
         })
         .collect()
 }
 
+/// Alias (lowercased) → model id, for resolving what agents send as `model`.
+/// Built from the `modelAliases` entry of engines.json; keys are lowercased
+/// because gateway matching is case-insensitive. Should two models somehow
+/// hold the same alias in a hand-edited config, the alphabetically first model
+/// id wins so resolution stays deterministic.
+fn alias_lookup(state: &Arc<AppState>) -> BTreeMap<String, String> {
+    let mut lookup: BTreeMap<String, String> = BTreeMap::new();
+    for (model, alias) in state.config.read().model_aliases() {
+        let key = alias.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            continue;
+        }
+        lookup.entry(key).or_insert(model);
+    }
+    lookup
+}
+
+/// The catalog row `requested` names: by exact id, by the folder-name form of
+/// the id, or by the user's alias. An alias resolves to a model id that must
+/// be among `rows`, so an alias for a chat model does not answer on the speech
+/// route for instance. Exact ids take precedence over aliases.
 fn find_catalog_model<'a>(
     rows: &'a [crate::models::ModelRow],
     requested: &str,
+    aliases: &BTreeMap<String, String>,
 ) -> Option<&'a crate::models::ModelRow> {
     let wanted = requested.trim();
     if wanted.is_empty() {
@@ -274,12 +303,17 @@ fn find_catalog_model<'a>(
     }
     let lower = wanted.to_ascii_lowercase();
     let normalized_lower = crate::paths::model_folder_name(wanted).to_ascii_lowercase();
-    rows.iter().find(|row| {
+    if let Some(row) = rows.iter().find(|row| {
         let row_lower = row.id.to_ascii_lowercase();
         row_lower == lower
             || crate::paths::model_folder_name(&row.id).to_ascii_lowercase() == normalized_lower
             || row_lower.replace("--", "/") == lower
-    })
+    }) {
+        return Some(row);
+    }
+    aliases
+        .get(&lower)
+        .and_then(|model| rows.iter().find(|row| row.id == *model))
 }
 
 async fn model(
@@ -291,7 +325,12 @@ async fn model(
     let decoded = percent_encoding::percent_decode_str(&id)
         .decode_utf8_lossy()
         .to_string();
-    let Some(row) = rows.iter().find(|row| row.id == decoded) else {
+    let aliases = alias_lookup(&state);
+    let Some(row) = rows.iter().find(|row| row.id == decoded).or_else(|| {
+        aliases
+            .get(&decoded.to_ascii_lowercase())
+            .and_then(|model| rows.iter().find(|row| row.id == *model))
+    }) else {
         if anthropic(&headers) {
             return anthropic_error(StatusCode::NOT_FOUND, "not_found_error", "没有这个模型");
         }
@@ -306,7 +345,7 @@ async fn model(
             json!({
                 "type": "model",
                 "id": row.id,
-                "display_name": row.id,
+                "display_name": row.alias.as_ref().unwrap_or(&row.id),
                 "created_at": "2026-01-01T00:00:00Z"
             }),
         )
@@ -374,12 +413,13 @@ async fn resolve_model(state: &Arc<AppState>, requested: Option<&str>) -> Result
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
+    let aliases = alias_lookup(state);
     let row = match requested.as_deref() {
         None => catalog
             .into_iter()
             .next()
             .ok_or_else(|| "还没有下载任何模型".to_string())?,
-        Some(wanted) => find_catalog_model(&catalog, wanted)
+        Some(wanted) => find_catalog_model(&catalog, wanted, &aliases)
             .cloned()
             .ok_or_else(|| format!("模型 {wanted} 没有安装到任何引擎"))?,
     };
@@ -603,13 +643,14 @@ async fn openai_speech(State(state): State<Arc<AppState>>, Json(body): Json<Valu
     if models.is_empty() {
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装语音模型");
     }
+    let aliases = alias_lookup(&state);
     let requested = body
         .get("model")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let model = match requested {
-        Some(wanted) => match find_catalog_model(&models, wanted) {
+        Some(wanted) => match find_catalog_model(&models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
                 return openai_error(
@@ -670,13 +711,14 @@ async fn openai_images(
     if models.is_empty() {
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装图像模型");
     }
+    let aliases = alias_lookup(&state);
     let requested = body
         .get("model")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let model = match requested {
-        Some(wanted) => match find_catalog_model(&models, wanted) {
+        Some(wanted) => match find_catalog_model(&models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
                 return openai_error(
@@ -769,11 +811,12 @@ async fn openai_video(
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty());
+    let aliases = alias_lookup(&state);
     let model = match requested {
-        Some(wanted) => match find_catalog_model(&video_models, wanted) {
+        Some(wanted) => match find_catalog_model(&video_models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
-                if find_catalog_model(&catalog, wanted).is_some() {
+                if find_catalog_model(&catalog, wanted, &aliases).is_some() {
                     return openai_error(
                         StatusCode::BAD_REQUEST,
                         &format!("模型 {wanted} 不支持视频生成"),
@@ -2106,16 +2149,64 @@ mod tests {
             capabilities: vec!["chat".into()],
             shared: false,
         }];
+        let no_aliases = BTreeMap::new();
         assert_eq!(
-            find_catalog_model(&rows, "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
-                .map(|row| row.id.as_str()),
+            find_catalog_model(
+                &rows,
+                "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+                &no_aliases
+            )
+            .map(|row| row.id.as_str()),
             Some("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
         );
         assert_eq!(
-            find_catalog_model(&rows, "ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
-                .map(|row| row.id.as_str()),
+            find_catalog_model(
+                &rows,
+                "ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+                &no_aliases
+            )
+            .map(|row| row.id.as_str()),
             Some("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S")
         );
-        assert!(find_catalog_model(&rows, "missing/model").is_none());
+        assert!(find_catalog_model(&rows, "missing/model", &no_aliases).is_none());
+    }
+
+    #[test]
+    fn catalog_lookup_resolves_model_aliases() {
+        let row = |id: &str| crate::models::ModelRow {
+            id: id.into(),
+            engine: "splash".into(),
+            name: "Qwen4".into(),
+            path: String::new(),
+            bytes: 0,
+            modified: 0.0,
+            quantization: None,
+            family: None,
+            capabilities: vec!["chat".into()],
+            shared: false,
+        };
+        let rows = vec![row("owner/long-model-name"), row("qwen4")];
+        let mut aliases = BTreeMap::new();
+        aliases.insert(
+            "qwen4-alias".to_string(),
+            "owner/long-model-name".to_string(),
+        );
+        assert_eq!(
+            find_catalog_model(&rows, "qwen4-alias", &aliases).map(|row| row.id.as_str()),
+            Some("owner/long-model-name")
+        );
+        // Matching is case-insensitive, like ids.
+        assert!(find_catalog_model(&rows, "  Qwen4-Alias ", &aliases).is_some());
+        // An alias key that collides with a real model id: the id wins, so the
+        // aliased model does not shadow the one actually named.
+        aliases.insert("qwen4".to_string(), "owner/long-model-name".to_string());
+        assert_eq!(
+            find_catalog_model(&rows, "qwen4", &aliases).map(|row| row.id.as_str()),
+            Some("qwen4")
+        );
+        // The aliased model must be served by this endpoint's rows: an alias
+        // pointing outside the list does not resolve.
+        assert!(find_catalog_model(&rows[1..], "qwen4-alias", &aliases).is_none());
+        assert!(find_catalog_model(&rows, "unknown", &aliases).is_none());
     }
 }

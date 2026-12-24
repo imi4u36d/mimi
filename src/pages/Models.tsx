@@ -960,14 +960,17 @@ function stateText(state: string): string {
 
 /// Per-model settings, in their own dialog rather than parked on the page.
 ///
-/// Two storage paths behind one interface, because the engines differ:
+/// Three storage paths behind one interface:
 ///
+/// - **The alias** is MIMI-level: it lives in `engines.json` and the gateway
+///   resolves it in place of the model id, so every engine shows the same
+///   field, a stopped engine hides nothing, and saving needs no restart.
 /// - **oMLX** owns a settings API. The page reads and writes its store, so a
 ///   change made in oMLX's own web UI shows up here and the reverse.
 /// - **Splash, MTPLX, MLX-Serve** take these as `serve` arguments, so the values
 ///   live in `engines.json` and land on the next launch.
 ///
-/// Sampling defaults are in neither path: every engine resolves them as "the
+/// Sampling defaults are in no path: every engine resolves them as "the
 /// request wins" and MIMI's gateway sends all six on every request, so a
 /// per-model value could never take effect. See docs/model-settings.md.
 function ModelSettingsModal({
@@ -994,6 +997,10 @@ function ModelSettingsModal({
   const [omlx, setOmlx] = useState<OmlxModelSettings | null>(null);
   const [fields, setFields] = useState<ModelSettingField[] | null>(null);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
+  // The alias is MIMI-level state: `undefined` untouched, `null` cleared, a
+  // string set. Loaded from engines.json whatever the engine's state is.
+  const [alias, setAlias] = useState<string | null>(null);
+  const [aliasDraft, setAliasDraft] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1038,6 +1045,25 @@ function ModelSettingsModal({
     // has to notice there is no store to read any more.
   }, [engine?.id, model?.id, isOmlx, nonce, omlxIdle, engine?.runtime.state, target]);
 
+  // The alias lives in engines.json, not in any engine's store, so it loads
+  // and saves whatever the engine's state is — including a stopped oMLX.
+  useEffect(() => {
+    if (!model) return;
+    let cancelled = false;
+    setAliasDraft(undefined);
+    api
+      .modelAlias(model.id)
+      .then((next) => {
+        if (!cancelled) setAlias(next);
+      })
+      .catch(() => {
+        if (!cancelled) setAlias(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [model?.id]);
+
   // oMLX's current values live in its settings object; the other engines' in the
   // rows the backend returned, each already carrying its stored value.
   const current = useMemo<Record<string, unknown>>(() => {
@@ -1060,7 +1086,8 @@ function ModelSettingsModal({
   }, [draft, current]);
 
   const value = (key: string): unknown => (key in draft ? draft[key] : current[key]);
-  const dirty = Object.keys(changed).length > 0;
+  const aliasDirty = aliasDraft !== undefined && aliasDraft !== alias;
+  const dirty = Object.keys(changed).length > 0 || aliasDirty;
 
   const applyOmlxResult = (result: OmlxSettingsResult) => {
     // The save/update response normally carries the new settings. If upstream
@@ -1079,22 +1106,31 @@ function ModelSettingsModal({
     if (!engine || !model || !dirty) return;
     setSaving(true);
     try {
+      if (aliasDirty) {
+        await api.setModelAlias(model.id, aliasDraft ?? null);
+        setAlias(aliasDraft ?? null);
+      }
+      const settingsChanged = Object.keys(changed).length > 0;
       if (isOmlx) {
-        const result = await api.updateOmlxModelSettings(engine.id, model.id, changed);
-        applyOmlxResult(result);
-        // Saving is not applying. A speculative setting needs the model reloaded,
-        // and a busy engine defers that; say which of those happened.
-        toast(
-          result.reloadDeferred ? "warning" : "success",
-          result.reloadDeferred
-            ? t("models.settingsSavedBusy")
-            : result.requiresReload
-              ? result.autoReloaded
-                ? t("models.settingsReloaded")
-                : t("models.settingsUnloaded")
-              : t("models.settingsSaved"),
-        );
-      } else {
+        // A stopped oMLX has no store to write; the alias above already went
+        // to engines.json, so there is nothing else to save.
+        if (settingsChanged && !omlxIdle) {
+          const result = await api.updateOmlxModelSettings(engine.id, model.id, changed);
+          applyOmlxResult(result);
+          // Saving is not applying. A speculative setting needs the model reloaded,
+          // and a busy engine defers that; say which of those happened.
+          toast(
+            result.reloadDeferred ? "warning" : "success",
+            result.reloadDeferred
+              ? t("models.settingsSavedBusy")
+              : result.requiresReload
+                ? result.autoReloaded
+                  ? t("models.settingsReloaded")
+                  : t("models.settingsUnloaded")
+                : t("models.settingsSaved"),
+          );
+        }
+      } else if (settingsChanged) {
         const next = await api.updateModelSettings(engine.id, model.id, changed);
         setFields(next);
         toast(
@@ -1104,7 +1140,11 @@ function ModelSettingsModal({
             : t("models.settingsSavedOnRestart"),
         );
       }
+      if (aliasDirty && !settingsChanged) {
+        toast("success", t("models.aliasSaved"));
+      }
       setDraft({});
+      setAliasDraft(undefined);
       void refresh();
     } catch (reason) {
       toast("error", errorMessage(reason));
@@ -1136,6 +1176,7 @@ function ModelSettingsModal({
 
   const close = () => {
     setDraft({});
+    setAliasDraft(undefined);
     onClose();
   };
 
@@ -1174,7 +1215,7 @@ function ModelSettingsModal({
           <Button
             variant="primary"
             loading={saving}
-            disabled={!dirty || loading || Boolean(error) || omlxIdle}
+            disabled={!dirty || loading || Boolean(error) || (omlxIdle && !aliasDirty)}
             onClick={() => void save()}
           >
             {t("models.save")}
@@ -1188,6 +1229,17 @@ function ModelSettingsModal({
             {model?.id}
           </div>
         </div>
+
+        {/* The alias is resolved by MIMI's gateway, not by any engine, so it
+            sits above the engine-specific sections and is editable in every
+            state — a stopped oMLX included. */}
+        <SettingText
+          label={t("models.modelAlias")}
+          hint={t("models.modelAliasHint")}
+          value={aliasDraft ?? alias}
+          placeholder={model?.id}
+          onChange={(next) => setAliasDraft(next)}
+        />
 
         {omlxIdle ? (
           <SettingsNote>
@@ -1211,15 +1263,6 @@ function ModelSettingsModal({
             </SettingsNote>
 
             <SettingGroup title={t("models.basicSettings")}>
-              <SettingText
-                label={t("models.modelAlias")}
-                hint={t("models.modelAliasHint")}
-                value={value("model_alias")}
-                placeholder={model?.id}
-                onChange={(next) =>
-                  setDraft((patch) => ({ ...patch, model_alias: next }))
-                }
-              />
               <SettingNumber
                 label={t("models.contextWindow")}
                 hint={

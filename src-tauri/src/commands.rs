@@ -1642,6 +1642,41 @@ pub fn reset_model_settings(
     ))
 }
 
+/// The gateway alias one model answers to, if the user set one. An alias is a
+/// MIMI-level short name: agents may send it instead of the full model id on
+/// every gateway endpoint. It is not an engine setting and never becomes a
+/// launch argument. See `docs/model-settings.md`.
+#[tauri::command]
+pub fn model_alias(state: Shared<'_>, model: String) -> Result<Option<String>, String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("没有指定模型".into());
+    }
+    Ok(state
+        .inner()
+        .config
+        .read()
+        .model_aliases()
+        .get(model)
+        .cloned())
+}
+
+/// Set or clear one model's gateway alias; `None` or blank clears it. The
+/// gateway reads aliases on every request, so a change takes effect at once —
+/// nothing restarts. An alias another model already holds is refused.
+#[tauri::command]
+pub fn set_model_alias(
+    state: Shared<'_>,
+    model: String,
+    alias: Option<String>,
+) -> Result<(), String> {
+    state
+        .inner()
+        .config
+        .write()
+        .set_model_alias(&model, alias.as_deref())
+}
+
 /// 系统原生全屏（绿灯、⌃⌘F）不经过应用命令，前端靠这个查询回查状态；
 /// 突破刘海全屏已移除，这里只剩原生全屏两种取值。
 #[tauri::command]
