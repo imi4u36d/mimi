@@ -1,9 +1,14 @@
 name: CI
 
+# CI runs once per release: only a pushed `v*` tag (created by
+# scripts/release.sh) triggers it; workflow_dispatch is the manual escape
+# hatch. Pushes to main and PRs no longer run it — the macOS runners queue
+# for a long time and the jobs frequently got stuck. Day-to-day
+# verification uses the local commands in AGENTS.md ("与 CI 对齐的检查").
 on:
   push:
-    branches: [main]
-  pull_request:
+    tags: ['v*']
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
