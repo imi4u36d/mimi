@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -234,10 +234,10 @@ pub struct DownloadTask {
     pub state: String,
     pub received: u64,
     pub total: u64,
-    /// Smoothed transfer rate in bytes per second, folded from progress
-    /// samples while a transfer runs. 0 while paused, verifying or before
-    /// the first sample; the download center divides the remaining bytes by
-    /// it to estimate the time left.
+    /// Transfer rate in bytes per second over the rate window, folded from
+    /// progress samples while a transfer runs. 0 while paused, verifying or
+    /// before the first full window; the download center divides the
+    /// remaining bytes by it to estimate the time left.
     pub speed: f64,
     pub files_done: u64,
     pub files_total: u64,
@@ -319,14 +319,51 @@ fn same_folder_running(tasks: &HashMap<String, TaskRuntime>, task: &DownloadTask
     })
 }
 
-/// Fold one instantaneous transfer rate into the smoothed rate the download
-/// center shows: the newest measurement carries half the weight, so a stall
-/// decays the estimate toward zero instead of freezing it at the last burst.
-fn smooth_speed(previous: f64, instant: f64) -> f64 {
-    if previous > 0.0 {
-        previous * 0.5 + instant * 0.5
-    } else {
-        instant
+/// Width of the sliding window the transfer rate is measured over, and the
+/// span a window needs before it reports a rate.
+const RATE_WINDOW_SECONDS: f64 = 10.0;
+const RATE_MIN_SPAN_SECONDS: f64 = 1.0;
+
+/// Sliding-window transfer rate in bytes per second. The download center
+/// divides the remaining bytes by it for the ETA, so a raw per-chunk sample —
+/// one 0.2 s burst — makes the estimate swing with every burst; folding
+/// samples into a window averages bursts and stalls alike, and a stall decays
+/// the rate over the window instead of halving it per sample.
+struct RateWindow {
+    samples: VecDeque<(std::time::Instant, u64)>,
+    last: f64,
+}
+
+impl RateWindow {
+    fn new() -> Self {
+        Self {
+            samples: VecDeque::new(),
+            last: 0.0,
+        }
+    }
+
+    /// Fold one cumulative-byte sample and return the windowed rate.
+    fn sample(&mut self, bytes: u64) -> f64 {
+        self.sample_at(std::time::Instant::now(), bytes)
+    }
+
+    fn sample_at(&mut self, now: std::time::Instant, bytes: u64) -> f64 {
+        self.samples.push_back((now, bytes));
+        while self
+            .samples
+            .front()
+            .is_some_and(|(at, _)| now.duration_since(*at).as_secs_f64() > RATE_WINDOW_SECONDS)
+        {
+            self.samples.pop_front();
+        }
+        let Some((at, first)) = self.samples.front().copied() else {
+            return self.last;
+        };
+        let span = now.duration_since(at).as_secs_f64();
+        if span >= RATE_MIN_SPAN_SECONDS {
+            self.last = bytes.saturating_sub(first) as f64 / span;
+        }
+        self.last
     }
 }
 
@@ -1079,11 +1116,9 @@ impl DownloadManager {
         // the weights) with its own total from zero; the task shows one bar,
         // so the finished stages' bytes ride on top of the running stage's.
         let mut merged = MergedProgress::default();
-        let mut stage_done = 0u64;
-        // Rate sampler for the installer's JSON progress lines. The first
-        // sample spans installer startup, so it reads low and converges.
+        // Rate sampler for the installer's JSON progress lines.
         let mut last_sample = std::time::Instant::now();
-        let mut last_sampled = 0u64;
+        let mut rate = RateWindow::new();
         let mut speed = 0.0f64;
         if let Some(stdout) = stdout {
             use tokio::io::AsyncBufReadExt;
@@ -1100,13 +1135,9 @@ impl DownloadManager {
                         return Err("paused".into());
                     }
                     _ = ticker.tick() => {
-                        let elapsed = last_sample.elapsed().as_secs_f64();
-                        if elapsed >= 0.2 {
+                        if last_sample.elapsed().as_secs_f64() >= 0.2 {
                             last_sample = std::time::Instant::now();
-                            let instant =
-                                stage_done.saturating_sub(last_sampled) as f64 / elapsed;
-                            speed = smooth_speed(speed, instant);
-                            last_sampled = stage_done;
+                            speed = rate.sample(received);
                             self.progress(state, id, epoch, received, total, 0, 0, speed);
                         }
                         continue;
@@ -1121,15 +1152,8 @@ impl DownloadManager {
                             let done = value.get("done").and_then(Value::as_u64);
                             let stage = value.get("total").and_then(Value::as_u64);
                             (received, total) = merged.fold(repo, done, stage);
-                            stage_done = done.unwrap_or(stage_done);
-                            let elapsed = last_sample.elapsed().as_secs_f64();
                             last_sample = std::time::Instant::now();
-                            if elapsed > 0.0 {
-                                let instant =
-                                    stage_done.saturating_sub(last_sampled) as f64 / elapsed;
-                                speed = smooth_speed(speed, instant);
-                            }
-                            last_sampled = stage_done;
+                            speed = rate.sample(received);
                             self.progress(state, id, epoch, received, total, 0, 0, speed);
                         }
                         Some("prepared") => {
@@ -1491,9 +1515,13 @@ impl DownloadManager {
         }
         self.emit(state, id);
 
-        // Smoothed transfer rate, folded from each file's stream samples and
-        // carried across files so the estimate does not blink between them.
+        // Windowed transfer rate, carried across files so the estimate does
+        // not blink between them.
         let mut speed = 0.0f64;
+        let mut rate = RateWindow::new();
+        // Pre-existing partial bytes already counted in the display total,
+        // kept out of the rate window so a resume does not read as a burst.
+        let mut pre_existing = 0u64;
         let mut received_total = 0u64;
         let mut files_done = 0u64;
         let mut written: HashMap<String, ModelFileRecord> = HashMap::new();
@@ -1591,11 +1619,9 @@ impl DownloadManager {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut file_received = if append { already } else { 0 };
+            pre_existing += already;
             let mut stream = response.bytes_stream();
             let mut last_emit = std::time::Instant::now();
-            // Anchor the rate to the bytes already on disk: a resumed file's
-            // first sample must measure only what this run downloads.
-            let mut last_sampled = received_total.saturating_add(file_received);
             // A silent network still owes progress: the tick samples every
             // 200 ms even without chunks, so a stall decays the rate instead
             // of freezing the estimate at the last burst until the next
@@ -1621,13 +1647,8 @@ impl DownloadManager {
                 }
                 let done = received_total.saturating_add(file_received);
                 if last_emit.elapsed() >= Duration::from_millis(200) {
-                    let elapsed = last_emit.elapsed().as_secs_f64();
                     last_emit = std::time::Instant::now();
-                    if elapsed > 0.0 {
-                        let instant = done.saturating_sub(last_sampled) as f64 / elapsed;
-                        speed = smooth_speed(speed, instant);
-                    }
-                    last_sampled = done;
+                    speed = rate.sample(done.saturating_sub(pre_existing));
                     self.progress(
                         state,
                         id,
@@ -2633,15 +2654,25 @@ mod tests {
     }
 
     #[test]
-    fn smooth_speed_seeds_then_decays_on_stalls() {
-        // The first sample seeds the smoothed rate with the measured instant.
-        assert_eq!(smooth_speed(0.0, 50.0), 50.0);
-        // A stalled sample — zero bytes inside the window — halves the rate,
-        // and keeps halving while the stall persists.
-        assert_eq!(smooth_speed(50.0, 0.0), 25.0);
-        assert_eq!(smooth_speed(25.0, 0.0), 12.5);
-        // A recovered sample pulls the rate back toward the new instant.
-        assert_eq!(smooth_speed(12.5, 100.0), 56.25);
+    fn rate_window_averages_bursts_and_stalls() {
+        let start = std::time::Instant::now();
+        let mut window = RateWindow::new();
+        // Spans below the minimum keep the seeded rate instead of reporting.
+        assert_eq!(window.sample_at(start, 0), 0.0);
+        assert_eq!(window.sample_at(start + Duration::from_secs(1), 100), 100.0);
+        // A burst inside the window moves the rate by its share of the span,
+        // not by the whole burst over the 0.2 s it arrived in.
+        let burst = window.sample_at(start + Duration::from_millis(1200), 1100);
+        assert!(burst > 500.0 && burst < 1000.0);
+        // A stall decays the rate over the window instead of halving it per
+        // sample: the window's gain spreads over a growing span.
+        assert_eq!(
+            window.sample_at(start + Duration::from_secs(3), 1100),
+            1100.0 / 3.0
+        );
+        // Once the window passes the transfer, a still-stalled sample reports
+        // zero instead of a frozen burst.
+        assert_eq!(window.sample_at(start + Duration::from_secs(13), 1100), 0.0);
     }
 
     const BF16_NGRAM: &str = "ngram/Qwen4-35B-A3B-ngram-BF16.gguf";
