@@ -30,7 +30,6 @@ import type {
   PackIndexView,
   PackTaskView,
   Tuning,
-  UpstreamStatus,
 } from "../lib/types";
 import { useApp } from "../store";
 import i18n from "../i18n";
@@ -78,7 +77,6 @@ export function EnginesPage() {
 
   const [installTargetId, setInstallTargetId] = useState<string | null>(null);
   const [packIndex, setPackIndex] = useState<PackIndexView | null>(null);
-  const [upstream, setUpstream] = useState<Record<string, UpstreamStatus>>({});
   const [packTasks, setPackTasks] = useState<PackTaskView[]>([]);
   const [removeTarget, setRemoveTarget] = useState<{ engine: EngineView; version: string } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "stop" | "restart"; engine: EngineView } | null>(null);
@@ -100,19 +98,14 @@ export function EnginesPage() {
     (sum, engine) => sum + engine.models.reduce((bytesSum, model) => bytesSum + model.bytes, 0),
     0,
   );
-  const updateCount = engines.filter(
-    (engine) =>
-      Boolean(latestNewer(engine, packIndex)) ||
-      Boolean(upstreamNewer(engine, upstream[engine.id])),
+  const updateCount = engines.filter((engine) =>
+    Boolean(latestNewer(engine, packIndex)),
   ).length;
 
   // 同一屏上的入口（进页、打开安装弹窗、重新检查）共用一次在途请求，
   // 避免缓存未命中时同时发多遍网络请求。
   const packIndexRun = useRef<{
     promise: Promise<PackIndexView | null>;
-  } | null>(null);
-  const upstreamRun = useRef<{
-    promise: Promise<UpstreamStatus[] | null>;
   } | null>(null);
 
   const loadPackIndex = (force = false): Promise<PackIndexView | null> => {
@@ -133,29 +126,10 @@ export function EnginesPage() {
     return promise;
   };
 
-  const loadUpstream = (force = false): Promise<UpstreamStatus[] | null> => {
-    if (upstreamRun.current) return upstreamRun.current.promise;
-    const promise = (async () => {
-      try {
-        const rows = await api.checkUpstream(force);
-        setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
-        return rows;
-      } catch (error) {
-        toast("error", errorMessage(error));
-        return null;
-      } finally {
-        upstreamRun.current = null;
-      }
-    })();
-    upstreamRun.current = { promise };
-    return promise;
-  };
-
   /// 进页时已经先读缓存再后台刷新，打开安装面板只复用现有结果，不再重复走网络。
   const openInstall = (engine: EngineView) => {
     setInstallTargetId(engine.id);
     void loadPackIndex(false);
-    void loadUpstream();
   };
 
   const openExternal = (url: string | null | undefined) => {
@@ -171,25 +145,9 @@ export function EnginesPage() {
       const cached = await loadPackIndex(false);
       if (!disposed && cached?.cached) void loadPackIndex(true);
     })();
-    void loadUpstream();
     void api.packTasks().then(setPackTasks).catch(() => undefined);
     return () => {
       disposed = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let disposed = false;
-    const unlisten: Array<() => void> = [];
-    void on<UpstreamStatus[]>("upstream://changed", (rows) => {
-      setUpstream(Object.fromEntries(rows.map((row) => [row.engine, row])));
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten.push(fn);
-    });
-    return () => {
-      disposed = true;
-      for (const fn of unlisten) fn();
     };
   }, []);
 
@@ -228,7 +186,7 @@ export function EnginesPage() {
   const checkAll = async () => {
     setChecking(true);
     try {
-      await Promise.allSettled([loadPackIndex(true), loadUpstream(true), refresh()]);
+      await Promise.allSettled([loadPackIndex(true), refresh()]);
     } finally {
       setChecking(false);
     }
@@ -379,7 +337,6 @@ export function EnginesPage() {
                 engine={engine}
                 defaultEngine={defaultEngine}
                 packUpdate={latestNewer(engine, packIndex)}
-                upstreamRow={upstream[engine.id]}
                 expanded={expanded === engine.id}
                 menuOpen={menuFor === engine.id}
                 menuRef={menuRef}
@@ -428,12 +385,10 @@ export function EnginesPage() {
       <PackSheet
         engine={installTarget}
         index={packIndex}
-        upstream={installTarget ? upstream[installTarget.id] ?? null : null}
         tasks={packTasks}
         onClose={() => setInstallTargetId(null)}
         onReload={() => {
           void loadPackIndex(true);
-          void loadUpstream(true);
         }}
         onInstall={async (version) => {
           if (!installTarget) return;
@@ -448,7 +403,6 @@ export function EnginesPage() {
         onRemove={(version) => {
           if (installTarget) setRemoveTarget({ engine: installTarget, version });
         }}
-        onOpenExternal={openExternal}
       />
 
       <Modal
@@ -527,7 +481,6 @@ function EngineRow({
   engine,
   defaultEngine,
   packUpdate,
-  upstreamRow,
   expanded,
   menuOpen,
   menuRef,
@@ -549,7 +502,6 @@ function EngineRow({
   engine: EngineView;
   defaultEngine: string | null;
   packUpdate: string | null;
-  upstreamRow: UpstreamStatus | undefined;
   expanded: boolean;
   menuOpen: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
@@ -572,10 +524,6 @@ function EngineRow({
   const runtime = engine.runtime;
   const running = runtimeRunning(runtime);
   const tone = runtimeTone(runtime.state);
-  const upstreamUpdate = upstreamNewer(engine, upstreamRow);
-  const packIsHeadline =
-    Boolean(packUpdate) &&
-    (!upstreamUpdate || compareVersion(packUpdate!, upstreamUpdate.version) >= 0);
   const defaultIsHere = Boolean(defaultEngine) && defaultEngine === engine.id;
   const menuAction = (action: () => void) => () => {
     onToggleMenu();
@@ -619,27 +567,13 @@ function EngineRow({
                 {runtime.auxiliary ? `${t("engines.imageService")} · ${tone.label}` : tone.label}
               </span>
             ) : null}
-            {packIsHeadline && packUpdate ? (
+            {packUpdate ? (
               <button
                 type="button"
                 onClick={onInstall}
-                title={
-                  upstreamUpdate
-                    ? t("engines.updateTitleBoth", { version: upstreamUpdate.version, pack: packUpdate })
-                    : undefined
-                }
                 className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent transition-colors hover:brightness-95"
               >
                 {t("engines.packUpdateBadge", { version: packUpdate })}
-              </button>
-            ) : upstreamUpdate ? (
-              <button
-                type="button"
-                onClick={onInstall}
-                title={t("engines.upstreamTitle", { version: upstreamUpdate.version })}
-                className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent transition-colors hover:brightness-95"
-              >
-                {t("engines.upstreamBadge", { version: upstreamUpdate.version })}
               </button>
             ) : null}
           </div>
@@ -709,7 +643,6 @@ function EngineRow({
         <EngineDetail
           engine={engine}
           packUpdate={packUpdate}
-          upstreamRow={upstreamRow}
           onInstall={onInstall}
           onUninstall={onUninstall}
           onReveal={onReveal}
@@ -725,7 +658,6 @@ function EngineRow({
 function EngineDetail({
   engine,
   packUpdate,
-  upstreamRow,
   onInstall,
   onUninstall,
   onReveal,
@@ -735,7 +667,6 @@ function EngineDetail({
 }: {
   engine: EngineView;
   packUpdate: string | null;
-  upstreamRow: UpstreamStatus | undefined;
   onInstall: () => void;
   onUninstall: () => void;
   onReveal: () => void;
@@ -762,7 +693,6 @@ function EngineDetail({
   const [baseline, setBaseline] = useState(signature);
   const dirty = signature !== baseline;
 
-  const upstreamUpdate = upstreamNewer(engine, upstreamRow);
   const recentModels = useMemo(
     () => [...engine.models].sort((left, right) => right.modified - left.modified).slice(0, 4),
     [engine.models],
@@ -980,12 +910,6 @@ function EngineDetail({
               <span className="text-accent">{t("engines.packAvailable", { version: packUpdate })}</span>
             </>
           ) : null}
-          {upstreamUpdate ? (
-            <>
-              <span className="text-ink3/50">·</span>
-              <span className="text-accent">{t("engines.upstreamBadge", { version: upstreamUpdate.version })}</span>
-            </>
-          ) : null}
           <span className="text-ink3/50">·</span>
           <span>{t("engines.effectiveNextStart")}</span>
         </div>
@@ -1014,7 +938,7 @@ function EngineDetail({
             {t("engines.save")}
           </Button>
           <Button size="xs" variant="secondary" icon="download" onClick={onInstall}>
-            {packUpdate || upstreamUpdate ? t("engines.installUpdates") : t("engines.runtimeVersion")}
+            {packUpdate ? t("engines.installUpdates") : t("engines.runtimeVersion")}
           </Button>
           <Button size="xs" variant="ghost" icon="folder" onClick={onReveal}>
             pack
@@ -1210,18 +1134,6 @@ function ConfigField({
   );
 }
 
-function upstreamNewer(
-  engine: EngineView,
-  status: UpstreamStatus | undefined,
-): UpstreamStatus["latest"] {
-  if (!engine.installed || !status || status.status !== "update" || !status.latest) {
-    return null;
-  }
-  return compareVersion(status.latest.version, engine.installed.version) > 0
-    ? status.latest
-    : null;
-}
-
 function latestNewer(engine: EngineView, index: PackIndexView | null): string | null {
   if (!engine.installed || !index) return null;
   const latest = index.engines[engine.id]?.[0]?.version;
@@ -1254,25 +1166,21 @@ function compareVersion(left: string, right: string): number {
 function PackSheet({
   engine,
   index,
-  upstream,
   tasks,
   onClose,
   onReload,
   onInstall,
   onCancel,
   onRemove,
-  onOpenExternal,
 }: {
   engine: EngineView | null;
   index: PackIndexView | null;
-  upstream: UpstreamStatus | null;
   tasks: PackTaskView[];
   onClose: () => void;
   onReload: () => void;
   onInstall: (version: string) => Promise<void>;
   onCancel: (id: string) => void;
   onRemove: (version: string) => void;
-  onOpenExternal: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const releases = engine && index ? index.engines[engine.id] ?? [] : [];
@@ -1289,12 +1197,6 @@ function PackSheet({
     }
   }
   const latestIndex = releases[0]?.version ?? null;
-  const upstreamOnly = Boolean(
-    engine?.installed &&
-      upstream?.latest &&
-      compareVersion(upstream.latest.version, engine.installed.version) > 0 &&
-      (!latestIndex || compareVersion(upstream.latest.version, latestIndex) > 0),
-  );
   const [selected, setSelected] = useState("");
   const [starting, setStarting] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
@@ -1306,13 +1208,11 @@ function PackSheet({
   const selectedTask = tasks.find(
     (task) => task.engine === engine?.id && task.version === selected,
   );
-  const noInstallable = releases.every((row) => installed.has(row.version));
   const hiddenInstalled = (engine?.installedVersions ?? []).filter(
     (pack) =>
       pack.root !== engine?.installed?.root &&
       !releases.some((row) => row.version === pack.version),
   );
-  const upstreamPage = upstream?.latest?.pageUrl ?? null;
   // 打开面板会强制刷新索引；只有版本集合或已安装集合变化时才重置选择，
   // 否则一次异步刷新会把用户刚点中的版本顶回去。
   const releaseKey = releases.map((row) => row.version).join(",");
@@ -1342,14 +1242,6 @@ function PackSheet({
           {active ? (
             <Button variant="danger" onClick={() => onCancel(active.id)}>
               {t("engines.cancelInstall")}
-            </Button>
-          ) : upstreamOnly && noInstallable && upstreamPage ? (
-            <Button
-              variant="primary"
-              icon="external"
-              onClick={() => onOpenExternal(upstreamPage)}
-            >
-              {t("engines.viewUpstream", { version: upstream?.latest?.version })}
             </Button>
           ) : (
             <Button
@@ -1387,27 +1279,19 @@ function PackSheet({
             )}
           </span>
 
-          {upstream?.latest ? (
-            <button
-              type="button"
-              onClick={() => onOpenExternal(upstream.latest!.pageUrl)}
-              className="inline-flex min-w-0 items-center gap-1 transition-colors hover:text-ink2"
-            >
-              <span>{t("engines.githubUpstream")}</span>
-              <span className="font-mono text-[10.5px] text-ink2">
-                v{upstream.latest.version}
-              </span>
-              {upstream.latest.prerelease ? (
-                <span className="text-warn">{t("engines.prerelease")}</span>
+          {latestIndex ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span>{t("engines.enginePacks")}</span>
+              <span className="font-mono text-[10.5px] text-ink2">v{latestIndex}</span>
+              {engine.installed ? (
+                compareVersion(latestIndex, engine.installed.version) > 0 ? (
+                  <span className="text-accent">{t("engines.newerThanInstalled")}</span>
+                ) : (
+                  <span>{t("engines.upToDate")}</span>
+                )
               ) : null}
-              {upstream.status === "update" ? (
-                <span className="text-accent">{t("engines.newerThanInstalled")}</span>
-              ) : upstream.status === "current" ? (
-                <span>{t("engines.upToDate")}</span>
-              ) : null}
-              {upstream.cached ? <span>{t("engines.cachedResult")}</span> : null}
-              <Icon name="external" size={9} className="shrink-0" />
-            </button>
+              {index?.cached ? <span>{t("engines.cachedResult")}</span> : null}
+            </span>
           ) : null}
 
           <span className="num ml-auto inline-flex shrink-0 items-center gap-2">
@@ -1453,10 +1337,6 @@ function PackSheet({
           </div>
         ) : null}
 
-        {upstream?.error ? (
-          <div className="text-[9.5px] leading-4 text-warn">{upstream.error}</div>
-        ) : null}
-
         {hiddenInstalled.length ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[10px] text-ink3">{t("engines.otherInstalled")}</span>
@@ -1479,12 +1359,6 @@ function PackSheet({
                 ) : null}
               </span>
             ))}
-          </div>
-        ) : null}
-
-        {upstreamOnly && upstream?.latest ? (
-          <div className="text-[10px] leading-4 text-warn">
-            {t("engines.upstreamNoPack", { version: upstream.latest.version })}
           </div>
         ) : null}
 
@@ -1537,7 +1411,7 @@ function PackSheet({
                         ) : null}
                         {release.version === releases[0]?.version ? (
                           <Pill tone="accent" className="h-[17px] px-1.5 text-[8.5px]">
-                            {upstreamOnly ? t("engines.indexLatest") : t("engines.latest")}
+                            {t("engines.latest")}
                           </Pill>
                         ) : null}
                         {release.minMacos ? (
