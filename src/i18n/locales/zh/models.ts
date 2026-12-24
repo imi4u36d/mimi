@@ -219,6 +219,8 @@ export default {
   optional: "可选",
   ngramNote: "这个仓库的量化只发布第 1 分片，第 2 分片是共用的 n-gram 表；下载时会按所选量化改名成 -00002-of-00002.gguf 放进同一目录。",
   noCompanion: "不附带",
+  ngramDownloaded: "已下载",
+  ngramReuseNote: "本地已有这份 n-gram 表，下载时直接复用本地副本，不再重复下载。",
   recommended: "推荐",
   shareWeightsDetailSplash: "只下载一份到 shared-models，授权引擎用软链读取；Splash 直接按绝对路径加载。",
   grantTo: "授权给",

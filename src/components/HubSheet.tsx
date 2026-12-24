@@ -229,7 +229,8 @@ export function HubSheet({
         local?.variant && repo.variants.some((row) => row.id === local.variant)
           ? local.variant
           : null;
-      setVariant(installedVariant ?? detectedVariant ?? repo.variants[0]?.id ?? "");
+      const chosen = installedVariant ?? detectedVariant ?? repo.variants[0]?.id ?? "";
+      setVariant(chosen);
       const group = repo.companions[0];
       const installedCompanion =
         local?.companion &&
@@ -238,8 +239,13 @@ export function HubSheet({
         )
           ? local.companion
           : null;
+      // Only a build that misses a shard asks for the table up front; a
+      // complete build would download tens of GB no engine reads.
+      const chosenNeedsTable =
+        repo.variants.find((row) => row.id === chosen)?.missingParts !== 0;
       setCompanion(
-        installedCompanion ?? (group?.required ? (group.options[0]?.id ?? "") : ""),
+        installedCompanion ??
+          (group?.required && chosenNeedsTable ? (group.options[0]?.id ?? "") : ""),
       );
     } catch (error) {
       if (seq !== repoSeqRef.current) return;
@@ -257,12 +263,36 @@ export function HubSheet({
       const option = group.options.find((row) => row.id === companion);
       return total + (option?.bytes ?? 0);
     }, 0) ?? 0;
+  // A required table is only mandatory while the selected build misses a
+  // shard; a complete build downloads without it.
+  const companionNeeded = selectedVariant ? selectedVariant.missingParts > 0 : true;
+  // A table some local install of this repository still holds on disk at the
+  // size the Hub publishes needs no second transfer: the downloader hard-links
+  // that copy into place. A deleted or truncated table, or one whose recorded
+  // size no longer matches, never reads as reusable.
+  const companionLocal =
+    selectedRepo?.companions.some((group) =>
+      group.options.some(
+        (option) =>
+          option.id === companion &&
+          installs.some(
+            (row) =>
+              row.complete &&
+              row.companionFile !== null &&
+              row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
+              row.companionFile.bytes === option.bytes,
+          ),
+      ),
+    ) ?? false;
   const downloadBytes =
-    (selectedVariant?.bytes ?? selectedRepo?.size ?? 0) + companionBytes;
+    (selectedVariant?.bytes ?? selectedRepo?.size ?? 0) +
+    (companionLocal ? 0 : companionBytes);
   const missingCompanion =
     selectedRepo?.companions.some(
       (group) =>
-        group.required && !group.options.some((option) => option.id === companion),
+        group.required &&
+        companionNeeded &&
+        !group.options.some((option) => option.id === companion),
     ) ?? false;
 
   const download = async () => {
@@ -448,7 +478,18 @@ export function HubSheet({
                   <button
                     key={row.id}
                     type="button"
-                    onClick={() => setVariant(row.id)}
+                    onClick={() => {
+                      setVariant(row.id);
+                      // The table follows the build's need: a complete build
+                      // drops it, a build missing a shard asks for one again.
+                      const required = selectedRepo?.companions.find((group) => group.required);
+                      if (!required) return;
+                      if (row.missingParts === 0) {
+                        setCompanion("");
+                      } else if (companion === "") {
+                        setCompanion(required.options[0]?.id ?? "");
+                      }
+                    }}
                     className={cx(
                       "flex w-full items-center gap-3 rounded-[9px] border px-3 py-2 text-left",
                       variant === row.id
@@ -486,7 +527,9 @@ export function HubSheet({
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-ink">{group.label}</span>
                 <span className="text-[9.5px] text-ink3">
-                  {group.required ? t("models.requiredFillMissing") : t("models.optional")}
+                  {group.required && companionNeeded
+                    ? t("models.requiredFillMissing")
+                    : t("models.optional")}
                 </span>
               </div>
               {group.required ? (
@@ -494,8 +537,13 @@ export function HubSheet({
                   {t("models.ngramNote")}
                 </p>
               ) : null}
+              {group.required && companionLocal ? (
+                <p className="mb-1.5 text-[10px] leading-4 text-good">
+                  {t("models.ngramReuseNote")}
+                </p>
+              ) : null}
               <div className="max-h-[160px] space-y-1 overflow-y-auto pr-1">
-                {group.required ? null : (
+                {group.required && companionNeeded ? null : (
                   <button
                     type="button"
                     onClick={() => setCompanion("")}
@@ -548,6 +596,17 @@ export function HubSheet({
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
                       {option.label}
                     </span>
+                    {installs.some(
+                      (row) =>
+                        row.complete &&
+                        row.companionFile !== null &&
+                        row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
+                        row.companionFile.bytes === option.bytes,
+                    ) ? (
+                      <Pill tone="good" className="h-[18px] shrink-0 px-1.5 text-[9px]">
+                        {t("models.ngramDownloaded")}
+                      </Pill>
+                    ) : null}
                     {option.recommended ? (
                       <span className="shrink-0 rounded-full border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[9px] text-accent">
                         {t("models.recommended")}

@@ -460,6 +460,17 @@ export interface RepoInstall {
   modified: number;
   /// Top-level file names of the installed copy.
   files: string[];
+  /// The companion table this copy downloaded, present only while the file
+  /// still sits at its recorded path with the recorded size.
+  companionFile: RepoInstallCompanion | null;
+}
+
+export interface RepoInstallCompanion {
+  remote: string;
+  local: string;
+  bytes: number;
+  sha256: string | null;
+  etag: string | null;
 }
 
 export interface Hardware {
