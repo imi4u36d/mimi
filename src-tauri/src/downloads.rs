@@ -330,6 +330,41 @@ fn smooth_speed(previous: f64, instant: f64) -> f64 {
     }
 }
 
+/// One task's progress across the installer's stages: each stage (the DFlash2
+/// draft assistant, then the weights) reports its own total from zero, so the
+/// bytes of the finished stages ride on top of the running stage's and the
+/// bar climbs once from 0 to 100 instead of restarting at each stage.
+#[derive(Default)]
+struct MergedProgress {
+    /// The repository of the running stage; a change starts a new one.
+    repo: String,
+    /// Bytes of the stages finished before the running one.
+    offset: u64,
+    stage_total: u64,
+    stage_done: u64,
+}
+
+impl MergedProgress {
+    /// Fold one progress line into the merged view: (bytes received, bytes of
+    /// the whole task). A line for another repository or another total ends
+    /// the running stage and carries its bytes into the offset.
+    fn fold(&mut self, repo: &str, done: Option<u64>, total: Option<u64>) -> (u64, u64) {
+        if repo != self.repo || total.is_some_and(|total| total != self.stage_total) {
+            self.offset += self.stage_total;
+            self.repo = repo.to_string();
+        }
+        if let Some(total) = total {
+            self.stage_total = total;
+        }
+        if let Some(done) = done {
+            self.stage_done = done;
+        }
+        (
+            self.offset + self.stage_done,
+            self.offset + self.stage_total,
+        )
+    }
+}
 pub struct DownloadManager {
     tasks: Mutex<HashMap<String, TaskRuntime>>,
     path: PathBuf,
@@ -1040,6 +1075,11 @@ impl DownloadManager {
         });
         let mut total = 0u64;
         let mut received = 0u64;
+        // The installer reports each stage (the DFlash2 draft assistant, then
+        // the weights) with its own total from zero; the task shows one bar,
+        // so the finished stages' bytes ride on top of the running stage's.
+        let mut merged = MergedProgress::default();
+        let mut stage_done = 0u64;
         // Rate sampler for the installer's JSON progress lines. The first
         // sample spans installer startup, so it reads low and converges.
         let mut last_sample = std::time::Instant::now();
@@ -1064,9 +1104,9 @@ impl DownloadManager {
                         if elapsed >= 0.2 {
                             last_sample = std::time::Instant::now();
                             let instant =
-                                received.saturating_sub(last_sampled) as f64 / elapsed;
+                                stage_done.saturating_sub(last_sampled) as f64 / elapsed;
                             speed = smooth_speed(speed, instant);
-                            last_sampled = received;
+                            last_sampled = stage_done;
                             self.progress(state, id, epoch, received, total, 0, 0, speed);
                         }
                         continue;
@@ -1077,19 +1117,19 @@ impl DownloadManager {
                 if let Ok(value) = serde_json::from_str::<Value>(&line) {
                     match value.get("event").and_then(Value::as_str) {
                         Some("download") => {
-                            total = value.get("total").and_then(Value::as_u64).unwrap_or(total);
-                            received = value
-                                .get("done")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(received);
+                            let repo = value.get("repo").and_then(Value::as_str).unwrap_or("");
+                            let done = value.get("done").and_then(Value::as_u64);
+                            let stage = value.get("total").and_then(Value::as_u64);
+                            (received, total) = merged.fold(repo, done, stage);
+                            stage_done = done.unwrap_or(stage_done);
                             let elapsed = last_sample.elapsed().as_secs_f64();
                             last_sample = std::time::Instant::now();
                             if elapsed > 0.0 {
                                 let instant =
-                                    received.saturating_sub(last_sampled) as f64 / elapsed;
+                                    stage_done.saturating_sub(last_sampled) as f64 / elapsed;
                                 speed = smooth_speed(speed, instant);
                             }
-                            last_sampled = received;
+                            last_sampled = stage_done;
                             self.progress(state, id, epoch, received, total, 0, 0, speed);
                         }
                         Some("prepared") => {
@@ -2562,6 +2602,34 @@ mod tests {
         assert!(variant_matches("model-UD-Q4_K_M.gguf", "UD-Q4_K_M"));
         assert!(variant_matches("mmproj-model-f16.gguf", "UD-Q4_K_M"));
         assert!(!variant_matches("model-Q2_K.gguf", "UD-Q4_K_M"));
+    }
+
+    #[test]
+    fn merged_progress_carries_the_finished_stages() {
+        let mut merged = MergedProgress::default();
+        // The draft assistant fills its own stage to the end.
+        assert_eq!(
+            merged.fold("meta-models/assistant", Some(5500), Some(5500)),
+            (5500, 5500)
+        );
+        // The weights stage starts over at zero: its bytes carry the draft's.
+        assert_eq!(
+            merged.fold("unsloth/repo", Some(0), Some(33000)),
+            (5500, 38500)
+        );
+        assert_eq!(
+            merged.fold("unsloth/repo", Some(8000), Some(33000)),
+            (13500, 38500)
+        );
+        // A cached part of the next stage starts from what the folder holds.
+        assert_eq!(
+            merged.fold("unsloth/other", Some(1000), Some(9000)),
+            (39500, 47500)
+        );
+        assert_eq!(
+            merged.fold("unsloth/other", Some(2000), Some(9000)),
+            (40500, 47500)
+        );
     }
 
     #[test]
