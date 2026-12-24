@@ -35,7 +35,7 @@
 
 ### CI
 
-- **CI 只在发版时运行一次。** 此前 main 的每次推送与每个 PR 都会触发完整 CI（macOS 前端构建 + Rust 格式化 / clippy / 测试），runner 排队经常把任务卡住；现在 `ci.yml` 只由 `v*` tag 推送（发版脚本自动打 tag）触发，另保留手动触发入口。PR 与日常开发改用 AGENTS.md「与 CI 对齐的检查」里的本地命令自查；发版前置的 `make test` 不变。
+- **CI 只在发版时运行一次。** 此前 main 的每次推送与每个 PR 都会触发完整 CI（macOS 前端构建 + Rust 格式化 / clippy / 测试），runner 排队经常把任务卡住；现在 `ci.yml` 只由 `v*` tag 推送（发版脚本自动打 tag）触发，另保留手动触发入口。main 分支保护同步移除了这四个 required status checks，PR 不再有远端检查门槛；日常开发改用 AGENTS.md「与 CI 对齐的检查」里的本地命令自查，发版前置的 `make test` 不变。
 
 ## [3.0.5] - 2026-12-19
 
