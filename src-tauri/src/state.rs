@@ -93,7 +93,6 @@ pub struct AppState {
     pub packs_installer: Arc<crate::packs::PackInstaller>,
     pub voices: crate::voices::VoiceStore,
     pub workspaces: WorkspaceStore,
-    pub upstream: crate::upstream::UpstreamChecker,
     /// The menu bar icon, kept for the whole run so the Settings toggle only has
     /// to change its visibility. `None` when the platform refused to build one.
     pub tray: parking_lot::Mutex<Option<tauri::tray::TrayIcon>>,
@@ -116,7 +115,6 @@ impl AppState {
         let downloads = Arc::new(DownloadManager::load(&paths));
         let voices = crate::voices::VoiceStore::load(&paths);
         let workspaces = WorkspaceStore::load(&paths);
-        let upstream = crate::upstream::UpstreamChecker::new(&paths);
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(15))
             .build()
@@ -144,7 +142,6 @@ impl AppState {
             packs_installer: Arc::new(crate::packs::PackInstaller::new()),
             voices,
             workspaces,
-            upstream,
             tray: parking_lot::Mutex::new(None),
             tray_render: parking_lot::Mutex::new(None),
             started_at: now_seconds(),

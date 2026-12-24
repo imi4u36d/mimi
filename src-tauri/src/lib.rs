@@ -22,7 +22,6 @@ mod state;
 mod text_tools;
 mod tray;
 mod tts;
-mod upstream;
 mod videos;
 mod voices;
 mod workspaces;
@@ -125,7 +124,6 @@ pub fn run() {
             commands::hub_repo,
             commands::pack_index,
             commands::pack_tasks,
-            commands::check_upstream_updates,
             commands::install_pack,
             commands::cancel_pack_install,
             commands::remove_pack,

@@ -25,7 +25,6 @@ import type {
   PackTaskView,
   TrayContentMode,
   TrayIconMode,
-  UpstreamStatus,
   MetricsSnapshot,
   RepoInstall,
   RuntimeView,
@@ -78,8 +77,6 @@ export const api = {
     call<HubRepo>("hub_repo", { repo, source: source ?? null }),
   packIndex: (force = false) => call<PackIndexView>("pack_index", { force }),
   packTasks: () => call<PackTaskView[]>("pack_tasks"),
-  checkUpstream: (force = false) =>
-    call<UpstreamStatus[]>("check_upstream_updates", { force }),
   installPack: (engine: string, version: string) =>
     call<PackTaskView>("install_pack", { engine, version }),
   cancelPackInstall: (id: string) => call<void>("cancel_pack_install", { id }),
