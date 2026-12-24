@@ -2516,12 +2516,6 @@ fn process_alive(pid: u32) -> bool {
     unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
-pub fn kill_process_group(pid: u32) {
-    if pid > 0 {
-        kill_group(pid, true);
-    }
-}
-
 fn kill_group(pid: u32, hard: bool) {
     let signal = if hard { libc::SIGKILL } else { libc::SIGTERM };
     unsafe {

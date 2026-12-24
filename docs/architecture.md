@@ -33,7 +33,7 @@ src-tauri/
     chat.rs     线程、SSE 解析、思考/工具增量、落盘
     gateway.rs  OpenAI（对话/语音/图像/视频）+ Anthropic 网关
     control.rs  本机控制接口
-    downloads.rs 直接下载、共享下载与 Splash 安装器三种通道
+    downloads.rs 自带下载器：引擎直下（含 Splash 专用目录）、共享下载与草稿头
     models.rs   盘上权重、resolved 装配、DFlash2 草稿选项
     sharing.rs  共享权重、授权表与引擎软链
     packs.rs    pack 索引、校验、安装、更新与卸载
