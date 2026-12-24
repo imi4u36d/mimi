@@ -152,8 +152,6 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
         result.push(view);
     }
     let packs = crate::engine::store::InstalledPacks::scan(paths);
-    let name = base.rsplit('/').next().unwrap_or(base);
-    let slug_prefix = format!("{name}--");
     for engine in crate::engine::descriptor::catalog_ids() {
         let layout = packs
             .latest(engine)
@@ -168,15 +166,12 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
             let mut splash: Vec<RepoInstall> = Vec::new();
             if let Some(owner) = path.parent() {
                 if let Ok(entries) = std::fs::read_dir(owner) {
+                    let repo_name = base.rsplit('/').next().unwrap_or(base);
                     let mut siblings: Vec<PathBuf> = entries
                         .flatten()
                         .map(|entry| entry.path())
                         .filter(|candidate| {
-                            candidate.is_dir()
-                                && candidate
-                                    .file_name()
-                                    .and_then(|value| value.to_str())
-                                    .is_some_and(|value| value.starts_with(&slug_prefix))
+                            candidate.is_dir() && sibling_is_of(base, repo_name, candidate)
                         })
                         .collect();
                     siblings.sort();
@@ -204,6 +199,26 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
         }
     }
     result
+}
+
+/// Whether a folder beside the plain repository folder belongs to this
+/// repository: the current dedicated naming (`<repo>--<build>`), an older
+/// naming that dropped a `-GGUF` format suffix (`<repo-without-suffix>-<build>`),
+/// or a manifest that names this repository whatever the folder is called.
+fn sibling_is_of(base: &str, repo_name: &str, candidate: &Path) -> bool {
+    let Some(name) = candidate.file_name().and_then(|value| value.to_str()) else {
+        return false;
+    };
+    if name.starts_with(&format!("{repo_name}--")) {
+        return true;
+    }
+    if let Some(core) = repo_name.strip_suffix("-GGUF") {
+        if name.starts_with(core) {
+            return true;
+        }
+    }
+    let manifest = ModelManifest::load(candidate);
+    !manifest.repo.is_empty() && paths::repository_base(&manifest.repo) == base
 }
 
 fn install_view(
@@ -3217,6 +3232,37 @@ mod tests {
             std::fs::metadata(&source).unwrap().ino(),
             std::fs::metadata(&target).unwrap().ino()
         );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn a_legacy_named_sibling_folder_is_scanned() {
+        let root = std::env::temp_dir().join(format!("flashcat-legacy-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // An older build named the folder after the repo minus its format
+        // suffix and the build; it still holds this repository's table.
+        let legacy = paths.support.join("models/splash/owner/legacy-GGUF-IQ3_S");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(
+            legacy.join("legacy-GGUF-IQ3_S-00002-of-00002.gguf"),
+            vec![7u8; 40],
+        )
+        .unwrap();
+        // An unrelated folder under the same owner stays out.
+        let other = paths.support.join("models/splash/owner/unrelated");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("weights.gguf"), vec![1u8; 40]).unwrap();
+        let installs = installs_for(&paths, "owner/legacy-GGUF");
+        assert!(installs
+            .iter()
+            .any(|row| row.destination.ends_with("legacy-GGUF-IQ3_S")));
+        assert!(!installs
+            .iter()
+            .any(|row| row.destination.ends_with("unrelated")));
         let _ = std::fs::remove_dir_all(paths.home);
     }
 
