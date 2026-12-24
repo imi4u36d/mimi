@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -1259,6 +1260,60 @@ export function Tag({ children, className }: { children: ReactNode; className?: 
       )}
     >
       {children}
+    </span>
+  );
+}
+
+/// 单行文本：平时截断显示省略号，悬浮且确有溢出时循环往返滚动展示全名。
+/// 溢出量用 rect 宽度量（内层在静态时是 inline，scrollWidth 不可靠），
+/// 窗口宽度变化由 ResizeObserver 重测；减少动效偏好下不滚动。
+export function MarqueeText({ text, className }: { text: string; className?: string }) {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const innerRef = useRef<HTMLSpanElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [shift, setShift] = useState(0);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const inner = innerRef.current;
+    if (!box || !inner) return;
+    const measure = () => {
+      const next = Math.max(0, inner.getBoundingClientRect().width - box.clientWidth);
+      setShift((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [text]);
+
+  const scrolling = hovered && shift > 0 && !isReducedMotion();
+  return (
+    <span
+      ref={boxRef}
+      className={cx(
+        "min-w-0 overflow-hidden whitespace-nowrap",
+        // 滚动时关掉省略号，否则它会被 transform 留在右缘盖住滚动的文字。
+        scrolling ? "text-clip" : "text-ellipsis",
+        className,
+      )}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <span
+        ref={innerRef}
+        className={cx(scrolling && "inline-block")}
+        style={
+          scrolling
+            ? ({
+                "--marquee-shift": `-${shift}px`,
+                animation: `marquee-scroll ${Math.min(8, 2.5 + shift / 80).toFixed(2)}s linear infinite`,
+              } as CSSProperties)
+            : undefined
+        }
+      >
+        {text}
+      </span>
     </span>
   );
 }

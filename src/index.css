@@ -293,6 +293,22 @@ html.panel-window #root {
   font-variant-numeric: tabular-nums;
 }
 
+/* MarqueeText 的悬浮循环滚动：停顿→滚到末尾→停顿→滚回，见 ui.tsx。 */
+@keyframes marquee-scroll {
+  0%,
+  10% {
+    transform: translateX(0);
+  }
+  45%,
+  55% {
+    transform: translateX(var(--marquee-shift, 0px));
+  }
+  90%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;

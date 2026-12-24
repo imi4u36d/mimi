@@ -24,6 +24,7 @@ import {
   Field,
   IconButton,
   Input,
+  MarqueeText,
   MenuDivider,
   MenuItem,
   Modal,
@@ -1606,7 +1607,7 @@ function DownloadTaskCard({
   return (
     <div className="rounded-[10px] border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="truncate text-[11.5px] font-medium text-ink">{task.model}</span>
+        <MarqueeText text={task.model} className="text-[11.5px] font-medium text-ink" />
         {task.source === "modelScope" ? (
           <Pill tone="info" className="h-[17px] px-1.5 text-[8.5px]">
             ModelScope
