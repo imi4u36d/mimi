@@ -50,7 +50,6 @@
       error: null,
       cached: false,
     }),
-    check_upstream_updates: () => [],
     repo_installs: () => [],
     draft_options: () => ({
       model: null,
