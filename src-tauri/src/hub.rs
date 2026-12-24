@@ -435,11 +435,21 @@ pub(crate) fn is_ngram_file(name: &str) -> bool {
     base.ends_with(".gguf") && (base.contains("ngram") || base.contains("n-gram"))
 }
 
-/// A GGUF published beside a model rather than as one: an MTP head, an
-/// importance matrix, or a shared n-gram table. None of them is a variant.
+/// A GGUF published beside a model rather than as one: an MTP head, a DFlash2
+/// draft head, an importance matrix, or a shared n-gram table. None of them is
+/// a variant, and Splash's installer does not load any of them from a GGUF.
+/// Counting one as a variant also breaks the quant tags: its name shares no
+/// prefix with the builds, so the common cut collapses and every build is
+/// named in full, which the installer cannot resolve.
 fn is_companion_file(name: &str) -> bool {
     let base = base_name(name).to_ascii_lowercase();
-    base.starts_with("mtp-") || base.starts_with("imatrix") || is_ngram_file(name)
+    let stem = base.strip_suffix(".gguf").unwrap_or(&base);
+    stem.starts_with("mtp-")
+        || stem.starts_with("dflash-")
+        || stem.starts_with("imatrix")
+        || stem.ends_with(".imatrix")
+        || stem.ends_with("-imatrix")
+        || is_ngram_file(name)
 }
 
 /// One downloadable GGUF build: a whole file, the parts of a split GGUF at
@@ -565,7 +575,7 @@ pub(crate) fn ngram_options(files: &[HubFile]) -> Vec<HubCompanionOption> {
 /// The part of each target's name that tells the builds apart, which is what
 /// the UI and the Splash installer select. A repository of one target keeps
 /// its full name.
-fn variant_tags(names: &[String]) -> Vec<String> {
+pub(crate) fn variant_tags(names: &[String]) -> Vec<String> {
     if names.len() < 2 {
         return names.to_vec();
     }
@@ -1591,5 +1601,19 @@ Connection: close
         assert_eq!(variants[0].id, "model");
         assert_eq!(variants[0].bytes, 90);
         assert!(companions.is_empty());
+    }
+
+    #[test]
+    fn draft_heads_beside_quants_keep_the_quant_tags() {
+        let files = vec![
+            file("Muse-Glimmer-1.5-30B-BF16.gguf", 55),
+            file("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29),
+            file("Muse-Glimmer-1.5-30B-UD.imatrix.gguf", 1),
+            file("dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", 1),
+            file("mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf", 2),
+        ];
+        let (variants, _) = gguf_variants(&files);
+        let ids: Vec<&str> = variants.iter().map(|variant| variant.id.as_str()).collect();
+        assert_eq!(ids, ["BF16", "Q8_0"]);
     }
 }
