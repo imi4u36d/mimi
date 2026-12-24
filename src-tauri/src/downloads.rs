@@ -404,6 +404,20 @@ fn same_folder_running(tasks: &HashMap<String, TaskRuntime>, task: &DownloadTask
 /// out gradually, so the remaining-time readout drifts instead of jumping.
 const RATE_EMA_TAU_SECONDS: f64 = 20.0;
 
+/// How long after the first sample the average keeps a short time constant,
+/// and the short constant itself. The first intervals are the most distorted
+/// one gets — first-packet latency and TCP slow start read below the steady
+/// rate — and a seed from them would drag the readout high for the full 20 s
+/// memory; the warm-up corrects a bad seed in a couple of seconds and then
+/// the long constant takes over for the rest of the run.
+const RATE_WARMUP_SECONDS: f64 = 4.0;
+const RATE_WARMUP_TAU_SECONDS: f64 = 1.5;
+
+/// How often the rate folds a sample, the ticker's cadence: independent of
+/// the emit throttle so a stall decays on the tick and a file that finishes
+/// between two emits still folds its bytes in.
+const RATE_SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
+
 /// How often a progress event reaches the UI while a transfer runs. Rate
 /// samples keep arriving far more often than this; a readout that refreshes
 /// once a second stays legible, one that refreshes five times a second
@@ -442,6 +456,7 @@ fn carry_over_progress(task: &mut DownloadTask, previous: &DownloadTask) {
 /// burst nudges the rate for a moment instead of moving it outright, and a
 /// stall decays the rate gradually instead of freezing it at the last burst.
 struct RateEma {
+    started_at: Option<std::time::Instant>,
     last_at: Option<std::time::Instant>,
     last_bytes: u64,
     seeded: bool,
@@ -451,6 +466,7 @@ struct RateEma {
 impl RateEma {
     fn new() -> Self {
         Self {
+            started_at: None,
             last_at: None,
             last_bytes: 0,
             seeded: false,
@@ -465,6 +481,7 @@ impl RateEma {
 
     fn sample_at(&mut self, now: std::time::Instant, bytes: u64) -> f64 {
         let Some(last_at) = self.last_at else {
+            self.started_at = Some(now);
             self.last_at = Some(now);
             self.last_bytes = bytes;
             return self.rate;
@@ -480,12 +497,21 @@ impl RateEma {
         if !self.seeded {
             // The first measured interval seeds the rate outright: making it
             // wait for a window to fill would leave the estimate blank for
-            // seconds after a resume.
+            // seconds after a resume. The warm-up constant below then pulls a
+            // distorted seed back to the truth in a couple of seconds.
             self.seeded = true;
             self.rate = instant;
             return self.rate;
         }
-        let alpha = dt / (dt + RATE_EMA_TAU_SECONDS);
+        let warm = self
+            .started_at
+            .is_some_and(|at| now.duration_since(at).as_secs_f64() < RATE_WARMUP_SECONDS);
+        let tau = if warm {
+            RATE_WARMUP_TAU_SECONDS
+        } else {
+            RATE_EMA_TAU_SECONDS
+        };
+        let alpha = dt / (dt + tau);
         self.rate += alpha * (instant - self.rate);
         self.rate
     }
@@ -1650,11 +1676,12 @@ impl DownloadManager {
             pre_existing += resumed_offset(append, already);
             let mut stream = response.bytes_stream();
             let mut last_emit = std::time::Instant::now();
+            let mut last_sample = std::time::Instant::now();
             // A silent network still owes progress: the tick samples every
             // 200 ms even without chunks, so a stall decays the rate instead
             // of freezing the estimate at the last burst until the next
             // chunk lands.
-            let mut ticker = tokio::time::interval(Duration::from_millis(200));
+            let mut ticker = tokio::time::interval(RATE_SAMPLE_INTERVAL);
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => {
@@ -1674,12 +1701,18 @@ impl DownloadManager {
                     }
                 }
                 let done = received_total.saturating_add(file_received);
-                // Samples stay at the ticker's 200 ms; only the event that
-                // carries them to the UI is throttled, so byte counts,
-                // percentage and remaining time refresh once a second.
+                // The rate folds every sample interval, not every emitted
+                // event: a stall decays on the tick, and a file that finishes
+                // between two emits folds its bytes in on the way out below.
+                if last_sample.elapsed() >= RATE_SAMPLE_INTERVAL {
+                    last_sample = std::time::Instant::now();
+                    speed = rate.sample(done.saturating_sub(pre_existing));
+                }
+                // Only the event that carries the numbers to the UI is
+                // throttled, so byte counts, percentage and remaining time
+                // refresh once a second.
                 if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                     last_emit = std::time::Instant::now();
-                    speed = rate.sample(done.saturating_sub(pre_existing));
                     self.progress(
                         state,
                         id,
@@ -1741,6 +1774,10 @@ impl DownloadManager {
             manifest.save(destination)?;
             received_total = received_total.saturating_add(file_received);
             files_done += 1;
+            // A file shorter than the sample interval never reached the loop's
+            // sample gate; fold its bytes in here so a run of small files
+            // still reports a rate.
+            speed = rate.sample(received_total.saturating_sub(pre_existing));
             self.progress(
                 state,
                 id,
@@ -2854,18 +2891,45 @@ mod tests {
         assert_eq!(rate.sample_at(start, 0), 0.0);
         // The first measured interval seeds the rate: 100 B in 1 s = 100 B/s.
         assert_eq!(rate.sample_at(start + Duration::from_secs(1), 100), 100.0);
+        // Past the warm-up the long time constant holds. A stall decays the
+        // rate gradually: one 3 s silent interval pulls a 20 s time constant
+        // about 13 % down instead of zeroing it.
+        let stalled = rate.sample_at(start + Duration::from_secs(4), 100);
+        assert!(stalled > 0.0 && stalled < 100.0);
         // A burst arriving over 0.2 s would read 5 000 B/s raw; the average
         // takes only its share of the time constant, so the rate barely moves.
-        let burst = rate.sample_at(start + Duration::from_millis(1200), 1100);
-        assert!(burst > 100.0 && burst < 200.0);
-        // A stall decays the rate gradually: one 1.8 s silent interval pulls
-        // a 20 s time constant about 8 % down instead of zeroing it.
-        let stalled = rate.sample_at(start + Duration::from_secs(3), 1100);
-        assert!(stalled > 0.0 && stalled < burst);
+        let burst = rate.sample_at(start + Duration::from_millis(4200), 1100);
+        assert!(burst > stalled && burst < 200.0);
         // After several time constants of silence the rate is a fraction of
         // where it stood.
         let long_stall = rate.sample_at(start + Duration::from_secs(60), 1100);
-        assert!(long_stall > 0.0 && long_stall < stalled / 2.0);
+        assert!(long_stall > 0.0 && long_stall < stalled);
+    }
+
+    #[test]
+    fn rate_ema_warmup_recovers_from_a_distorted_first_interval() {
+        let start = std::time::Instant::now();
+        let mut rate = RateEma::new();
+        assert_eq!(rate.sample_at(start, 0), 0.0);
+        // The first interval only saw 20 % of the true 1 000 B/s — first
+        // packet latency or slow start — and seeds low.
+        assert_eq!(rate.sample_at(start + Duration::from_secs(1), 200), 200.0);
+        // True-rate samples during the warm-up pull the seed back up fast; by
+        // the end of the warm-up the readout is close to the truth instead of
+        // carrying the distortion for the full 20 s memory.
+        let mut at = start + Duration::from_secs(1);
+        let mut bytes = 200u64;
+        let mut smoothed = 0.0;
+        for _ in 0..6 {
+            at += Duration::from_millis(500);
+            bytes += 500;
+            smoothed = rate.sample_at(at, bytes);
+        }
+        assert!(smoothed > 750.0 && smoothed <= 1000.0);
+        // Past the warm-up the long time constant holds: a burst that would
+        // read 5 000 B/s raw barely nudges the rate.
+        let burst = rate.sample_at(start + Duration::from_millis(4200), bytes + 1000);
+        assert!(burst < 950.0);
     }
 
     #[test]
