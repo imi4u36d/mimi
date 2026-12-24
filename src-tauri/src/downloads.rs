@@ -324,6 +324,18 @@ fn same_folder_running(tasks: &HashMap<String, TaskRuntime>, task: &DownloadTask
 const RATE_WINDOW_SECONDS: f64 = 10.0;
 const RATE_MIN_SPAN_SECONDS: f64 = 1.0;
 
+/// Baseline bytes the rate window subtracts for a resumed file. Only a 206
+/// append keeps the partial on disk, so only then are those bytes a baseline;
+/// a 200 restart discards them and re-downloads from zero, and subtracting
+/// them anyway would clamp this run's first bytes to zero gain.
+fn resumed_offset(append: bool, already: u64) -> u64 {
+    if append {
+        already
+    } else {
+        0
+    }
+}
+
 /// Sliding-window transfer rate in bytes per second. The download center
 /// divides the remaining bytes by it for the ETA, so a raw per-chunk sample —
 /// one 0.2 s burst — makes the estimate swing with every burst; folding
@@ -1629,7 +1641,7 @@ impl DownloadManager {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut file_received = if append { already } else { 0 };
-            pre_existing += already;
+            pre_existing += resumed_offset(append, already);
             let mut stream = response.bytes_stream();
             let mut last_emit = std::time::Instant::now();
             // A silent network still owes progress: the tick samples every
@@ -2715,6 +2727,52 @@ mod tests {
         // Once the window passes the transfer, a still-stalled sample reports
         // zero instead of a frozen burst.
         assert_eq!(window.sample_at(start + Duration::from_secs(13), 1100), 0.0);
+    }
+
+    #[test]
+    fn resumed_offset_and_rate_window_count_only_this_runs_bytes() {
+        // A 206 append keeps the partial on disk: its bytes are a baseline
+        // the window subtracts, not this run's transfer.
+        assert_eq!(resumed_offset(true, 4096), 4096);
+        // A 200 restart re-downloads from zero: the stale partial is not a
+        // baseline, or the window clamps this run's first bytes to zero gain.
+        assert_eq!(resumed_offset(false, 4096), 0);
+
+        let start = std::time::Instant::now();
+        let mut window = RateWindow::new();
+        let pre_existing = resumed_offset(false, 4096);
+        let mut done = 0u64;
+        assert_eq!(
+            window.sample_at(start, done.saturating_sub(pre_existing)),
+            0.0
+        );
+        for second in 1..=3u64 {
+            done += 100;
+            // The window sees this run's 100 B/s, not a clamped zero.
+            assert_eq!(
+                window.sample_at(
+                    start + Duration::from_secs(second),
+                    done.saturating_sub(pre_existing),
+                ),
+                100.0
+            );
+        }
+        // The append baseline cancels in the window's difference the same way.
+        let mut append_window = RateWindow::new();
+        let append_pre = resumed_offset(true, 4096);
+        let mut append_done = 4096u64;
+        assert_eq!(
+            append_window.sample_at(start, append_done.saturating_sub(append_pre)),
+            0.0
+        );
+        append_done += 100;
+        assert_eq!(
+            append_window.sample_at(
+                start + Duration::from_secs(1),
+                append_done.saturating_sub(append_pre),
+            ),
+            100.0
+        );
     }
 
     const BF16_NGRAM: &str = "ngram/Qwen4-35B-A3B-ngram-BF16.gguf";
