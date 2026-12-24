@@ -125,13 +125,13 @@ export function LogsPage() {
   const jumpTop = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
+    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col gap-4 px-1 pb-4 pt-0.5">
       <PanelToolbar
         className="shrink-0"
         actions={
           <>
             <IconButton
-              size="iconSm"
+              size="iconMd"
               variant="ghost"
               icon="copy"
               label={t("logs.copyDirPath")}
@@ -142,14 +142,14 @@ export function LogsPage() {
               }}
             />
             <Button
-              size="xs"
-              variant={paused ? "soft" : "ghost"}
+              size="sm"
+              variant={paused ? "soft" : "secondary"}
               icon={paused ? "play" : "pause"}
               onClick={() => setPaused(!paused)}
             >
               {paused ? t("logs.resume") : t("logs.pause")}
             </Button>
-            <Button size="xs" variant="ghost" icon="trash" onClick={() => setClearOpen(true)}>
+            <Button size="sm" variant="secondary" icon="trash" onClick={() => setClearOpen(true)}>
               {t("logs.clearLogs")}
             </Button>
           </>
@@ -179,7 +179,7 @@ export function LogsPage() {
           value={query}
           onChange={setQuery}
           placeholder={t("logs.searchPlaceholder")}
-          containerClassName="w-[240px]"
+          containerClassName="min-w-0 flex-1"
         />
       </PanelToolbar>
 

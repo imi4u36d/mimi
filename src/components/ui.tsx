@@ -55,7 +55,7 @@ export function usePresence(open: boolean, exitMs = 180) {
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "soft" | "danger";
-type ButtonSize = "xs" | "sm" | "md" | "icon" | "iconSm" | "iconXs";
+type ButtonSize = "xs" | "sm" | "md" | "icon" | "iconMd" | "iconSm" | "iconXs";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -83,13 +83,15 @@ const buttonSizes: Record<ButtonSize, string> = {
   sm: "h-[30px] px-3 text-[12px] rounded-[8px] gap-1.5",
   md: "h-[34px] px-3.5 text-[13px] rounded-[9px] gap-1.5",
   icon: "h-[34px] w-[34px] rounded-[9px] justify-center",
+  // 30px 方形：与 sm 档文字按钮同高，图标按钮不再被 px 撑成扁矩形。
+  iconMd: "h-[30px] w-[30px] rounded-[8px] justify-center",
   iconSm: "h-[28px] w-[28px] rounded-[8px] justify-center",
   iconXs: "h-[24px] w-[24px] rounded-[7px] justify-center",
 };
 
 function buttonIconSize(size: ButtonSize): number {
   if (size === "xs" || size === "iconXs") return 12;
-  if (size === "sm" || size === "iconSm") return 13.5;
+  if (size === "sm" || size === "iconMd" || size === "iconSm") return 13.5;
   return 15;
 }
 
@@ -173,6 +175,8 @@ export function SectionHeader({
 
 /// 设置内页（引擎、模型、画廊、日志）的顶栏：左边一行状态或分区，右边动作。
 /// 页面名已经在左侧导航里，正文不再重复一遍大标题与图标徽章。
+/// 整栏统一 50px 高、控件统一 sm 档（30px）：四个内页之间切换时顶栏不再忽高忽低。
+/// 左侧组 flex-1 可伸缩：控件多的一页靠收缩末尾控件保持单行，不换行加高。
 export function PanelToolbar({
   children,
   actions,
@@ -185,12 +189,12 @@ export function PanelToolbar({
   return (
     <div
       className={cx(
-        "settings-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-4 py-2.5",
+        "settings-card flex min-h-[50px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-4 py-2.5",
         className,
       )}
     >
       {children ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink3">
           {children}
         </div>
       ) : null}
@@ -580,7 +584,9 @@ export const SearchInput = forwardRef<
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder ?? t("common.search")}
         className={cx(
-          size === "sm" ? "h-[30px] rounded-[8px] pl-8 text-[12px]" : "h-[34px] pl-8.5",
+          // Input 基类写死 h-[34px]/rounded-[9px]，没有 tailwind-merge 时基类在
+          // 样式表里靠后胜出：sm 档必须用 important 前缀才真正生效。
+          size === "sm" ? "!h-[30px] !rounded-[8px] pl-8 text-[12px]" : "h-[34px] pl-8.5",
           value ? "pr-7" : "pr-3",
           className,
         )}

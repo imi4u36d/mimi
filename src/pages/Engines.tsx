@@ -251,8 +251,8 @@ export function EnginesPage() {
         <PanelToolbar
           actions={
             <Button
-              size="xs"
-              variant="ghost"
+              size="sm"
+              variant="secondary"
               icon="refresh"
               loading={checking}
               onClick={() => void checkAll()}

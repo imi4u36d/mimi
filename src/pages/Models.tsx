@@ -299,7 +299,7 @@ export function ModelsPage() {
             <>
               {downloads.length ? (
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="secondary"
                   icon={wholeDownloading ? undefined : "download"}
                   onClick={() => setDownloadsOpen(true)}
@@ -310,7 +310,7 @@ export function ModelsPage() {
                 </Button>
               ) : null}
               <Button
-                size="xs"
+                size="sm"
                 variant="primary"
                 icon="download"
                 onClick={() => setHubOpen(true)}
@@ -318,7 +318,7 @@ export function ModelsPage() {
                 {t("models.modelHub")}
               </Button>
               <IconButton
-                size="iconSm"
+                size="iconMd"
                 variant="ghost"
                 icon="refresh"
                 label={t("models.refresh")}
@@ -865,7 +865,7 @@ function ModelDetail({
         </Button>
         <div ref={menuButtonRef}>
           <IconButton
-            size="sm"
+            size="iconMd"
             variant="secondary"
             icon="more"
             label={t("models.moreActions")}
