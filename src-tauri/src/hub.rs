@@ -740,7 +740,7 @@ pub async fn repo(state: &Arc<AppState>, repo: &str, source: &str) -> HubRepo {
     files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
     let kind = repository_kind(&raw.tags, &raw.id);
     // Draft heads are not launch targets, but a GGUF head still has quantized
-    // builds the user must pick before the dedicated installer downloads it.
+    // builds the user must pick before MIMI downloads it.
     let (variants, companions) = gguf_variants(&files);
     let has_gguf = files
         .iter()

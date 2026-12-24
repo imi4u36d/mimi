@@ -183,8 +183,8 @@ export default {
   ggufQuant: "GGUF quantization (optional)",
   ggufQuantHint: "Only needed for Splash's GGUF repositories",
   noteShared: "Only one copy of the weights is downloaded; after landing in shared-models, symlinks are created for granted engines per the grant table; Splash reads the shared path directly.",
-  noteModelScope: "ModelScope repositories are written directly into the selected engine's model directory; Splash's single-engine installer only supports Hugging Face, so it is not listed here.",
-  noteEngine: "Weights land in the selected engine's own model directory. Splash's repositories are assembled by the installer bundled with the pack; the vision projection and DFlash2 draft are prepared together.",
+  noteModelScope: "ModelScope repositories are written directly into the selected engine's model directory; Splash's download only supports Hugging Face, so it is not listed here.",
+  noteEngine: "Weights land in the selected engine's own model directory. Splash's repositories are downloaded by MIMI itself and resume across interruptions; the local profile assembles them at launch, and the vision projection and DFlash2 draft are prepared together.",
 
   // Model picker
   searchLocalWeights: "Search local weights…",
@@ -230,7 +230,7 @@ export default {
   installToSplash: "Install to Splash",
   draftInstallNote: "DFlash2 draft heads are only used as the main model's --draft weights and do not appear in the model list. After installing, select it from the main model's \"Draft head\" menu on the Models page.",
   visionDraftNote: "The vision projection and DFlash2 draft are prepared alongside the selected files; single-engine downloads go to that engine's own directory, while shared downloads keep one copy and grant it to the selected engines.",
-  modelScopeNote: "ModelScope uses the official repository; Splash's single-engine installer only supports Hugging Face — use a shared download or another engine instead.",
+  modelScopeNote: "ModelScope uses the official repository; Splash's download only supports Hugging Face — use a shared download or another engine instead.",
   gatedTokenNote: "Gated repositories require a Hugging Face access token to be filled in in Settings.",
   checkUpdates: "Check for updates",
   installDraftSize: "Install draft head {{size}}",

@@ -183,8 +183,8 @@ export default {
   ggufQuant: "GGUF 量化（可选）",
   ggufQuantHint: "只有 Splash 的 GGUF 仓库需要",
   noteShared: "权重只下载一份，落到 shared-models 后按授权表给引擎建软链；Splash 直接读共享路径。",
-  noteModelScope: "ModelScope 仓库直接写入所选引擎的模型目录；Splash 的单引擎安装器只支持 Hugging Face，因此不在这里列出。",
-  noteEngine: "权重会落在所选引擎自己的模型目录。Splash 的仓库由 pack 自带的安装器装配，视觉投影与 DFlash2 draft 会一起准备。",
+  noteModelScope: "ModelScope 仓库直接写入所选引擎的模型目录；Splash 的下载只支持 Hugging Face，因此不在这里列出。",
+  noteEngine: "权重会落在所选引擎自己的模型目录。Splash 的仓库由 MIMI 直接下载、支持断点续传，启动时本地装配；视觉投影与 DFlash2 draft 会一起准备。",
 
   // Model picker
   searchLocalWeights: "搜索本机权重…",
@@ -230,7 +230,7 @@ export default {
   installToSplash: "安装到 Splash",
   draftInstallNote: "DFlash2 草稿头只作为主模型的 --draft 权重，不会出现在模型列表。安装后到模型页的主模型「草稿头」菜单选择它。",
   visionDraftNote: "视觉投影与 DFlash2 draft 会跟着所选文件一起准备；单引擎下载到该引擎自己的目录， 共享下载只保留一份并授权给所选引擎。",
-  modelScopeNote: "ModelScope 走官方仓库；Splash 的单引擎安装器只支持 Hugging Face，请改用共享下载或其它引擎。",
+  modelScopeNote: "ModelScope 走官方仓库；Splash 的下载只支持 Hugging Face，请改用共享下载或其它引擎。",
   gatedTokenNote: "受限仓库需要在设置里填写 Hugging Face 访问令牌。",
   checkUpdates: "检查更新",
   installDraftSize: "安装草稿头 {{size}}",

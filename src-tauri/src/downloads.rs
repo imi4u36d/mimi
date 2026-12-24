@@ -252,9 +252,9 @@ pub struct DownloadTask {
     /// The shared companion file chosen for a split build, such as the n-gram
     /// table a split GGUF's missing part holds.
     pub companion: Option<String>,
-    /// A Splash download that writes into a model folder of its own instead of
-    /// the pack installer's shared root, so cleanup can delete it with the
-    /// task.
+    /// A Splash download that writes into a model folder of its own, so
+    /// cleanup can delete it with the task. The run sets it when it retargets
+    /// from the models root to the build's folder.
     pub dedicated: bool,
     /// A DFlash2 draft head installed as a repository of its own. It is never
     /// a launchable model and bypasses Splash's pack installer; `--draft`
@@ -271,9 +271,9 @@ pub struct DownloadTask {
     pub updated_at: f64,
 }
 
-/// How a paused task starts again. A draft head must keep its own installer
-/// even though its task names Splash as the engine; the generic Splash path
-/// runs the pack installer and rejects a repository without tokenizer files.
+/// How a paused task starts again. A draft head must keep its own route even
+/// though its task names Splash as the engine; every other Splash task
+/// resumes through MIMI's downloader into its build's own folder.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ResumeTarget {
     Draft,
@@ -284,7 +284,7 @@ pub(crate) enum ResumeTarget {
 pub(crate) fn resume_target(task: &DownloadTask) -> ResumeTarget {
     // Older builds could turn a paused draft into a generic Splash task before
     // this route existed; the repository name still identifies the head, so
-    // retrying it must not send it back through the pack installer.
+    // retrying it must not send it back through the generic Splash path.
     if task.draft
         || (task.shared.is_none()
             && task.engine == "splash"
@@ -330,41 +330,6 @@ fn smooth_speed(previous: f64, instant: f64) -> f64 {
     }
 }
 
-/// One task's progress across the installer's stages: each stage (the DFlash2
-/// draft assistant, then the weights) reports its own total from zero, so the
-/// bytes of the finished stages ride on top of the running stage's and the
-/// bar climbs once from 0 to 100 instead of restarting at each stage.
-#[derive(Default)]
-struct MergedProgress {
-    /// The repository of the running stage; a change starts a new one.
-    repo: String,
-    /// Bytes of the stages finished before the running one.
-    offset: u64,
-    stage_total: u64,
-    stage_done: u64,
-}
-
-impl MergedProgress {
-    /// Fold one progress line into the merged view: (bytes received, bytes of
-    /// the whole task). A line for another repository or another total ends
-    /// the running stage and carries its bytes into the offset.
-    fn fold(&mut self, repo: &str, done: Option<u64>, total: Option<u64>) -> (u64, u64) {
-        if repo != self.repo || total.is_some_and(|total| total != self.stage_total) {
-            self.offset += self.stage_total;
-            self.repo = repo.to_string();
-        }
-        if let Some(total) = total {
-            self.stage_total = total;
-        }
-        if let Some(done) = done {
-            self.stage_done = done;
-        }
-        (
-            self.offset + self.stage_done,
-            self.offset + self.stage_total,
-        )
-    }
-}
 pub struct DownloadManager {
     tasks: Mutex<HashMap<String, TaskRuntime>>,
     path: PathBuf,
@@ -483,11 +448,10 @@ impl DownloadManager {
         if let Some(runtime) = runtime {
             runtime.cancel.cancel();
             let destination = PathBuf::from(&runtime.task.destination);
-            // A Splash task normally downloads into the whole `models/splash`
-            // root: its installer decides where each assembly goes, and
-            // deleting that root would take every installed Splash model with
-            // the record. A synthesized build owns a folder of its own, which
-            // can go with the cancelled task.
+            // A Splash task that never retargeted still points at the whole
+            // `models/splash` root: deleting it would take every installed
+            // Splash model with the record. A build's dedicated folder can go
+            // with the cancelled task.
             let splash =
                 runtime.task.engine == "splash" && !runtime.task.dedicated && !runtime.task.draft;
             // Cleanup only deletes a folder this task created. A folder that
@@ -644,7 +608,7 @@ impl DownloadManager {
     ) -> Result<DownloadTask, String> {
         let source = crate::hub::normalized_source(source).to_string();
         if source == "modelScope" && engine == "splash" {
-            return Err("Splash 的专用安装器只支持 Hugging Face；ModelScope 请用共享下载，或选 oMLX / MTPLX / MLX-Serve".into());
+            return Err("Splash 的下载只支持 Hugging Face / HF-Mirror；ModelScope 请用共享下载，或选 oMLX / MTPLX / MLX-Serve".into());
         }
         let repo = repo.trim().to_string();
         let base = paths::repository_base(&repo).to_string();
@@ -673,10 +637,9 @@ impl DownloadManager {
             crate::engine::descriptor::ModelLayout::Nested => base.clone(),
             _ => paths::model_folder_name(&base),
         };
-        // Splash's installer owns the whole `models/splash` root, so its
-        // presence says nothing about this repository. Its synthesized builds
-        // still get the update flag from `download_planned`, once the
-        // dedicated folder is known.
+        // A Splash task starts pointed at the `models/splash` root; the run
+        // retargets it to the build's own folder before any file is written,
+        // and `download_planned` decides there whether the run is an update.
         let updating = update && engine != "splash" && looks_installed(&destination);
         let task = DownloadTask {
             id: id.clone(),
@@ -920,10 +883,10 @@ impl DownloadManager {
                 &format!("共享模型就绪：{repo} → {}", engines.join(", ")),
             );
         }
-        // A Splash build that needed a synthesized part downloads into a model
-        // folder of its own, chosen after this run started, and the pre-pass
-        // decides whether this run is an update: read both from the task's
-        // current state rather than the values captured above.
+        // A Splash build downloads into a model folder of its own, chosen
+        // after this run started, and the pre-pass decides whether this run
+        // is an update: read both from the task's current state rather than
+        // the values captured above.
         let (destination, updating) = self
             .tasks
             .lock()
@@ -958,14 +921,13 @@ impl DownloadManager {
         );
     }
 
-    /// Splash's pack owns its model layout: a repository becomes a prepared
-    /// assembly, with the DFlash2 draft attached. The pack's own installer is
-    /// the only thing that knows how, so run it and translate its JSON progress
-    /// lines rather than writing raw HF files into a folder Splash never reads.
-    /// A build whose shards are only complete once a shared companion (an
-    /// n-gram table) is placed as its last part cannot go through the Hub
-    /// installer, which demands every part to exist upstream: download it into
-    /// a folder of its own and let the local profile prepare it at launch.
+    /// Every Splash build downloads through MIMI's own downloader into a model
+    /// folder of its own: resumable across pauses, crashes and restarts, with
+    /// file-level progress and manifest-diffed updates. The local profile
+    /// (`runtime/flashcat_serve.py`, on the installer's documented
+    /// `prepare_local_model`) assembles the folder at launch without a network
+    /// request; assemblies the pack installer already prepared keep serving
+    /// through `--assembly` untouched.
     #[allow(clippy::too_many_arguments)]
     async fn prepare_splash(
         self: &Arc<Self>,
@@ -982,198 +944,36 @@ impl DownloadManager {
             && crate::hub::normalized_source(source) != "hfMirror"
         {
             return Err(
-                "Splash 的安装器只支持 Hugging Face / HF-Mirror；ModelScope 请用共享下载".into(),
+                "Splash 的下载只支持 Hugging Face / HF-Mirror；ModelScope 请用共享下载".into(),
             );
         }
         let (files, revision) = self.fetch_remote(state, repo, source).await?;
         let plan = plan_download(&files, variant, companion)?;
-        if plan.synthesized {
-            let (destination, model) = splash_dedicated_destination(&state.paths, repo, variant)?;
-            if !crate::models::path_within_models(&state.paths, &destination) {
-                return Err("下载目标不在模型目录内".into());
-            }
-            if !self.retarget(state, id, epoch, &destination, &model) {
-                return Err("paused".into());
-            }
-            return self
-                .download_planned(
-                    state,
-                    id,
-                    epoch,
-                    repo,
-                    variant,
-                    companion,
-                    &destination,
-                    &plan,
-                    &revision,
-                    cancel,
-                    source,
-                    // Splash prepared its own assembly before this task; the
-                    // file-level update applies to the dedicated folder only.
-                    false,
-                )
-                .await;
+        let (destination, model) = splash_dedicated_destination(&state.paths, repo, variant)?;
+        if !crate::models::path_within_models(&state.paths, &destination) {
+            return Err("下载目标不在模型目录内".into());
         }
-        let pack = {
-            let packs = state.packs.read();
-            packs
-                .latest("splash")
-                .cloned()
-                .ok_or_else(|| "Splash 还没有安装运行时 pack".to_string())?
-        };
-        let python = pack.root.join("python/bin/python3");
-        if !python.exists() {
-            return Err("Splash pack 里找不到 python/bin/python3".into());
+        if !self.retarget(state, id, epoch, &destination, &model) {
+            return Err("paused".into());
         }
-        // The installer resolves :VARIANT by the build's tag, folder name or
-        // nothing for a lone root target, never by the full name MIMI's picker
-        // shows: translate what the task carries into what it reads.
-        let model = match installer_selector(&files, variant) {
-            Some(selector) => format!("{repo}:{selector}"),
-            None => repo.to_string(),
-        };
-        let mut command = tokio::process::Command::new(&python);
-        // `--models` and `--model` belong to the top-level parser: argparse
-        // hands everything after the subcommand to `prepare`, which only knows
-        // `--json-progress`, so the selection options must precede it.
-        command
-            .arg("-u")
-            .arg("install/models.py")
-            .arg("--models")
-            .arg(state.paths.models_dir("splash"))
-            .arg("--model")
-            .arg(&model)
-            .arg("prepare")
-            .arg("--json-progress")
-            .current_dir(&pack.root)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .process_group(0);
-        let endpoint = match crate::hub::normalized_source(source) {
-            "hfMirror" => "https://hf-mirror.com".to_string(),
-            _ => state.settings.read().value.hf_base().to_string(),
-        };
-        command.env("HF_ENDPOINT", endpoint);
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("启动 Splash 安装器失败：{error}"))?;
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        let stderr_task = stderr.map(|stream| {
-            tauri::async_runtime::spawn(async move {
-                use tokio::io::AsyncBufReadExt;
-                let mut lines = tokio::io::BufReader::new(stream).lines();
-                let mut tail: Vec<String> = Vec::new();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    tail.push(line);
-                    if tail.len() > 12 {
-                        tail.remove(0);
-                    }
-                }
-                tail
-            })
-        });
-        let mut total = 0u64;
-        let mut received = 0u64;
-        // The installer reports each stage (the DFlash2 draft assistant, then
-        // the weights) with its own total from zero; the task shows one bar,
-        // so the finished stages' bytes ride on top of the running stage's.
-        let mut merged = MergedProgress::default();
-        let mut stage_done = 0u64;
-        // Rate sampler for the installer's JSON progress lines. The first
-        // sample spans installer startup, so it reads low and converges.
-        let mut last_sample = std::time::Instant::now();
-        let mut last_sampled = 0u64;
-        let mut speed = 0.0f64;
-        if let Some(stdout) = stdout {
-            use tokio::io::AsyncBufReadExt;
-            let mut lines = tokio::io::BufReader::new(stdout).lines();
-            // The installer only reports when it moves: the tick samples a
-            // silent network too, so a stall decays the rate instead of
-            // freezing the estimate at the last burst.
-            let mut ticker = tokio::time::interval(Duration::from_millis(200));
-            loop {
-                let line = tokio::select! {
-                    _ = cancel.cancelled() => {
-                        crate::engine::runtime::kill_process_group(child.id().unwrap_or(0));
-                        let _ = child.wait().await;
-                        return Err("paused".into());
-                    }
-                    _ = ticker.tick() => {
-                        let elapsed = last_sample.elapsed().as_secs_f64();
-                        if elapsed >= 0.2 {
-                            last_sample = std::time::Instant::now();
-                            let instant =
-                                stage_done.saturating_sub(last_sampled) as f64 / elapsed;
-                            speed = smooth_speed(speed, instant);
-                            last_sampled = stage_done;
-                            self.progress(state, id, epoch, received, total, 0, 0, speed);
-                        }
-                        continue;
-                    }
-                    line = lines.next_line() => line,
-                };
-                let Ok(Some(line)) = line else { break };
-                if let Ok(value) = serde_json::from_str::<Value>(&line) {
-                    match value.get("event").and_then(Value::as_str) {
-                        Some("download") => {
-                            let repo = value.get("repo").and_then(Value::as_str).unwrap_or("");
-                            let done = value.get("done").and_then(Value::as_u64);
-                            let stage = value.get("total").and_then(Value::as_u64);
-                            (received, total) = merged.fold(repo, done, stage);
-                            stage_done = done.unwrap_or(stage_done);
-                            let elapsed = last_sample.elapsed().as_secs_f64();
-                            last_sample = std::time::Instant::now();
-                            if elapsed > 0.0 {
-                                let instant =
-                                    stage_done.saturating_sub(last_sampled) as f64 / elapsed;
-                                speed = smooth_speed(speed, instant);
-                            }
-                            last_sampled = stage_done;
-                            self.progress(state, id, epoch, received, total, 0, 0, speed);
-                        }
-                        Some("prepared") => {
-                            if let Some(outcome) = value.get("outcome") {
-                                if let Some(bytes) = outcome.get("bytes").and_then(Value::as_u64) {
-                                    total = bytes;
-                                    received = bytes;
-                                }
-                            }
-                        }
-                        Some("error") => {
-                            let message = value
-                                .get("message")
-                                .and_then(Value::as_str)
-                                .unwrap_or("Splash 安装失败");
-                            return Err(message.to_string());
-                        }
-                        _ => {}
-                    }
-                } else if line.starts_with("error:") {
-                    state.log_line("splash", "error", &line);
-                }
-            }
-        }
-        let status = child.wait().await.map_err(|error| error.to_string())?;
-        if !status.success() {
-            let tail = match stderr_task {
-                Some(task) => task.await.unwrap_or_default(),
-                None => Vec::new(),
-            };
-            let detail = tail.last().cloned().unwrap_or_else(|| "查看日志".into());
-            return Err(format!("Splash 安装失败：{detail}"));
-        }
-        self.progress(
+        self.download_planned(
             state,
             id,
             epoch,
-            received.max(total),
-            total.max(received),
-            1,
-            1,
-            speed,
-        );
-        Ok(())
+            repo,
+            variant,
+            companion,
+            &destination,
+            &plan,
+            &revision,
+            cancel,
+            source,
+            // The folder's own manifest decides whether this run is an
+            // update: a first download writes the incomplete marker, a
+            // re-download diffs the files already in the folder.
+            false,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1745,9 +1545,9 @@ impl DownloadManager {
         Ok(())
     }
 
-    /// Move a Splash task to the model folder its synthesized build owns,
-    /// before any file is written. The model id is the folder's, so the model
-    /// list, launch and removal all find the download.
+    /// Move a Splash task to the model folder its build owns, before any
+    /// file is written. The model id is the folder's, so the model list,
+    /// launch and removal all find the download.
     fn retarget(
         &self,
         state: &Arc<crate::state::AppState>,
@@ -2276,10 +2076,6 @@ struct PlannedFile {
 #[derive(Debug, Clone)]
 struct DownloadPlan {
     files: Vec<PlannedFile>,
-    /// The build names a part the repository does not publish, and the plan
-    /// completes it with a shared companion. Splash cannot install such a
-    /// build from the Hub and prepares the downloaded folder instead.
-    synthesized: bool,
 }
 
 fn task_variant_key(variant: Option<&str>, companion: Option<&str>) -> String {
@@ -2309,10 +2105,10 @@ fn draft_destination(paths: &Paths, repo: &str) -> Result<PathBuf, String> {
     ))
 }
 
-/// A build that needs a synthesized part owns a model folder of its own under
-/// Splash's model root: the pack installer cannot lay it out, and the local
-/// profile prepares whatever GGUF target the folder holds. Returns the folder
-/// and the model id the model list should show.
+/// Every Splash build owns a model folder of its own under Splash's model
+/// root: MIMI downloads it with its own downloader, and the local profile
+/// prepares whatever GGUF target the folder holds at launch. Returns the
+/// folder and the model id the model list should show.
 fn splash_dedicated_destination(
     paths: &Paths,
     repo: &str,
@@ -2389,10 +2185,7 @@ fn plan_download(
         if planned.is_empty() {
             return Err("仓库里没有可下载的权重文件".into());
         }
-        return Ok(DownloadPlan {
-            files: planned,
-            synthesized: false,
-        });
+        return Ok(DownloadPlan { files: planned });
     }
     let target = select_target(&targets, variant)?;
     let mut planned: Vec<PlannedFile> = Vec::new();
@@ -2448,10 +2241,7 @@ fn plan_download(
             sha256: option.sha256.clone(),
             etag: option.etag.clone(),
         });
-        return Ok(DownloadPlan {
-            files: planned,
-            synthesized: true,
-        });
+        return Ok(DownloadPlan { files: planned });
     }
     if let Some(option) = chosen {
         planned.push(PlannedFile {
@@ -2462,10 +2252,7 @@ fn plan_download(
             etag: option.etag.clone(),
         });
     }
-    Ok(DownloadPlan {
-        files: planned,
-        synthesized: false,
-    })
+    Ok(DownloadPlan { files: planned })
 }
 
 fn select_target<'a>(
@@ -2523,35 +2310,6 @@ fn select_target<'a>(
     }
 }
 
-/// The `:VARIANT` string to hand Splash's installer for the build MIMI chose.
-/// Splash reads folder targets only by their full folder name, and root
-/// targets by the tag after the root names they share or by the repository
-/// alone when there is one root target, so what the installer takes depends
-/// on where the selection landed: a folder build's name, nothing for a lone
-/// root target, otherwise that root target's tag. Full names and part
-/// filenames reach here from tasks saved before draft heads were filtered,
-/// and manual input may carry either.
-fn installer_selector(files: &[HubFile], variant: Option<&str>) -> Option<String> {
-    let targets = hub::gguf_targets(files);
-    let target = select_target(&targets, variant).ok()?;
-    if in_folder(target) {
-        return Some(target.name.clone());
-    }
-    let roots: Vec<&hub::GgufTarget> = targets.iter().filter(|target| !in_folder(target)).collect();
-    if roots.len() == 1 {
-        return None;
-    }
-    let names: Vec<String> = roots.iter().map(|target| target.name.clone()).collect();
-    let index = names.iter().position(|name| name == &target.name)?;
-    Some(hub::variant_tags(&names)[index].clone())
-}
-
-/// A build whose files live under a folder: Splash selects it by the folder's
-/// name alone, while root builds live at the repository root.
-fn in_folder(target: &hub::GgufTarget) -> bool {
-    target.files.iter().any(|name| name.contains('/'))
-}
-
 fn select_companion<'a>(
     options: &'a [hub::HubCompanionOption],
     requested: Option<&str>,
@@ -2605,34 +2363,6 @@ mod tests {
     }
 
     #[test]
-    fn merged_progress_carries_the_finished_stages() {
-        let mut merged = MergedProgress::default();
-        // The draft assistant fills its own stage to the end.
-        assert_eq!(
-            merged.fold("meta-models/assistant", Some(5500), Some(5500)),
-            (5500, 5500)
-        );
-        // The weights stage starts over at zero: its bytes carry the draft's.
-        assert_eq!(
-            merged.fold("unsloth/repo", Some(0), Some(33000)),
-            (5500, 38500)
-        );
-        assert_eq!(
-            merged.fold("unsloth/repo", Some(8000), Some(33000)),
-            (13500, 38500)
-        );
-        // A cached part of the next stage starts from what the folder holds.
-        assert_eq!(
-            merged.fold("unsloth/other", Some(1000), Some(9000)),
-            (39500, 47500)
-        );
-        assert_eq!(
-            merged.fold("unsloth/other", Some(2000), Some(9000)),
-            (40500, 47500)
-        );
-    }
-
-    #[test]
     fn smooth_speed_seeds_then_decays_on_stalls() {
         // The first sample seeds the smoothed rate with the measured instant.
         assert_eq!(smooth_speed(0.0, 50.0), 50.0);
@@ -2673,7 +2403,6 @@ mod tests {
     #[test]
     fn ngram_completes_the_missing_split_part() {
         let plan = plan_download(&split_release(), Some("IQ3_XXS"), Some(Q8_NGRAM)).unwrap();
-        assert!(plan.synthesized);
         let local: Vec<&str> = plan.files.iter().map(|file| file.local.as_str()).collect();
         assert_eq!(
             local,
@@ -2692,7 +2421,6 @@ mod tests {
     fn missing_companion_defaults_to_the_recommended_table() {
         let plan = plan_download(&split_release(), Some("IQ3_XXS"), None).unwrap();
         assert_eq!(plan.files.last().unwrap().remote, BF16_NGRAM);
-        assert!(plan.synthesized);
     }
 
     #[test]
@@ -2706,84 +2434,6 @@ mod tests {
         assert_eq!(
             plan.files[0].remote,
             "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
-        );
-    }
-
-    #[test]
-    fn installer_selector_names_a_lone_folder_build_in_full() {
-        let files = vec![
-            remote("Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 10),
-            remote("Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 10),
-        ];
-        assert_eq!(
-            installer_selector(&files, Some("Q4_K_M")),
-            Some("Q4_K_M".to_string())
-        );
-        assert_eq!(installer_selector(&files, None), Some("Q4_K_M".to_string()));
-    }
-
-    #[test]
-    fn installer_selector_keeps_full_folder_names_apart() {
-        let files = vec![
-            remote("Model-Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 10),
-            remote("Model-Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 10),
-            remote("Model-Q8_0/Model-Q8_0-00001-of-00002.gguf", 11),
-            remote("Model-Q8_0/Model-Q8_0-00002-of-00002.gguf", 11),
-        ];
-        assert_eq!(
-            installer_selector(&files, Some("Q4_K_M")),
-            Some("Model-Q4_K_M".to_string())
-        );
-        assert_eq!(
-            installer_selector(&files, Some("Q8_0")),
-            Some("Model-Q8_0".to_string())
-        );
-    }
-
-    #[test]
-    fn installer_selector_tags_root_builds_without_the_folders() {
-        let files = vec![
-            remote("Model-Q8_0-00001-of-00002.gguf", 10),
-            remote("Model-Q8_0-00002-of-00002.gguf", 10),
-            remote("Model-BF16.gguf", 11),
-            remote("Model-Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 12),
-            remote("Model-Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 12),
-        ];
-        // A task saved with the part file itself still selects the root tag.
-        assert_eq!(
-            installer_selector(&files, Some("Model-Q8_0-00001-of-00002.gguf")),
-            Some("Q8_0".to_string())
-        );
-        assert_eq!(
-            installer_selector(&files, Some("Q8_0")),
-            Some("Q8_0".to_string())
-        );
-        assert_eq!(
-            installer_selector(&files, Some("BF16")),
-            Some("BF16".to_string())
-        );
-        assert_eq!(
-            installer_selector(&files, Some("Q4_K_M")),
-            Some("Model-Q4_K_M".to_string())
-        );
-    }
-
-    #[test]
-    fn installer_selector_translates_full_names_and_drops_a_lone_root() {
-        let files = vec![
-            remote("Muse-Glimmer-1.5-30B-BF16.gguf", 55),
-            remote("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29),
-            remote("dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", 1),
-        ];
-        // The full name a task saved before draft heads were filtered.
-        assert_eq!(
-            installer_selector(&files, Some("Muse-Glimmer-1.5-30B-Q8_0")),
-            Some("Q8_0".to_string())
-        );
-        let lone = vec![remote("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29)];
-        assert_eq!(
-            installer_selector(&lone, Some("Muse-Glimmer-1.5-30B-Q8_0")),
-            None
         );
     }
 
