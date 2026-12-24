@@ -5,7 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../components/Icon";
-import { Button, Empty, IconButton, Modal, PulseDot, SearchInput, Segmented, Select, cx, usePresence } from "../components/ui";
+import { Button, Empty, IconButton, Modal, PanelToolbar, PulseDot, SearchInput, Segmented, Select, cx, usePresence } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { clock, copyText } from "../lib/format";
 import type { LogLine } from "../lib/types";
@@ -125,8 +125,36 @@ export function LogsPage() {
   const jumpTop = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
-      <div className="settings-card flex shrink-0 flex-wrap items-center gap-2 rounded-card px-4 py-2.5">
+    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
+      <PanelToolbar
+        className="shrink-0"
+        actions={
+          <>
+            <IconButton
+              size="iconSm"
+              variant="ghost"
+              icon="copy"
+              label={t("logs.copyDirPath")}
+              onClick={() => {
+                void copyText(logsDir).then((ok) => {
+                  if (ok) toast("success", t("logs.dirCopied"));
+                });
+              }}
+            />
+            <Button
+              size="xs"
+              variant={paused ? "soft" : "ghost"}
+              icon={paused ? "play" : "pause"}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? t("logs.resume") : t("logs.pause")}
+            </Button>
+            <Button size="xs" variant="ghost" icon="trash" onClick={() => setClearOpen(true)}>
+              {t("logs.clearLogs")}
+            </Button>
+          </>
+        }
+      >
         <Segmented
           size="sm"
           value={level}
@@ -153,31 +181,7 @@ export function LogsPage() {
           placeholder={t("logs.searchPlaceholder")}
           containerClassName="w-[240px]"
         />
-        <div className="ml-auto flex items-center gap-1.5">
-          <IconButton
-            size="iconSm"
-            variant="ghost"
-            icon="copy"
-            label={t("logs.copyDirPath")}
-            onClick={() => {
-              void copyText(logsDir).then((ok) => {
-                if (ok) toast("success", t("logs.dirCopied"));
-              });
-            }}
-          />
-          <Button
-            size="xs"
-            variant={paused ? "soft" : "ghost"}
-            icon={paused ? "play" : "pause"}
-            onClick={() => setPaused(!paused)}
-          >
-            {paused ? t("logs.resume") : t("logs.pause")}
-          </Button>
-          <Button size="xs" variant="ghost" icon="trash" onClick={() => setClearOpen(true)}>
-            {t("logs.clearLogs")}
-          </Button>
-        </div>
-      </div>
+      </PanelToolbar>
 
       <div className="settings-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
         <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">

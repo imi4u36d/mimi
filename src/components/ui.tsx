@@ -171,7 +171,7 @@ export function SectionHeader({
   );
 }
 
-/// 设置内页（引擎、模型、画廊）的顶栏：左边一行状态或分区，右边动作。
+/// 设置内页（引擎、模型、画廊、日志）的顶栏：左边一行状态或分区，右边动作。
 /// 页面名已经在左侧导航里，正文不再重复一遍大标题与图标徽章。
 export function PanelToolbar({
   children,
