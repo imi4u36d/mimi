@@ -113,7 +113,7 @@ export function GalleryPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1180px] space-y-4 px-1 pb-8 pt-0.5">
+      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-8 pt-0.5">
         <PanelToolbar
           actions={
             <>
@@ -142,6 +142,7 @@ export function GalleryPage() {
           }
         >
           <Segmented
+            size="sm"
             value={tab}
             onChange={setTab}
             options={[
