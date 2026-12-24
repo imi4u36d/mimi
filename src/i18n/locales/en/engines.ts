@@ -14,8 +14,6 @@ export default {
   installFailed: "Runtime install failed",
   downloadModelFirst: "Download a model first",
   imageOnlyNotice: "This engine only has image models; they start automatically in the background when drawing",
-  startingToast: "{{name}} is starting",
-  stoppedToast: "{{name}} stopped",
   restartingToast: "{{name}} is restarting",
   defaultSetToast: "{{name}} set as the default engine for the next launch",
   // EnginesPage — modals
@@ -25,11 +23,8 @@ export default {
   uninstall: "Uninstall",
   removeConfirm: "Only removes the runtime directory of {{id}} v{{version}}. Models, sessions and settings are kept.",
   restartEngineTitle: "Restart engine",
-  stopEngineTitle: "Stop engine",
   restart: "Restart",
-  stop: "Stop",
   restartWarning: "Restarting stops the process and reloads weights first; gateway requests will fail during that time.",
-  stopWarning: "Gateway requests will fail after stopping, until it is started again. Weights and pack are not deleted.",
   // EngineRow
   notInstalled: "Not installed",
   defaultPill: "Default",
@@ -37,7 +32,6 @@ export default {
   statusStopped: "Stopped",
   imageService: "Image service",
   packUpdateBadge: "pack v{{version}} available",
-  start: "Start",
   collapse: "Collapse",
   configure: "Configure",
   more: "More",
