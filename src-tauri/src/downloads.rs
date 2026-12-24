@@ -990,9 +990,12 @@ impl DownloadManager {
         if !python.exists() {
             return Err("Splash pack 里找不到 python/bin/python3".into());
         }
-        let model = match variant {
-            Some(variant) if !variant.is_empty() => format!("{repo}:{variant}"),
-            _ => repo.to_string(),
+        // The installer resolves :VARIANT by the build's tag, not by the full
+        // name MIMI's picker shows nor by the lone target's name: translate
+        // what the task carries into what it reads.
+        let model = match hub::installer_selector(&files, variant) {
+            Some(selector) => format!("{repo}:{selector}"),
+            None => repo.to_string(),
         };
         let mut command = tokio::process::Command::new(&python);
         // `--models` and `--model` belong to the top-level parser: argparse
