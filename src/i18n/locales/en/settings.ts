@@ -34,8 +34,8 @@ export default {
   fontPxDetail: "Font size for body text and fields in the window, {{min}}–{{max}} px",
   // general — accent color
   accent: "Accent color",
-  accentDetail: "Default is icon orange; only affects the accent color — status and engine colors don't follow",
-  accentReset: "Restored icon orange",
+  accentDetail: "Default is amber; only affects the accent color — status and engine colors don't follow",
+  accentReset: "Restored default accent color",
   restoreDefaults: "Restore defaults",
   custom: "Custom",
   accentCustomTitle: "Choose a custom accent color",

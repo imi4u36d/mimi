@@ -709,8 +709,9 @@ export function PanelPage() {
 function contiguousRateSeries(points: RateSample[]): number[] {
   const values: number[] = [];
   for (let index = points.length - 1; index >= 0; index -= 1) {
-    // index 为 0 时前面没有采样可比，直接收下；越界检查必须先于 points[index - 1]。
-    if (values.length > 0 && index > 0 && points[index].at - points[index - 1].at > 2.5) break;
+    // 新收进一个点时连出的线段跨的是 points[index] → points[index+1]
+    // （已收的最新邻点），空洞要按这个间隔检查；values 非空时 index+1 必在界内。
+    if (values.length > 0 && points[index + 1].at - points[index].at > 2.5) break;
     values.push(points[index].tps);
   }
   return values.reverse();
