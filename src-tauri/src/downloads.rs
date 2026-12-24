@@ -120,6 +120,22 @@ pub struct RepoInstall {
     /// Top-level file names, so the model square can infer the quantization of
     /// a copy downloaded before manifests existed.
     pub files: Vec<String>,
+    /// The companion table this install downloaded, emitted only while the
+    /// file still sits at its recorded path with the recorded size — the disk
+    /// truth the model square needs before it promises a reuse.
+    pub companion_file: Option<RepoInstallCompanion>,
+}
+
+/// One local companion record: the manifest's entry for the table the install
+/// downloaded, with the hashes the downloader would compare against.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoInstallCompanion {
+    pub remote: String,
+    pub local: String,
+    pub bytes: u64,
+    pub sha256: Option<String>,
+    pub etag: Option<String>,
 }
 
 pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
@@ -224,6 +240,27 @@ fn install_view(
                 .collect()
         })
         .unwrap_or_default();
+    // The square promises a reuse only while the table file really is there
+    // at the size the manifest recorded; a deleted or truncated table must
+    // never read as reusable.
+    let companion_file = manifest
+        .companion
+        .as_deref()
+        .and_then(|remote| manifest.files.iter().find(|record| record.remote == remote))
+        .and_then(|record| {
+            let path = root.join(safe_relative(&record.local)?);
+            let metadata = std::fs::metadata(&path).ok()?;
+            if !metadata.is_file() || (record.bytes > 0 && metadata.len() != record.bytes) {
+                return None;
+            }
+            Some(RepoInstallCompanion {
+                remote: record.remote.clone(),
+                local: record.local.clone(),
+                bytes: record.bytes,
+                sha256: record.sha256.clone(),
+                etag: record.etag.clone(),
+            })
+        });
     Some(RepoInstall {
         engine: engine.map(str::to_string),
         shared,
@@ -231,6 +268,7 @@ fn install_view(
         variant: manifest.variant.clone(),
         companion: manifest.companion.clone(),
         source: manifest.source.clone(),
+        companion_file,
         // A copy downloaded before manifests existed is still a usable model;
         // a manifest that never reached `complete` is not.
         complete: if has_manifest {
@@ -2685,7 +2723,16 @@ fn local_ngram_source(
             continue;
         };
         let source = root.join(relative);
-        if !source.is_file() {
+        let Ok(metadata) = std::fs::metadata(&source) else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        // A sibling file truncated or replaced after its manifest was written
+        // is not the recorded table: the same size rule the keep path applies
+        // before it trusts a file on disk.
+        if entry.bytes > 0 && metadata.len() != entry.bytes {
             continue;
         }
         return Some((source, record.clone()));
@@ -2728,7 +2775,10 @@ fn reuse_ngram(
             sha256: record.sha256.clone().or_else(|| entry.sha256.clone()),
             etag: entry.etag.clone(),
         }),
-        verified_bytes: entry.bytes,
+        // Nothing is read or hashed here: the link materializes the bytes, so
+        // the verifying progress owes zero and can never overrun the total
+        // computed before the link existed.
+        verified_bytes: 0,
     })
 }
 
@@ -2965,6 +3015,8 @@ mod tests {
         let (paths, source, destination, entry) = reuse_fixture(&sha);
         let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry).unwrap();
         assert!(!decision.fetch);
+        // The link reads nothing, so the verifying progress owes zero.
+        assert_eq!(decision.verified_bytes, 0);
         assert_eq!(
             decision.record.as_ref().unwrap().sha256.as_deref(),
             Some(sha.as_str())
@@ -2986,6 +3038,17 @@ mod tests {
         let mut changed = entry.clone();
         changed.sha256 = Some("cd".repeat(32));
         assert!(reuse_ngram(&paths, "owner/repo", &destination, &changed).is_none());
+        assert!(!destination.join(&entry.local).exists());
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn a_truncated_sibling_table_falls_back_to_the_transfer() {
+        let (paths, source, destination, entry) = reuse_fixture(&"ab".repeat(32));
+        // The sibling lost bytes after its manifest recorded them: the size
+        // rule declines the link and the ordinary download proceeds.
+        std::fs::write(&source, vec![7u8; 39]).unwrap();
+        assert!(reuse_ngram(&paths, "owner/repo", &destination, &entry).is_none());
         assert!(!destination.join(&entry.local).exists());
         let _ = std::fs::remove_dir_all(paths.home);
     }

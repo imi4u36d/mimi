@@ -266,8 +266,10 @@ export function HubSheet({
   // A required table is only mandatory while the selected build misses a
   // shard; a complete build downloads without it.
   const companionNeeded = selectedVariant ? selectedVariant.missingParts > 0 : true;
-  // A table some local install of this repository already downloaded needs no
-  // second transfer: the downloader hard-links the local copy into place.
+  // A table some local install of this repository still holds on disk at the
+  // size the Hub publishes needs no second transfer: the downloader hard-links
+  // that copy into place. A deleted or truncated table, or one whose recorded
+  // size no longer matches, never reads as reusable.
   const companionLocal =
     selectedRepo?.companions.some((group) =>
       group.options.some(
@@ -275,8 +277,10 @@ export function HubSheet({
           option.id === companion &&
           installs.some(
             (row) =>
-              row.companion !== null &&
-              row.companion.toLowerCase() === option.id.toLowerCase(),
+              row.complete &&
+              row.companionFile !== null &&
+              row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
+              row.companionFile.bytes === option.bytes,
           ),
       ),
     ) ?? false;
@@ -594,8 +598,10 @@ export function HubSheet({
                     </span>
                     {installs.some(
                       (row) =>
-                        row.companion !== null &&
-                        row.companion.toLowerCase() === option.id.toLowerCase(),
+                        row.complete &&
+                        row.companionFile !== null &&
+                        row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
+                        row.companionFile.bytes === option.bytes,
                     ) ? (
                       <Pill tone="good" className="h-[18px] shrink-0 px-1.5 text-[9px]">
                         {t("models.ngramDownloaded")}
