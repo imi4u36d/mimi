@@ -96,6 +96,8 @@ docs(architecture): 记录 pack 索引契约
 任何新需求、修复或优化都必须先 `git fetch origin`，从最新的 `origin/main` 开分支
 （`feat/<slug>`、`fix/<slug>`、`chore/<slug>`、`docs/<slug>`），在分支上完成修改
 与提交后再推送开 PR；不得直接修改 `main` 分支（工作区、提交或推送均不允许）。
+**提交 PR 前必须先通过上面的「本地验证」**：按改动范围跑相关检查并确认改动有效
+（行为修复先在本地复现问题、验证修复）；未经本地验证的 PR 评审直接打回。
 AI 助手与自动化代理的额外约束见 [AGENTS.md](AGENTS.md)。
 
 ## 版本

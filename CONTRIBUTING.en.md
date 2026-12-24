@@ -107,7 +107,10 @@ in their own commit so `git blame --ignore-rev` can skip them.
 Every new feature, fix, or optimization must start from a fresh branch off the
 latest `origin/main` (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`).
 Do all work and commits on that branch, then push and open a PR. Never modify
-`main` directly — no working-tree edits, commits, or pushes.
+`main` directly — no working-tree edits, commits, or pushes. **Before opening a
+PR you must pass the local checks above** and confirm the change is effective
+(reproduce a bug fix locally first); PRs without local verification are sent
+back in review.
 
 ## Version
 

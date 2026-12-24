@@ -11,6 +11,13 @@
 
 调查、阅读、运行检查不产生提交，不受此限。
 
+## 铁律：先本地验证，后提交 PR
+
+**任何改动必须先在本地跑相关检查、确认改动有效之后，才允许提交 PR。**
+代码与脚本改动按「与 CI 对齐的检查」表及 CONTRIBUTING.md 的本地验证命令执行；
+行为修复先在本地复现问题并验证修复有效；文档类改动确认内容与关联文件自洽。
+未经本地验证的 PR 评审直接打回。
+
 ## 标准流程
 
 ```bash
@@ -20,7 +27,7 @@ git switch -c fix/<slug> origin/main      # 分支名见下
 git add -A && git commit -m "fix(scope): 一句话说明"
 git push -u origin fix/<slug>
 gh pr create --base main --head fix/<slug> --title "fix(scope): 一句话说明" --body-file /tmp/pr.md
-# PR 不触发 CI（CI 只在发版 tag 推送时运行）；推送前跑完下表的本地命令
+# PR 不触发 CI（CI 只在发版 tag 推送时运行）；提交 PR 前必须跑完下表的本地命令并确认改动有效（见上条铁律）
 ```
 
 - 分支命名沿用现有约定：`fix/<slug>`、`feat/<slug>`、`chore/<slug>`、`docs/<slug>`。
