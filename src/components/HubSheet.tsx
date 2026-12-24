@@ -761,14 +761,15 @@ export function HubSheet({
             </span>
           </div>
 
-          <div className="min-h-[360px] max-h-[52vh] overflow-y-auto rounded-[13px] border border-line bg-surface">
+          {/* 高度固定：搜索在途、空结果与有结果共用同一尺寸，弹窗不再每次搜索跳高度。 */}
+          <div className="h-[52vh] overflow-y-auto rounded-[13px] border border-line bg-surface">
             {loading ? (
-              <div className="flex h-[360px] items-center justify-center text-[12px] text-ink3">
+              <div className="flex h-full items-center justify-center text-[12px] text-ink3">
                 <Spinner size={13} />
                 <span className="ml-2">{t("models.searching")}</span>
               </div>
             ) : result?.error ? (
-              <div className="flex h-[360px] flex-col items-center justify-center gap-2.5 px-6 text-center">
+              <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center">
                 <Icon name="warning" size={22} className="text-warn" />
                 <div className="text-[12.5px] leading-5 text-ink3">{result.error}</div>
                 {source === "huggingFace" ? (
@@ -778,7 +779,7 @@ export function HubSheet({
                 ) : null}
               </div>
             ) : !result || result.items.length === 0 ? (
-              <div className="flex h-[360px] flex-col items-center justify-center text-center">
+              <div className="flex h-full flex-col items-center justify-center text-center">
                 <Icon name="search" size={22} className="text-ink3" />
                 <div className="mt-2 text-[12.5px] text-ink3">{t("models.noHubResults")}</div>
               </div>
@@ -794,8 +795,12 @@ export function HubSheet({
                     onClick={() => void openRepo(item)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="selectable break-all text-[13px] font-medium text-ink">
+                    {/* 标题单行截断、统计行定高：每张结果卡高度一致，不随仓库名长短变化。 */}
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="selectable min-w-0 truncate text-[13px] font-medium text-ink"
+                        title={item.id}
+                      >
                         {item.id}
                       </span>
                       <Pill
@@ -806,17 +811,17 @@ export function HubSheet({
                               ? "accent"
                               : "info"
                         }
-                        className="h-[18px] px-1.5 text-[10px]"
+                        className="h-[18px] shrink-0 px-1.5 text-[10px]"
                       >
                         {item.kind === "draft" ? "DFLASH2" : item.format.toUpperCase()}
                       </Pill>
                       {item.gated ? (
-                        <Pill tone="warn" className="h-[18px] px-1.5 text-[10px]">
+                        <Pill tone="warn" className="h-[18px] shrink-0 px-1.5 text-[10px]">
                           {t("models.gated")}
                         </Pill>
                       ) : null}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink3">
+                    <div className="mt-1 flex h-[20px] items-center gap-x-2 overflow-hidden whitespace-nowrap text-[11px] text-ink3">
                       <span>{t("models.downloadStat", { count: compactNumber(item.downloads) })}</span>
                       <span>· {t("models.likesStat", { count: compactNumber(item.likes) })}</span>
                       {item.bytes ? <span>· {bytes(item.bytes)}</span> : null}
