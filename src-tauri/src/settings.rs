@@ -71,7 +71,7 @@ impl Default for Settings {
         Self {
             settings_version: SETTINGS_VERSION,
             appearance: "system".into(),
-            accent_preset: "iconOrange".into(),
+            accent_preset: "ember".into(),
             accent_seed: None,
             gateway_port: DEFAULT_GATEWAY_PORT,
             auto_start_engine: false,
@@ -146,11 +146,24 @@ impl Settings {
         if !matches!(self.appearance.as_str(), "system" | "light" | "dark") {
             self.appearance = "system".into();
         }
+        // 旧预设 id 保留以兼容已有 settings.json（前端读取时映射到 midou
+        // 预设）；新 id 是 midou 的 data-accent 预设，原样保存落盘。
         if !matches!(
             self.accent_preset.as_str(),
-            "iconOrange" | "peach" | "rose" | "teal" | "indigo" | "violet" | "custom"
+            "iconOrange"
+                | "peach"
+                | "rose"
+                | "teal"
+                | "indigo"
+                | "violet"
+                | "custom"
+                | "ember"
+                | "cobalt"
+                | "emerald"
+                | "cyan"
+                | "graphite"
         ) {
-            self.accent_preset = "iconOrange".into();
+            self.accent_preset = "ember".into();
         }
         if !matches!(self.tray_icon.as_str(), "dock" | "dock+menubar" | "menubar") {
             self.tray_icon = "dock+menubar".into();
@@ -562,5 +575,31 @@ mod tests {
         assert_eq!(store.value.temperature, before);
 
         let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn accent_preset_clamp_accepts_midou_and_legacy_ids() {
+        let mut settings = Settings::default();
+        for preset in [
+            "ember",
+            "cobalt",
+            "emerald",
+            "violet",
+            "rose",
+            "cyan",
+            "graphite",
+            "iconOrange",
+            "peach",
+            "teal",
+            "indigo",
+            "custom",
+        ] {
+            settings.accent_preset = preset.into();
+            settings.clamp();
+            assert_eq!(settings.accent_preset, preset);
+        }
+        settings.accent_preset = "neon".into();
+        settings.clamp();
+        assert_eq!(settings.accent_preset, "ember");
     }
 }

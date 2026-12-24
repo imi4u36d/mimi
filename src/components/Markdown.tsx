@@ -18,9 +18,7 @@ import remarkGfm from "remark-gfm";
 
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { copyText } from "../lib/format";
-import { useApp } from "../store";
-import { CopyButton } from "./ui";
+import { CopyButton, copyText, toast } from "midou";
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -39,7 +37,12 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         <span className="font-mono text-[10.5px] font-medium tracking-[0.03em] text-ink3">
           {language ?? "text"}
         </span>
-        <CopyButton text={text} label={t("chat.copyCode")} size="iconXs" />
+        <CopyButton
+          text={text}
+          label={t("chat.copyCode")}
+          copiedLabel={t("common.copied")}
+          size="iconXs"
+        />
       </div>
       <pre className="max-h-[520px] overflow-auto bg-transparent p-3.5 text-[12.5px]">
         <code>{text}</code>
@@ -59,12 +62,10 @@ const MARKDOWN_COMPONENTS: Components = {
         if (href.startsWith("http://") || href.startsWith("https://")) {
           api
             .openPath(href)
-            .catch((error) =>
-              useApp.getState().toast("error", errorMessage(error)),
-            );
+            .catch((error) => toast.error(errorMessage(error)));
         } else {
           void copyText(href).then((ok) => {
-            if (ok) useApp.getState().toast("success", i18n.t("chat.linkCopied"));
+            if (ok) toast.success(i18n.t("chat.linkCopied"));
           });
         }
       }}

@@ -3,9 +3,10 @@
 
 import type { ReactNode } from "react";
 
+import { cx } from "midou";
+
 import brandQwen from "../assets/brand-qwen.png";
 import { resolveFamily, type ModelFamilyId } from "../lib/modelFamily";
-import { cx } from "./ui";
 
 /// 品牌字形是 alpha 遮罩，用家族色染色；没有品牌图的家族用下面的线性图标。
 const brandArt: Partial<Record<ModelFamilyId, string>> = {

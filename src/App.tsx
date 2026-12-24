@@ -5,13 +5,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import {
+  AccentSync,
   BootScreen,
   FullscreenSync,
-  ThemeSync,
-  ToastHost,
   Topbar,
 } from "./components/Chrome";
 import { CommandPalette } from "./components/CommandPalette";
+import { MidouProvider, Toaster } from "midou";
+import { toAccentTheme } from "./lib/accent";
 import type { PageId } from "./lib/types";
 import { useApp } from "./store";
 import { ChatPage } from "./pages/Chat";
@@ -36,6 +37,9 @@ function currentWindowLabel(): string | null {
 export default function App() {
   const isPanel = currentWindowLabel() === "panel";
   const init = useApp((state) => state.init);
+  const appearance = useApp((state) => state.snapshot?.settings.appearance);
+  const accentPreset = useApp((state) => state.snapshot?.settings.accentPreset);
+  const reduceMotion = useApp((state) => state.snapshot?.settings.reduceMotion ?? false);
 
   // 面板窗口与主窗口各自持有独立的 store，启动数据管线两边都要跑。
   useEffect(() => {
@@ -53,8 +57,19 @@ export default function App() {
     return () => document.documentElement.classList.remove("panel-window");
   }, [isPanel]);
 
-  if (isPanel) return <PanelPage />;
-  return <MainApp />;
+  // 主题在窗口根统一注入：两个窗口各自持有 store，设置到达前后都由
+  // MidouProvider 托管 .dark / data-accent / .reduce-motion；AccentSync
+  // 只负责「自定义品牌色」的内联覆盖通道。
+  return (
+    <MidouProvider
+      mode={appearance ?? "system"}
+      accent={toAccentTheme(accentPreset ?? "ember") ?? "ember"}
+      reducedMotion={reduceMotion}
+    >
+      <AccentSync />
+      {isPanel ? <PanelPage /> : <MainApp />}
+    </MidouProvider>
+  );
 }
 
 function MainApp() {
@@ -64,10 +79,6 @@ function MainApp() {
   // 否则下载进度、引擎状态、聊天落盘都会把整棵 UI 重新渲染一遍。
   const reduceMotion = useApp((state) => state.snapshot?.settings.reduceMotion ?? false);
   const page = useApp((state) => state.page);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("reduce-motion", reduceMotion);
-  }, [reduceMotion]);
 
   // 对话页是切换成本最高的一页（消息 Markdown、输入框镜像层、Welcome SVG
   // 滤镜）；挂载后常驻，切走只是隐藏，回来时不再重建整棵 DOM。
@@ -128,17 +139,11 @@ function MainApp() {
   }, []);
 
   if (loading || !hasSnapshot) {
-    return (
-      <>
-        <ThemeSync />
-        <BootScreen />
-      </>
-    );
+    return <BootScreen />;
   }
 
   return (
     <div className="relative flex h-screen min-h-0 bg-canvas text-ink">
-      <ThemeSync />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
         <Topbar />
         <div className="flex min-h-0 flex-1">
@@ -170,7 +175,7 @@ function MainApp() {
         </div>
       </div>
       <FullscreenSync />
-      <ToastHost />
+      <Toaster position="top-center" />
       <CommandPalette />
     </div>
   );

@@ -3,7 +3,6 @@
 
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -11,15 +10,14 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
+import { Button, cx, Icon, Segmented, Spinner, toast, useTheme } from "midou";
+
 import { api, errorMessage } from "../lib/api";
-import { cx } from "../lib/format";
+import { applyCustomAccent, clearCustomAccent } from "../lib/accent";
 import { useAnimatedNumber } from "../lib/overviewMetrics";
 import { useApp } from "../store";
 import type { EngineView, PageId } from "../lib/types";
-import { applyAccent } from "../lib/accent";
-import type { IconName } from "./Icon";
-import { Icon } from "./Icon";
-import { AppMark, Button, Spinner } from "./ui";
+import { AppMark } from "./Brand";
 
 export function Topbar() {
   const { t } = useTranslation();
@@ -27,7 +25,6 @@ export function Topbar() {
   const engines = useApp((state) => state.snapshot?.engines) ?? [];
   const page = useApp((state) => state.page);
   const setPage = useApp((state) => state.setPage);
-  const toast = useApp((state) => state.toast);
   const selectedEngine = useApp((state) => state.selectedEngine);
   const selectedModel = useApp((state) => state.selectedModel);
   const switchingModel = useApp((state) => state.switchingModel);
@@ -142,15 +139,15 @@ export function Topbar() {
           powerTarget.runtime.model ??
           null;
         await api.startEngine(powerTarget.id, model);
-        toast("info", t("common.engineStarting", { name: powerTarget.name }));
+        toast.info(t("common.engineStarting", { name: powerTarget.name }));
       } else {
         const activeTarget = running ?? starting;
         if (!activeTarget) return;
         await api.stopEngine(activeTarget.id);
-        toast("success", t("common.engineStopped", { name: activeTarget.name }));
+        toast.success(t("common.engineStopped", { name: activeTarget.name }));
       }
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -195,9 +192,9 @@ export function Topbar() {
   );
 }
 
-/// 顶栏右侧的页面切换：概览、对话、设置同属一组，样式完全一致。选中指示
-/// 是一枚在按钮下方滑动的暖色药丸（测量按钮实际位置后 transform 平移），
-/// 切换页面时指示块带着弹簧缓动滑过去，而不是原地换底色。
+/// 顶栏右侧的页面切换：概览、对话、设置同属一组。选中指示交给库的
+/// Segmented（共享元素弹簧药丸），切换页面时指示块带着弹簧缓动滑过去；
+/// 按钮自带 role="tab"，顶栏的拖拽手势排除规则仍然生效。
 function PageSwitch({
   page,
   onChange,
@@ -206,100 +203,18 @@ function PageSwitch({
   onChange: (page: PageId) => void;
 }) {
   const { t } = useTranslation();
-  const options: Array<{ id: PageId; label: string; icon: IconName; title?: string }> = [
-    { id: "overview", label: t("common.overview"), icon: "overview" },
-    { id: "chat", label: t("common.chat"), icon: "chat" },
-    {
-      id: "settings",
-      label: t("common.settings"),
-      icon: "settings",
-      title: t("common.settingsTooltip"),
-    },
-  ];
-  const groupRef = useRef<HTMLDivElement | null>(null);
-  const buttonsRef = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
-  const [thumb, setThumb] = useState<{
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  } | null>(null);
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const group = groupRef.current;
-      const button = buttonsRef.current[page];
-      if (!group || !button) return;
-      const groupBox = group.getBoundingClientRect();
-      const buttonBox = button.getBoundingClientRect();
-      setThumb({
-        x: buttonBox.left - groupBox.left,
-        y: buttonBox.top - groupBox.top,
-        w: buttonBox.width,
-        h: buttonBox.height,
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (groupRef.current) observer.observe(groupRef.current);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [page, t]);
-
   return (
-    <div
-      ref={groupRef}
-      role="tablist"
-      aria-label={t("common.pageSwitch")}
-      className="topbar-cluster page-switch relative flex h-[32px] shrink-0 items-center rounded-[11px] p-[3px]"
-    >
-      {thumb ? (
-        <span
-          aria-hidden="true"
-          className="page-switch-thumb absolute left-0 top-0 rounded-[8px]"
-          style={{
-            width: thumb.w,
-            height: thumb.h,
-            transform: `translate(${thumb.x}px, ${thumb.y}px)`,
-          }}
-        />
-      ) : null}
-      {options.map((option) => {
-        const active = page === option.id;
-        return (
-          <button
-            key={option.id}
-            ref={(node) => {
-              buttonsRef.current[option.id] = node;
-            }}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            data-icon={option.id}
-            data-active={active ? "true" : "false"}
-            title={option.title}
-            onClick={() => onChange(option.id)}
-            className={cx(
-              "page-tab relative z-10 flex h-[26px] items-center gap-1.5 rounded-[7px] px-3 text-[11.5px] font-medium transition-colors duration-[250ms]",
-              active ? "text-ink" : "text-ink3 hover:text-ink2",
-            )}
-          >
-            <Icon
-              name={option.icon}
-              size={12.5}
-              className={cx(
-                "page-tab-icon shrink-0 transition-colors duration-[250ms]",
-                active ? "text-accent" : "opacity-75",
-              )}
-            />
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      value={page}
+      onChange={onChange}
+      size="sm"
+      className="shrink-0"
+      options={[
+        { value: "overview", label: t("common.overview"), icon: "overview" },
+        { value: "chat", label: t("common.chat"), icon: "chat" },
+        { value: "settings", label: t("common.settings"), icon: "settings" },
+      ]}
+    />
   );
 }
 
@@ -457,7 +372,7 @@ function StatusGlyph({
         {phase === "starting" ? (
           <Spinner size={12} />
         ) : (
-          <Icon name={actionIcon} size={11.5} strokeWidth={1.9} />
+          <Icon name={actionIcon} size={11.5} />
         )}
       </span>
     </button>
@@ -514,22 +429,23 @@ export function FullscreenSync() {
   return null;
 }
 
-export function ThemeSync() {
-  const appearance = useApp((state) => state.snapshot?.settings.appearance ?? "system");
-  const preset = useApp((state) => state.snapshot?.settings.accentPreset ?? "iconOrange");
-  const seed = useApp((state) => state.snapshot?.settings.accentSeed ?? null);
+/// .dark / data-accent / .reduce-motion 由 MidouProvider 负责；这里只管
+/// 「自定义品牌色」的内联覆盖通道：选中自定义 seed 时按 seed 派生并覆盖
+/// 根节点的 accent 变量（midou 的派生色全部是 --accent / --accent-fill 的
+/// color-mix，整条派生链自动重算）；切回预设色时清掉覆盖。
+export function AccentSync() {
+  const accentPreset = useApp(
+    (state) => state.snapshot?.settings.accentPreset ?? "ember",
+  );
+  const accentSeed = useApp((state) => state.snapshot?.settings.accentSeed ?? null);
+  const { resolvedMode } = useTheme();
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const dark =
-        appearance === "dark" || (appearance === "system" && media.matches);
-      document.documentElement.classList.toggle("dark", dark);
-      applyAccent(preset, seed, dark);
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [appearance, preset, seed]);
+    if (accentPreset === "custom" && typeof accentSeed === "number") {
+      applyCustomAccent(accentSeed, resolvedMode === "dark");
+      return;
+    }
+    clearCustomAccent();
+  }, [accentPreset, accentSeed, resolvedMode]);
   return null;
 }
 
@@ -564,14 +480,12 @@ export function BootScreen() {
   );
 }
 
-export { ToastHost } from "./ToastHost";
-
 export function useOpenPath() {
   return async (path: string) => {
     try {
       await api.openPath(path);
     } catch (error) {
-      useApp.getState().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 }

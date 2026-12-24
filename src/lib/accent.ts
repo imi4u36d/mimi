@@ -1,49 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import i18n from "../i18n";
-/// The native app's accent presets and the derivation it uses for non-orange
-/// seeds. Keeping the same seed set and contrast targets is what makes the
-/// rewrite read as the same application instead of a lookalike.
+/// 自定义品牌色的派生算法（WCAG 对比度校准）：与旧版 iconOrange/peach/...
+/// 固定色板共用同一套对比度目标，自定义 seed 的派生结果保持旧版观感。
+/// 预设强调色改由 midou 的 data-accent 预设管理，应用不再持有固定色板。
 
 interface RGB {
   r: number;
   g: number;
   b: number;
 }
-
-const seeds: Record<string, number> = {
-  peach: 0xfdba74,
-  rose: 0xe11d48,
-  teal: 0x0d9488,
-  indigo: 0x4f46e5,
-  violet: 0x7c3aed,
-};
-
-const orange = {
-  light: {
-    accent: "#c23608",
-    fill: "#ff862f",
-    fillTop: "#ffa64d",
-    fillBottom: "#f06a14",
-    soft: "rgba(255, 134, 47, 0.16)",
-    line: "rgba(194, 54, 8, 0.34)",
-    glow: "rgba(255, 134, 47, 0.34)",
-    onAccent: "#ffffff",
-    onFill: "#2a1a12",
-  },
-  dark: {
-    accent: "#ffb067",
-    fill: "#ff8a3d",
-    fillTop: "#ffa95c",
-    fillBottom: "#ef7217",
-    soft: "rgba(255, 138, 61, 0.20)",
-    line: "rgba(255, 176, 103, 0.40)",
-    glow: "rgba(255, 138, 61, 0.42)",
-    onAccent: "#1b130e",
-    onFill: "#1b130e",
-  },
-};
 
 function hexToRgb(hex: number): RGB {
   return {
@@ -227,45 +193,73 @@ function derive(seedHex: number, dark: boolean) {
   };
 }
 
-export function accentPalette(
-  preset: string,
-  seed: number | null,
-  dark: boolean,
-) {
-  if (preset === "iconOrange") {
-    return dark ? orange.dark : orange.light;
-  }
-  // 纯黑（seed 0）是合法的自定义主题，不能按真值判断回落到预设色。
-  const seedHex =
-    preset === "custom" && typeof seed === "number"
-      ? seed
-      : seeds[preset] ?? seeds.violet;
-  return derive(seedHex, dark);
+// ——— midou 主题接入 ———
+//
+// midou 用 7 套 data-accent 预设（ember/cobalt/emerald/violet/rose/cyan/
+// graphite）管理强调色；应用旧设置里持久化的是自己的预设 id。这里提供
+// 旧 id → midou AccentTheme 的映射，以及「自定义颜色」的覆盖通道：
+// midou 的派生色（soft/line/ring/glow）全部是 --accent / --accent-fill 的
+// color-mix，只要在根节点内联覆盖这两个变量（及前景色），整条派生链自动
+// 重算，自定义品牌色与预设走同一套机制。
+
+import type { AccentTheme } from "midou";
+
+const MIDOU_THEMES: readonly AccentTheme[] = [
+  "ember",
+  "cobalt",
+  "emerald",
+  "violet",
+  "rose",
+  "cyan",
+  "graphite",
+];
+
+/// 旧预设 id → midou 预设。iconOrange 与 peach 同属暖橙家族，合并到
+/// ember；teal 归冰青，indigo 归钴蓝，rose/violet 同名直映射。
+const LEGACY_ACCENT_MAP: Record<string, AccentTheme> = {
+  iconOrange: "ember",
+  peach: "ember",
+  rose: "rose",
+  teal: "cyan",
+  indigo: "cobalt",
+  violet: "violet",
+};
+
+/// 设置里的 accentPreset 解析为 midou AccentTheme；"custom"（自定义色）
+/// 与未知值返回 null，由调用方决定回落。
+export function toAccentTheme(preset: string): AccentTheme | null {
+  if (preset === "custom") return null;
+  const legacy = LEGACY_ACCENT_MAP[preset];
+  if (legacy) return legacy;
+  return (MIDOU_THEMES as readonly string[]).includes(preset)
+    ? (preset as AccentTheme)
+    : null;
 }
 
-export function applyAccent(
-  preset: string,
-  seed: number | null,
-  dark: boolean,
-) {
-  const palette = accentPalette(preset, seed, dark);
+const CUSTOM_ACCENT_VARS = [
+  "--accent",
+  "--accent-fill",
+  "--accent-top",
+  "--accent-bot",
+  "--on-accent",
+  "--on-accent-fill",
+] as const;
+
+/// 自定义品牌色：按旧版 WCAG 校准算法从 seed 派生，内联覆盖根节点的
+/// accent 变量。内联样式优先级高于 [data-accent] 预设规则，派生色随之重算。
+export function applyCustomAccent(seed: number, dark: boolean) {
+  const palette = derive(seed, dark);
   const style = document.documentElement.style;
   style.setProperty("--accent", palette.accent);
   style.setProperty("--accent-fill", palette.fill);
   style.setProperty("--accent-top", palette.fillTop);
   style.setProperty("--accent-bot", palette.fillBottom);
-  style.setProperty("--accent-soft", palette.soft);
-  style.setProperty("--accent-line", palette.line);
-  style.setProperty("--accent-glow", palette.glow);
   style.setProperty("--on-accent", palette.onAccent);
   style.setProperty("--on-accent-fill", palette.onFill);
 }
 
-export const accentPresets = [
-  { id: "iconOrange", get label() { return i18n.t("app.accentIconOrange"); }, color: "#ff862f" },
-  { id: "peach", get label() { return i18n.t("app.accentPeach"); }, color: "#fdba74" },
-  { id: "rose", get label() { return i18n.t("app.accentRose"); }, color: "#e11d48" },
-  { id: "teal", get label() { return i18n.t("app.accentTeal"); }, color: "#0d9488" },
-  { id: "indigo", get label() { return i18n.t("app.accentIndigo"); }, color: "#4f46e5" },
-  { id: "violet", get label() { return i18n.t("app.accentViolet"); }, color: "#7c3aed" },
-];
+/// 回到预设色时清掉内联覆盖，恢复 [data-accent] 规则的管辖。
+export function clearCustomAccent() {
+  const style = document.documentElement.style;
+  for (const name of CUSTOM_ACCENT_VARS) style.removeProperty(name);
+}

@@ -29,12 +29,6 @@ export default {
   needModel: "Download or select a model first",
   needVideoModel: "Select a video model first",
   // lib data labels (accent presets, thinking levels, model family)
-  accentIconOrange: "Icon Orange",
-  accentPeach: "Peach",
-  accentRose: "Rose",
-  accentTeal: "Celadon",
-  accentIndigo: "Indigo",
-  accentViolet: "Violet",
   thinkOff: "Off",
   thinkOffDetail: "Answer directly without thinking",
   thinkLow: "Low",

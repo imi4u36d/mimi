@@ -3,9 +3,11 @@
 
 import { create } from "zustand";
 
+import { copyText, toast } from "midou";
+
 import { api, errorMessage, on, type FullscreenMode } from "./lib/api";
 import { IMAGE_SLOT_SUFFIX, isImageModel } from "./lib/capabilities";
-import { copyText, shortModel } from "./lib/format";
+import { shortModel } from "./lib/format";
 import i18n from "./i18n";
 import { emaStep, type StabilizedRate } from "./lib/overviewMetrics";
 import type {
@@ -40,16 +42,6 @@ export interface StreamState {
   kind: "chat" | "video";
   startedAt: number;
   firstTokenAt: number | null;
-}
-
-export interface Toast {
-  id: string;
-  kind: "info" | "success" | "warning" | "error";
-  message: string;
-  duration: number;
-  count: number;
-  createdAt: number;
-  leaving?: boolean;
 }
 
 interface Payloads {
@@ -139,7 +131,6 @@ interface AppStore {
   chatPhase: { threadId: string; turnId: string; phase: string } | null;
   /// 当前由后端原生播放器播放的语音文件；null 表示没有在播。
   speechPlayback: { path: string; playing: boolean } | null;
-  toasts: Toast[];
   fullscreenMode: FullscreenMode;
   activeWorkspaceId: string | null;
   composerDraft: string;
@@ -162,10 +153,6 @@ interface AppStore {
   send: (text: string, images?: string[], voiceReplies?: boolean) => Promise<boolean>;
   generateVideo: (prompt: string, images?: string[]) => Promise<boolean>;
   stop: (turnId: string) => Promise<void>;
-  toast: (kind: Toast["kind"], message: string) => void;
-  dismissToast: (id: string) => void;
-  pauseToasts: () => void;
-  resumeToasts: () => void;
   setComposerDraft: (draft: string) => void;
   setLogsPaused: (paused: boolean) => void;
   setModelSquareOpen: (open: boolean) => void;
@@ -195,47 +182,6 @@ let decodeEma: number | null = null;
 let decodeLastLiveAt = 0;
 let decodeHoldTimer: number | null = null;
 let decodeResetKey = "";
-
-const TOAST_DURATIONS: Record<Toast["kind"], number> = {
-  success: 2800,
-  info: 3600,
-  warning: 4800,
-  error: 6800,
-};
-const MAX_VISIBLE_TOASTS = 3;
-const TOAST_EXIT_MS = 190;
-const TOAST_RESUME_MIN_MS = 900;
-
-interface ToastTimerEntry {
-  timer: number | null;
-  remaining: number;
-  startedAt: number;
-}
-
-const toastTimers = new Map<string, ToastTimerEntry>();
-let toastsPaused = false;
-
-function clearToastTimer(id: string) {
-  const entry = toastTimers.get(id);
-  if (!entry) return;
-  if (entry.timer !== null) {
-    window.clearTimeout(entry.timer);
-  }
-  toastTimers.delete(id);
-}
-
-function scheduleToastTimer(id: string, duration: number) {
-  clearToastTimer(id);
-  const entry: ToastTimerEntry = {
-    timer: null,
-    remaining: duration,
-    startedAt: Date.now(),
-  };
-  toastTimers.set(id, entry);
-  if (!toastsPaused) {
-    entry.timer = window.setTimeout(() => useApp.getState().dismissToast(id), duration);
-  }
-}
 
 let pendingLogs: LogLine[] = [];
 let logFlushTimer: number | null = null;
@@ -345,10 +291,10 @@ function flushDownloads() {
   useApp.setState({ snapshot: { ...snapshot, downloads } });
   for (const task of tasks) {
     if (task.state === "done") {
-      state.toast("success", i18n.t("app.downloadDone", { repo: task.repo }));
+      toast.success(i18n.t("app.downloadDone", { repo: task.repo }));
       scheduleRefresh(500);
     } else if (task.state === "failed") {
-      state.toast("error", task.error ?? i18n.t("app.downloadFailed", { repo: task.repo }));
+      toast.error(task.error ?? i18n.t("app.downloadFailed", { repo: task.repo }));
     }
   }
 }
@@ -651,7 +597,6 @@ export const useApp = create<AppStore>((set, get) => ({
   streaming: {},
   chatPhase: null,
   speechPlayback: null,
-  toasts: [],
   fullscreenMode: "none",
   activeWorkspaceId: null,
   composerDraft: "",
@@ -878,7 +823,7 @@ export const useApp = create<AppStore>((set, get) => ({
           chatPhase: null,
         });
         if (payload.interrupted) {
-          get().toast("info", i18n.t("app.generationStopped"));
+          toast.info(i18n.t("app.generationStopped"));
         }
         scheduleMetricsRefresh();
       }),
@@ -907,7 +852,7 @@ export const useApp = create<AppStore>((set, get) => ({
           streaming: nextStreaming,
           chatPhase: null,
         });
-        get().toast("error", payload.message);
+        toast.error(payload.message);
       }),
       on<Payloads["chat://phase"]>("chat://phase", (payload) => {
         set({
@@ -1003,7 +948,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }),
       on<Payloads["tray://copy-gateway"]>("tray://copy-gateway", async (base) => {
         const ok = await copyText(base || `http://127.0.0.1:${get().snapshot?.settings.gatewayPort ?? 9000}/v1`);
-        if (ok) get().toast("success", i18n.t("app.gatewayCopied"));
+        if (ok) toast.success(i18n.t("app.gatewayCopied"));
       }),
       on<Payloads["engine://active"]>("engine://active", ({ engineId }) => {
         const { snapshot } = get();
@@ -1115,7 +1060,7 @@ export const useApp = create<AppStore>((set, get) => ({
         ),
       });
     } catch (error) {
-      get().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   },
 
@@ -1152,7 +1097,7 @@ export const useApp = create<AppStore>((set, get) => ({
     const { snapshot, streaming } = get();
     if (!snapshot) return;
     if (Object.keys(streaming).length > 0) {
-      get().toast("warning", i18n.t("app.stopBeforeSwitch"));
+      toast.warning(i18n.t("app.stopBeforeSwitch"));
       return;
     }
     const targetEngine = engineById(snapshot, engineId);
@@ -1164,9 +1109,9 @@ export const useApp = create<AppStore>((set, get) => ({
     if (isImageModel(targetEngine.models.find((row) => row.id === model))) {
       try {
         await api.setImageModel(engineId, model);
-        get().toast("success", i18n.t("app.imageModelDefault", { model: shortModel(model) }));
+        toast.success(i18n.t("app.imageModelDefault", { model: shortModel(model) }));
       } catch (error) {
-        get().toast("error", errorMessage(error));
+        toast.error(errorMessage(error));
       }
       return;
     }
@@ -1191,9 +1136,9 @@ export const useApp = create<AppStore>((set, get) => ({
         row.runtime.state === "loading",
     );
     if (anyActive || targetEngine.runtime.state === "ready") {
-      get().toast("info", i18n.t("app.switchingTo", { model: shortModel(model) }));
+      toast.info(i18n.t("app.switchingTo", { model: shortModel(model) }));
     } else {
-      get().toast("info", i18n.t("app.engineStarting", { engine: targetEngine.name, model: shortModel(model) }));
+      toast.info(i18n.t("app.engineStarting", { engine: targetEngine.name, model: shortModel(model) }));
     }
     set({ switchingModel: { engineId, model } });
 
@@ -1201,12 +1146,12 @@ export const useApp = create<AppStore>((set, get) => ({
       await api.switchModel(engineId, model);
       if (switchGeneration === generation) {
         set({ switchingModel: null });
-        get().toast("success", i18n.t("app.modelReady", { model: shortModel(model) }));
+        toast.success(i18n.t("app.modelReady", { model: shortModel(model) }));
       }
     } catch (error) {
       if (switchGeneration === generation) {
         set({ switchingModel: null });
-        get().toast("error", errorMessage(error));
+        toast.error(errorMessage(error));
       }
     }
   },
@@ -1237,7 +1182,7 @@ export const useApp = create<AppStore>((set, get) => ({
       const current = get().snapshot;
       if (current) set({ snapshot: { ...current, settings: saved } });
     } catch (error) {
-      get().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
       // The optimistic patch never reached disk. Restore only the keys this
       // call still owns (a refresh or a newer save is authoritative), and only
       // while it is the latest settings write.
@@ -1262,11 +1207,11 @@ export const useApp = create<AppStore>((set, get) => ({
   send: async (text, images = [], voiceReplies) => {
     const { snapshot, selectedEngine, selectedModel, activeWorkspaceId } = get();
     if (!snapshot || !selectedEngine) {
-      get().toast("warning", i18n.t("app.needEngine"));
+      toast.warning(i18n.t("app.needEngine"));
       return false;
     }
     if (!selectedModel) {
-      get().toast("warning", i18n.t("app.needModel"));
+      toast.warning(i18n.t("app.needModel"));
       return false;
     }
     const workspaceId = resolveWorkspaceForChat(
@@ -1346,7 +1291,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }
       return true;
     } catch (error) {
-      get().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
       return false;
     }
   },
@@ -1354,7 +1299,7 @@ export const useApp = create<AppStore>((set, get) => ({
   generateVideo: async (prompt, images = []) => {
     const { snapshot, selectedEngine, selectedModel, activeWorkspaceId } = get();
     if (!snapshot || !selectedEngine || !selectedModel) {
-      get().toast("warning", i18n.t("app.needVideoModel"));
+      toast.warning(i18n.t("app.needVideoModel"));
       return false;
     }
     const workspaceId = resolveWorkspaceForChat(
@@ -1431,7 +1376,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }
       return true;
     } catch (error) {
-      get().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
       return false;
     }
   },
@@ -1440,121 +1385,7 @@ export const useApp = create<AppStore>((set, get) => ({
     try {
       await api.stopMessage(turnId);
     } catch (error) {
-      get().toast("error", errorMessage(error));
-    }
-  },
-
-  toast: (kind, message) => {
-    const text = message.trim();
-    if (!text) return;
-    const duration = TOAST_DURATIONS[kind];
-    const now = Date.now();
-    const current = get().toasts;
-    const existing = current.find(
-      (toast) => !toast.leaving && toast.kind === kind && toast.message === text,
-    );
-
-    if (existing) {
-      const updated: Toast = {
-        ...existing,
-        duration,
-        count: existing.count + 1,
-        createdAt: now,
-      };
-      set({
-        toasts: [updated, ...current.filter((toast) => toast.id !== existing.id)],
-      });
-      scheduleToastTimer(existing.id, duration);
-      return;
-    }
-
-    const id = `${now}-${Math.random().toString(16).slice(2)}`;
-    const nextToast: Toast = {
-      id,
-      kind,
-      message: text,
-      duration,
-      count: 1,
-      createdAt: now,
-    };
-    const nextToasts = [nextToast, ...current];
-    set({ toasts: nextToasts });
-    scheduleToastTimer(id, duration);
-
-    const activeToasts = nextToasts.filter((toast) => !toast.leaving);
-    for (const extra of activeToasts.slice(MAX_VISIBLE_TOASTS)) {
-      get().dismissToast(extra.id);
-    }
-  },
-
-  dismissToast: (id) => {
-    clearToastTimer(id);
-    const current = get().toasts;
-    const target = current.find((toast) => toast.id === id);
-    if (!target) return;
-    const reduced =
-      typeof document !== "undefined" &&
-      (document.documentElement.classList.contains("reduce-motion") ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    if (target.leaving || reduced) {
-      const next = current.filter((toast) => toast.id !== id);
-      if (next.every((toast) => toast.leaving)) {
-        toastsPaused = false;
-      }
-      set({ toasts: next });
-      return;
-    }
-    const leavingList = current.map((toast) =>
-      toast.id === id ? { ...toast, leaving: true } : toast,
-    );
-    if (leavingList.every((toast) => toast.leaving)) {
-      toastsPaused = false;
-    }
-    set({ toasts: leavingList });
-    window.setTimeout(() => {
-      const remaining = get().toasts.filter((toast) => toast.id !== id);
-      if (remaining.every((toast) => toast.leaving)) {
-        toastsPaused = false;
-      }
-      set({ toasts: remaining });
-    }, TOAST_EXIT_MS);
-  },
-
-  pauseToasts: () => {
-    if (toastsPaused) return;
-    toastsPaused = true;
-    const now = Date.now();
-    for (const entry of toastTimers.values()) {
-      if (entry.timer !== null) {
-        window.clearTimeout(entry.timer);
-        entry.remaining = Math.max(
-          TOAST_RESUME_MIN_MS,
-          entry.remaining - (now - entry.startedAt),
-        );
-        entry.timer = null;
-      }
-    }
-  },
-
-  resumeToasts: () => {
-    if (!toastsPaused) return;
-    toastsPaused = false;
-    const activeIds = new Set(
-      get()
-        .toasts.filter((toast) => !toast.leaving)
-        .map((toast) => toast.id),
-    );
-    const now = Date.now();
-    for (const [id, entry] of toastTimers.entries()) {
-      if (!activeIds.has(id)) {
-        toastTimers.delete(id);
-        continue;
-      }
-      entry.startedAt = now;
-      entry.timer = window.setTimeout(
-        () => useApp.getState().dismissToast(id),
-        entry.remaining,
-      );
+      toast.error(errorMessage(error));
     }
   },
 
@@ -1596,7 +1427,7 @@ export const useApp = create<AppStore>((set, get) => ({
         window.dispatchEvent(new Event("mimi:focus-composer")),
       );
     } catch (error) {
-      get().toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   },
 

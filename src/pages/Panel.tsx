@@ -6,15 +6,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
-import { ThemeSync } from "../components/Chrome";
-import { Icon, type IconName } from "../components/Icon";
-import { Sparkline, type SparkPoint } from "../components/Sparkline";
-import { Button, EngineMark, PulseDot, Spinner } from "../components/ui";
+import { EngineMark } from "../components/Brand";
+import {
+  Button,
+  copyText,
+  cx,
+  Icon,
+  type IconName,
+  PulseDot,
+  Sparkline,
+  Spinner,
+} from "midou";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import {
-  copyText,
-  cx,
   displayModel,
   gb,
   memory,
@@ -30,7 +35,7 @@ import {
   useNowTick,
   useStabilizedLiveRate,
 } from "../lib/overviewMetrics";
-import type { EngineView, MetricsSnapshot } from "../lib/types";
+import type { EngineView, MetricsSnapshot, RateSample } from "../lib/types";
 import { useApp } from "../store";
 import { buildActiveRows, ShareRing, type ActiveRow } from "./Overview";
 
@@ -95,8 +100,8 @@ export function PanelPage() {
   const [powerBusy, setPowerBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [prefillSeries, setPrefillSeries] = useState<SparkPoint[]>([]);
-  const prefillSeriesRef = useRef<SparkPoint[]>([]);
+  const [prefillSeries, setPrefillSeries] = useState<RateSample[]>([]);
+  const prefillSeriesRef = useRef<RateSample[]>([]);
   const prefillValueRef = useRef<number | null>(null);
   const lastRefreshRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
@@ -311,7 +316,7 @@ export function PanelPage() {
   );
 
   // 服务端 60 秒采样只覆盖解码；预填速率在面板侧按同一秒拍攒出 60 秒曲线，
-  // 隐藏/空洞由 Sparkline 按时间间隔自动断线。
+  // 空洞由 contiguousRateSeries 断线（库 Sparkline 无时间轴，见其定义）。
   prefillValueRef.current = prefill.value;
   useEffect(() => {
     if (!visible) return;
@@ -445,7 +450,6 @@ export function PanelPage() {
   if (!snapshot) {
     return (
       <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-        <ThemeSync />
         <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
           {fatal ? (
             <p className="text-center leading-5 text-bad">{fatal}</p>
@@ -486,7 +490,6 @@ export function PanelPage() {
 
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-      <ThemeSync />
       <div className="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-card px-3 py-2.5">
         {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
         <header className="flex shrink-0 flex-col gap-1.5">
@@ -701,6 +704,19 @@ export function PanelPage() {
   );
 }
 
+/// 库 Sparkline 无时间轴（点按下标均匀铺开）：只取距离现在最近的一段连续
+/// 采样，间隔超过 2.5s 处断线，避免窗口重开后旧缓冲点跨未采样区间连成假直线。
+function contiguousRateSeries(points: RateSample[]): number[] {
+  const values: number[] = [];
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    // 新收进一个点时连出的线段跨的是 points[index] → points[index+1]
+    // （已收的最新邻点），空洞要按这个间隔检查；values 非空时 index+1 必在界内。
+    if (values.length > 0 && points[index + 1].at - points[index].at > 2.5) break;
+    values.push(points[index].tps);
+  }
+  return values.reverse();
+}
+
 function RateBlock({
   icon,
   label,
@@ -715,10 +731,22 @@ function RateBlock({
   value: number | null;
   isLive: boolean;
   pending?: string | null;
-  points: SparkPoint[];
+  points: RateSample[];
   sparklineLive: boolean;
 }) {
   const { t } = useTranslation();
+  // Sparkline 需要显式宽度；RateBlock 既独占整行（解码）也落在 2×2 半宽格
+  // （预填），用 ResizeObserver 跟随容器实际宽度，避免固定值溢出或留白。
+  // observe() 会立即派发一次初始尺寸，首帧由 width 的回落值兜底。
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  useEffect(() => {
+    const node = chartRef.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setChartWidth(node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   return (
     <section className="flex shrink-0 flex-col rounded-[11px] border border-line/70 bg-well/35 px-2.5 py-1.5 dark:bg-white/[0.03]">
       <div className="flex min-w-0 items-center gap-1.5">
@@ -769,13 +797,16 @@ function RateBlock({
           <span className="text-[11px] font-medium text-ink3">tok/s</span>
         ) : null}
       </div>
-      <Sparkline
-        className="mt-1"
-        points={points}
-        color="var(--accent)"
-        height={26}
-        live={sparklineLive}
-      />
+      <div ref={chartRef} className="min-w-0">
+        <Sparkline
+          className="mt-1"
+          data={contiguousRateSeries(points)}
+          width={chartWidth > 0 ? chartWidth : 160}
+          color="var(--accent)"
+          height={26}
+          live={sparklineLive}
+        />
+      </div>
     </section>
   );
 }

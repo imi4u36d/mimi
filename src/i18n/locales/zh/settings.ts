@@ -34,10 +34,9 @@ export default {
   fontPxDetail: "窗口内正文与字段的字号，{{min}}–{{max}} px",
   // general — accent color
   accent: "主题色",
-  accentDetail: "默认图标橙；只影响强调色，状态色与引擎色不跟随",
-  accentReset: "已恢复图标橙",
+  accentDetail: "默认琥珀；只影响强调色，状态色与引擎色不跟随",
+  accentReset: "已恢复默认强调色",
   restoreDefaults: "恢复默认",
-  accentPicked: "主题色：{{label}}",
   custom: "自定义",
   accentCustomTitle: "选择自定义强调色",
   accentUpdated: "主题色已更新",

@@ -90,6 +90,4 @@ export default {
   copy: "Copy",
   anthropicNote: "Point Anthropic clients' Base URL at `{{base}}` and request `/v1/messages`; no API key needed.",
   // Sparkline hover tooltip
-  sparkJustNow: "Just now",
-  sparkAgo: "{{seconds}}s ago",
 };

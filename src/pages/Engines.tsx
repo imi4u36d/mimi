@@ -4,24 +4,25 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
-import { FamilyMark } from "../components/FamilyMark";
-import { Icon } from "../components/Icon";
 import {
   Button,
-  EngineMark,
+  Icon,
   IconButton,
   Input,
   MenuDivider,
   MenuItem,
   Modal,
-  PanelToolbar,
   Pill,
   Popover,
   PulseDot,
   Switch,
+  Toolbar,
   cx,
+  toast,
   useClickOutside,
-} from "../components/ui";
+} from "midou";
+import { EngineMark } from "../components/Brand";
+import { FamilyMark } from "../components/FamilyMark";
 import { api, errorMessage, on } from "../lib/api";
 import { bytes, displayModel, stateLabel } from "../lib/format";
 import type {
@@ -71,7 +72,6 @@ export function EnginesPage() {
   const defaultEngine = useApp((state) => state.snapshot?.settings.defaultEngine) ?? null;
   const selectEngine = useApp((state) => state.selectEngine);
   const openSettingsSection = useApp((state) => state.openSettingsSection);
-  const toast = useApp((state) => state.toast);
   const refresh = useApp((state) => state.refresh);
 
   const [installTargetId, setInstallTargetId] = useState<string | null>(null);
@@ -115,7 +115,7 @@ export function EnginesPage() {
         setPackIndex(next);
         return next;
       } catch (error) {
-        toast("error", errorMessage(error));
+        toast.error(errorMessage(error));
         return null;
       } finally {
         packIndexRun.current = null;
@@ -133,7 +133,7 @@ export function EnginesPage() {
 
   const openExternal = (url: string | null | undefined) => {
     if (!url) return;
-    void api.openPath(url).catch((error) => toast("error", errorMessage(error)));
+    void api.openPath(url).catch((error) => toast.error(errorMessage(error)));
   };
 
   useEffect(() => {
@@ -159,11 +159,11 @@ export function EnginesPage() {
         return exists ? current.map((row) => (row.id === task.id ? task : row)) : [...current, task];
       });
       if (task.state === "done") {
-        toast("success", t("engines.packInstalled", { engine: task.engine, version: task.version }));
+        toast.success(t("engines.packInstalled", { engine: task.engine, version: task.version }));
         void refresh();
         void loadPackIndex();
       } else if (task.state === "failed") {
-        toast("error", task.error ?? t("engines.installFailed"));
+        toast.error(task.error ?? t("engines.installFailed"));
       }
     }).then((fn) => {
       if (disposed) fn();
@@ -200,10 +200,10 @@ export function EnginesPage() {
           ? engine.lastModel
           : (engine.runtime.model ?? engine.lastModel),
       );
-      toast("success", t("engines.restartingToast", { name: engine.name }));
+      toast.success(t("engines.restartingToast", { name: engine.name }));
       setConfirm(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(null);
     }
@@ -213,10 +213,10 @@ export function EnginesPage() {
     try {
       await api.setDefaultEngine(engine.id);
       await refresh();
-      toast("success", t("engines.defaultSetToast", { name: engine.name }));
+      toast.success(t("engines.defaultSetToast", { name: engine.name }));
       setMenuFor(null);
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -231,9 +231,9 @@ export function EnginesPage() {
       const detail = result.restartRequired
         ? `${result.summary} · ${t("engines.presetRestartHint")}`
         : result.summary;
-      toast("success", t("engines.presetToast", { name: engine.name, detail }));
+      toast.success(t("engines.presetToast", { name: engine.name, detail }));
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(null);
       setMenuFor(null);
@@ -246,45 +246,48 @@ export function EnginesPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-10 pt-0.5">
-        <PanelToolbar
-          actions={
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="refresh"
-              loading={checking}
-              onClick={() => void checkAll()}
-            >
-              {t("engines.checkUpdates")}
-            </Button>
-          }
-        >
-          <span>
-            <span className="num">{installed.length}</span> / {engines.length}{" "}
-            {t("engines.installedCount")}
+    <div className="flex h-full min-h-0 flex-col">
+      <Toolbar
+        left={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink3">
+            <span>
+              <span className="num">{installed.length}</span> / {engines.length}{" "}
+              {t("engines.installedCount")}
+            </span>
+            <span className="text-ink3/40">·</span>
+            <span>
+              <span className="num">{running.length}</span> {t("engines.runningCount")}
+            </span>
+            <span className="text-ink3/40">·</span>
+            <span>
+              <span className="num">{modelCount}</span> {t("engines.localModelCount")}
+            </span>
+            <span className="text-ink3/40">·</span>
+            <span className="font-mono">{bytes(totalBytes)}</span>
+            {updateCount > 0 ? (
+              <>
+                <span className="text-ink3/40">·</span>
+                <span className="font-medium text-accent">
+                  {t("engines.updateCount", { count: updateCount })}
+                </span>
+              </>
+            ) : null}
           </span>
-          <span className="text-ink3/40">·</span>
-          <span>
-            <span className="num">{running.length}</span> {t("engines.runningCount")}
-          </span>
-          <span className="text-ink3/40">·</span>
-          <span>
-            <span className="num">{modelCount}</span> {t("engines.localModelCount")}
-          </span>
-          <span className="text-ink3/40">·</span>
-          <span className="font-mono">{bytes(totalBytes)}</span>
-          {updateCount > 0 ? (
-            <>
-              <span className="text-ink3/40">·</span>
-              <span className="font-medium text-accent">
-                {t("engines.updateCount", { count: updateCount })}
-              </span>
-            </>
-          ) : null}
-        </PanelToolbar>
+        }
+        right={
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="refresh"
+            loading={checking}
+            onClick={() => void checkAll()}
+          >
+            {t("engines.checkUpdates")}
+          </Button>
+        }
+      />
 
+      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-10 pt-4">
         <section className="settings-card rounded-card px-5 py-1">
           <div>
             {engines.map((engine) => (
@@ -349,7 +352,7 @@ export function EnginesPage() {
             const task = await api.installPack(installTarget.id, version);
             setPackTasks((current) => [...current.filter((row) => row.id !== task.id), task]);
           } catch (error) {
-            toast("error", errorMessage(error));
+            toast.error(errorMessage(error));
           }
         }}
         onCancel={(id) => void api.cancelPackInstall(id)}
@@ -362,6 +365,7 @@ export function EnginesPage() {
         open={Boolean(removeTarget)}
         onClose={() => setRemoveTarget(null)}
         title={t("engines.uninstallRuntimeTitle")}
+        closeLabel={t("common.close")}
         width={430}
         footer={
           <>
@@ -374,12 +378,12 @@ export function EnginesPage() {
                 if (!removeTarget) return;
                 try {
                   await api.removePack(removeTarget.engine.id, removeTarget.version);
-                  toast("success", t("engines.uninstallToast"));
+                  toast.success(t("engines.uninstallToast"));
                   setRemoveTarget(null);
                   await refresh();
                   await loadPackIndex();
                 } catch (error) {
-                  toast("error", errorMessage(error));
+                  toast.error(errorMessage(error));
                 }
               }}
             >
@@ -400,6 +404,7 @@ export function EnginesPage() {
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}
         title={t("engines.restartEngineTitle")}
+        closeLabel={t("common.close")}
         width={410}
         footer={
           <>
@@ -599,7 +604,6 @@ function EngineDetail({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const toast = useApp((state) => state.toast);
   const [tuning, setTuning] = useState<Tuning>(engine.tuning ?? {});
   const [port, setPort] = useState(String(engine.configuredPort ?? engine.defaultPort));
   const [autoStart, setAutoStart] = useState(engine.autoStart);
@@ -660,10 +664,10 @@ function EngineDetail({
         tuning,
       });
       applyResult(result);
-      toast("success", t("engines.configSaved"));
+      toast.success(t("engines.configSaved"));
       await onSaved();
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -680,10 +684,10 @@ function EngineDetail({
         tuning: {},
       });
       applyResult(result);
-      toast("success", t("engines.argsReset"));
+      toast.success(t("engines.argsReset"));
       await onSaved();
     } catch (error) {
-      toast("error", errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1157,6 +1161,7 @@ function PackSheet({
       open={Boolean(engine)}
       onClose={onClose}
       title={t("engines.packSheetTitle", { name: engine.name })}
+      closeLabel={t("common.close")}
       width={560}
       footer={
         <>
@@ -1261,7 +1266,7 @@ function PackSheet({
                           ].join(" ")}
                         >
                           {selected === release.version ? (
-                            <Icon name="check" size={9} strokeWidth={3} />
+                            <Icon name="check" size={9} />
                           ) : null}
                         </span>
                         <span className="font-mono text-[12px] font-medium text-ink">

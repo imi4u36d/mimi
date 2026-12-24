@@ -3,12 +3,10 @@
 export default {
   // Chrome.tsx — Topbar
   settings: "Settings",
-  settingsTooltip: "Settings  ⌘,",
   engineStarting: "{{name}} is starting",
   engineStopped: "{{name}} stopped",
   overview: "Overview",
   chat: "Chat",
-  pageSwitch: "Switch pages",
   decodeRate: "Live decode rate",
   // Chrome.tsx — engine status glyph
   noEngineInstalled: "No engine installed",
@@ -37,9 +35,4 @@ export default {
   copied: "Copied",
   attachment: "Attachment",
   // ToastHost.tsx
-  copyErrorDetails: "Copy error details",
-  copyDetails: "Copy details",
-  dismissNotification: "Dismiss notification",
-  clickToDismiss: "Click to dismiss",
-  notifications: "Notifications",
 };
