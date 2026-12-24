@@ -222,6 +222,7 @@ export default {
   noCompanion: "Without companion",
   ngramDownloaded: "Downloaded",
   ngramReuseNote: "This n-gram table is already on disk; the download reuses the local copy instead of fetching it again.",
+  ngramProbeNote: "A same-size table copy exists locally; the download verifies it first and reuses it when it matches.",
   recommended: "Recommended",
   shareWeightsDetailSplash: "Only one copy is downloaded to shared-models; granted engines read it via symlinks; Splash loads it by absolute path directly.",
   grantTo: "Grant to",

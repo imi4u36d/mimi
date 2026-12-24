@@ -222,6 +222,7 @@ export default {
   noCompanion: "不附带",
   ngramDownloaded: "已下载",
   ngramReuseNote: "本地已有这份 n-gram 表，下载时直接复用本地副本，不再重复下载。",
+  ngramProbeNote: "本地有同尺寸表副本；下载时会先校验，一致即复用。",
   recommended: "推荐",
   shareWeightsDetailSplash: "只下载一份到 shared-models，授权引擎用软链读取；Splash 直接按绝对路径加载。",
   grantTo: "授权给",

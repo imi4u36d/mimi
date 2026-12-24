@@ -270,7 +270,25 @@ export function HubSheet({
   // size the Hub publishes needs no second transfer: the downloader hard-links
   // that copy into place. A deleted or truncated table, or one whose recorded
   // size no longer matches, never reads as reusable.
+  // Only a manifest-recorded table carries a content basis (its digest was
+  // verified when it was downloaded); an inferred same-size file promises
+  // nothing until the download verifies it, so it gets a note, not a badge.
+  const tableRecorded = (row: RepoInstall, optionId: string, optionBytes: number) =>
+    row.complete &&
+    row.companionFiles.some(
+      (file) =>
+        file.remote !== null &&
+        file.remote.toLowerCase() === optionId.toLowerCase() &&
+        file.bytes === optionBytes,
+    );
   const companionLocal =
+    selectedRepo?.companions.some((group) =>
+      group.options.some(
+        (option) =>
+          option.id === companion && installs.some((row) => tableRecorded(row, option.id, option.bytes)),
+      ),
+    ) ?? false;
+  const companionProbed =
     selectedRepo?.companions.some((group) =>
       group.options.some(
         (option) =>
@@ -280,9 +298,9 @@ export function HubSheet({
               row.complete &&
               row.companionFiles.some(
                 (file) =>
+                  file.remote === null &&
                   file.bytes === option.bytes &&
-                  (file.remote === null ||
-                    file.remote.toLowerCase() === option.id.toLowerCase()),
+                  !tableRecorded(row, option.id, option.bytes),
               ),
           ),
       ),
@@ -545,6 +563,11 @@ export function HubSheet({
                   {t("models.ngramReuseNote")}
                 </p>
               ) : null}
+              {group.required && companionProbed ? (
+                <p className="mb-1.5 text-[10px] leading-4 text-ink3">
+                  {t("models.ngramProbeNote")}
+                </p>
+              ) : null}
               <div className="max-h-[160px] space-y-1 overflow-y-auto pr-1">
                 {group.required && companionNeeded ? null : (
                   <button
@@ -599,16 +622,7 @@ export function HubSheet({
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
                       {option.label}
                     </span>
-                    {installs.some(
-                      (row) =>
-                        row.complete &&
-                        row.companionFiles.some(
-                          (file) =>
-                            file.bytes === option.bytes &&
-                            (file.remote === null ||
-                              file.remote.toLowerCase() === option.id.toLowerCase()),
-                        ),
-                    ) ? (
+                    {installs.some((row) => tableRecorded(row, option.id, option.bytes)) ? (
                       <Pill tone="good" className="h-[18px] shrink-0 px-1.5 text-[9px]">
                         {t("models.ngramDownloaded")}
                       </Pill>
