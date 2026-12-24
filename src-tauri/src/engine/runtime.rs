@@ -2224,6 +2224,13 @@ pub fn build_launch_plan(
         }
         args.extend(extra);
     }
+    // Splash validates `--model` as a Hub repository ID and answers only the
+    // names it serves: a dedicated build's row id (`owner/repo--build`) is
+    // not one, so the server carries the repository id and an alias for the
+    // row id the app's own requests name.
+    if splash && !selected.is_empty() && model_id != selected {
+        args.extend(["--served-model-name".into(), selected.to_string()]);
+    }
     // Helper processes get their own prefix cache directory; two engines
     // sharing one cache would stomp on each other's session files.
     let cache_dir = state.paths.support.join("prefix-cache").join(cache_key);

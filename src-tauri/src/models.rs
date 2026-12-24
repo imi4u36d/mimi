@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::engine::descriptor::{EngineDescriptor, ModelLayout};
+use crate::engine::descriptor::{Adapter, EngineDescriptor, ModelLayout};
 use crate::engine::manifest::Manifest;
 use crate::engine::store::InstalledPack;
 use crate::paths::{self, Paths};
@@ -1199,15 +1199,36 @@ pub fn directory_size(path: &Path) -> u64 {
     total
 }
 
+/// Splash validates `--model` as a Hub repository ID (`owner/repo`, optionally
+/// `:variant`) and refuses a `--` inside it, so the row id of a dedicated GGUF
+/// build (`owner/repo--build`) is not one: the server takes the repository id
+/// and answers to the row id through `--served-model-name`, which the launch
+/// plan adds when the two differ (see `engine::runtime`).
+fn splash_model_id(id: &str) -> String {
+    let Some((owner, repository)) = id.split_once('/') else {
+        return id.to_string();
+    };
+    match repository.split_once("--") {
+        Some((base, _slug)) if !base.is_empty() => format!("{owner}/{base}"),
+        _ => id.to_string(),
+    }
+}
+
 pub fn model_argument(
-    _descriptor: &EngineDescriptor,
+    descriptor: &EngineDescriptor,
     manifest: &Manifest,
     selected: &str,
     path: &Path,
 ) -> String {
     match manifest.model_argument() {
         "path" => path.display().to_string(),
-        "id" => selected.to_string(),
+        "id" => {
+            if descriptor.adapter == Adapter::Splash {
+                splash_model_id(selected)
+            } else {
+                selected.to_string()
+            }
+        }
         _ => {
             if selected.contains("--") {
                 selected.to_string()
@@ -2264,6 +2285,25 @@ mod tests {
         assert_eq!(files.mmproj, Some(build.join("Q8_0/mmproj-BF16.gguf")));
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn splash_model_ids_drop_the_dedicated_build_slug() {
+        assert_eq!(
+            splash_model_id("unsloth/Muse-Glimmer-1.5-30B-GGUF--Muse-Glimmer-1.5-30B-Q8_0"),
+            "unsloth/Muse-Glimmer-1.5-30B-GGUF"
+        );
+        // Already-valid ids pass through untouched.
+        assert_eq!(
+            splash_model_id("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S"),
+            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S"
+        );
+        assert_eq!(
+            splash_model_id("acme/repo:UD-Q4_K_M"),
+            "acme/repo:UD-Q4_K_M"
+        );
+        // Flat-style ids carry no owner/repo to salvage.
+        assert_eq!(splash_model_id("owner--repo"), "owner--repo");
     }
 
     #[test]
