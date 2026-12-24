@@ -327,7 +327,7 @@ export function ModelsPage() {
             </>
           }
         >
-          <nav className="flex min-w-0 flex-wrap items-center gap-1">
+          <nav className="tactile-trough inline-flex min-w-0 flex-wrap items-center gap-0.5 rounded-[11px] p-[3px]">
             <ScopeButton
               active={scope === "all"}
               label={t("models.all")}
@@ -645,7 +645,7 @@ function ScopeButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex h-[24px] items-center gap-1.5 rounded-full px-2.5 text-[11.5px] transition-colors duration-150",
+        "inline-flex h-[24px] items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] transition-colors duration-150",
         active ? "tactile-keycap font-medium text-ink" : "text-ink2 hover:text-ink",
         disabled && "cursor-default opacity-40 hover:text-ink2",
       )}
