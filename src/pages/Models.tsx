@@ -318,7 +318,7 @@ export function ModelsPage() {
                 {t("models.modelHub")}
               </Button>
               <IconButton
-                size="sm"
+                size="iconMd"
                 variant="ghost"
                 icon="refresh"
                 label={t("models.refresh")}
@@ -865,7 +865,7 @@ function ModelDetail({
         </Button>
         <div ref={menuButtonRef}>
           <IconButton
-            size="sm"
+            size="iconMd"
             variant="secondary"
             icon="more"
             label={t("models.moreActions")}

@@ -131,7 +131,7 @@ export function LogsPage() {
         actions={
           <>
             <IconButton
-              size="sm"
+              size="iconMd"
               variant="ghost"
               icon="copy"
               label={t("logs.copyDirPath")}
@@ -179,7 +179,7 @@ export function LogsPage() {
           value={query}
           onChange={setQuery}
           placeholder={t("logs.searchPlaceholder")}
-          containerClassName="w-[180px]"
+          containerClassName="min-w-0 flex-1"
         />
       </PanelToolbar>
 
