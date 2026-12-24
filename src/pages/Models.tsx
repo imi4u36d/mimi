@@ -1047,10 +1047,13 @@ function ModelSettingsModal({
 
   // The alias lives in engines.json, not in any engine's store, so it loads
   // and saves whatever the engine's state is — including a stopped oMLX.
+  // Both values clear before loading: reopening on another model must not show
+  // the previous model's alias while the new one is in flight.
   useEffect(() => {
+    setAlias(null);
+    setAliasDraft(undefined);
     if (!model) return;
     let cancelled = false;
-    setAliasDraft(undefined);
     api
       .modelAlias(model.id)
       .then((next) => {
@@ -1236,7 +1239,7 @@ function ModelSettingsModal({
         <SettingText
           label={t("models.modelAlias")}
           hint={t("models.modelAliasHint")}
-          value={aliasDraft ?? alias}
+          value={aliasDraft === undefined ? alias : aliasDraft}
           placeholder={model?.id}
           onChange={(next) => setAliasDraft(next)}
         />

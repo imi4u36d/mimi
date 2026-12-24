@@ -224,7 +224,10 @@ struct ModelEntry {
     alias: Option<String>,
 }
 
-fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRow> {
+/// The installed model rows every gateway endpoint resolves against, deduped
+/// by id with the active engine first. `pub(crate)` because the alias guards
+/// in `commands.rs` must judge names by exactly this catalog.
+pub(crate) fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRow> {
     let active = state.config.read().active_id();
     let packs = state.packs.read();
     let mut engines: Vec<String> = packs.by_engine.keys().cloned().collect();
@@ -277,8 +280,12 @@ fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
 /// hold the same alias in a hand-edited config, the alphabetically first model
 /// id wins so resolution stays deterministic.
 fn alias_lookup(state: &Arc<AppState>) -> BTreeMap<String, String> {
+    alias_lookup_from(state.config.read().model_aliases())
+}
+
+fn alias_lookup_from(aliases: BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut lookup: BTreeMap<String, String> = BTreeMap::new();
-    for (model, alias) in state.config.read().model_aliases() {
+    for (model, alias) in aliases {
         let key = alias.trim().to_ascii_lowercase();
         if key.is_empty() {
             continue;
@@ -288,11 +295,25 @@ fn alias_lookup(state: &Arc<AppState>) -> BTreeMap<String, String> {
     lookup
 }
 
+/// The model id `name` names as an alias, trimmed and matched
+/// case-insensitively like ids are. Every alias resolution point goes through
+/// here so the rule lives in one place.
+fn alias_target<'a>(aliases: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
+    let lower = name.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    aliases.get(&lower).map(String::as_str)
+}
+
 /// The catalog row `requested` names: by exact id, by the folder-name form of
 /// the id, or by the user's alias. An alias resolves to a model id that must
 /// be among `rows`, so an alias for a chat model does not answer on the speech
 /// route for instance. Exact ids take precedence over aliases.
-fn find_catalog_model<'a>(
+///
+/// `pub(crate)` because the alias guards in `commands.rs` resolve names with
+/// this exact matcher.
+pub(crate) fn find_catalog_model<'a>(
     rows: &'a [crate::models::ModelRow],
     requested: &str,
     aliases: &BTreeMap<String, String>,
@@ -311,9 +332,7 @@ fn find_catalog_model<'a>(
     }) {
         return Some(row);
     }
-    aliases
-        .get(&lower)
-        .and_then(|model| rows.iter().find(|row| row.id == *model))
+    alias_target(aliases, wanted).and_then(|model| rows.iter().find(|row| row.id == model))
 }
 
 async fn model(
@@ -327,9 +346,7 @@ async fn model(
         .to_string();
     let aliases = alias_lookup(&state);
     let Some(row) = rows.iter().find(|row| row.id == decoded).or_else(|| {
-        aliases
-            .get(&decoded.to_ascii_lowercase())
-            .and_then(|model| rows.iter().find(|row| row.id == *model))
+        alias_target(&aliases, &decoded).and_then(|model| rows.iter().find(|row| row.id == model))
     }) else {
         if anthropic(&headers) {
             return anthropic_error(StatusCode::NOT_FOUND, "not_found_error", "没有这个模型");
@@ -2208,5 +2225,31 @@ mod tests {
         // pointing outside the list does not resolve.
         assert!(find_catalog_model(&rows[1..], "qwen4-alias", &aliases).is_none());
         assert!(find_catalog_model(&rows, "unknown", &aliases).is_none());
+    }
+
+    #[test]
+    fn alias_lookup_normalizes_and_breaks_ties_deterministically() {
+        let mut stored = BTreeMap::new();
+        stored.insert("zzz-model".to_string(), "  Alias-One ".to_string());
+        stored.insert("aaa-model".to_string(), "ALIAS-ONE".to_string());
+        stored.insert("mid-model".to_string(), "   ".to_string());
+        let lookup = alias_lookup_from(stored);
+        // Trimmed and lowercased; blank aliases dropped.
+        assert_eq!(lookup.len(), 1);
+        // Two models holding one alias in a hand-edited config: the
+        // alphabetically first model id wins, never the map's order.
+        assert_eq!(
+            lookup.get("alias-one").map(String::as_str),
+            Some("aaa-model")
+        );
+    }
+
+    #[test]
+    fn alias_target_matches_case_insensitively_and_trims() {
+        let mut aliases = BTreeMap::new();
+        aliases.insert("qwen4".to_string(), "owner/long-model".to_string());
+        assert_eq!(alias_target(&aliases, "  QWEN4 "), Some("owner/long-model"));
+        assert_eq!(alias_target(&aliases, "other"), None);
+        assert_eq!(alias_target(&aliases, "   "), None);
     }
 }
