@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -1640,6 +1641,80 @@ pub fn reset_model_settings(
         &engine,
         &serde_json::json!({}),
     ))
+}
+
+/// The gateway alias one model answers to, if the user set one. An alias is a
+/// MIMI-level short name: agents may send it instead of the full model id on
+/// every gateway endpoint. It is not an engine setting and never becomes a
+/// launch argument. See `docs/model-settings.md`.
+#[tauri::command]
+pub fn model_alias(state: Shared<'_>, model: String) -> Result<Option<String>, String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("没有指定模型".into());
+    }
+    Ok(state
+        .inner()
+        .config
+        .read()
+        .model_aliases()
+        .get(model)
+        .cloned())
+}
+
+/// Set or clear one model's gateway alias; `None` or blank clears it. The
+/// gateway reads aliases on every request, so a change takes effect at once —
+/// nothing restarts.
+///
+/// Two guards before the write. An alias that names another installed model —
+/// by id, folder-name form, or the `--` form, the matcher the gateway itself
+/// uses — would silently never resolve, because exact names win; refuse and
+/// say which model holds the name. And an alias whose current holder is gone
+/// from the catalog (the model was deleted, by any route) can never resolve
+/// again: taking the alias over drops the dead entry instead of refusing with
+/// a model id the user cannot open any more.
+#[tauri::command]
+pub fn set_model_alias(
+    state: Shared<'_>,
+    model: String,
+    alias: Option<String>,
+) -> Result<(), String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("没有指定模型".into());
+    }
+    let Some(alias) = alias
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return state.inner().config.write().set_model_alias(model, None);
+    };
+    let catalog = crate::gateway::model_catalog(state.inner());
+    let no_aliases: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(row) = crate::gateway::find_catalog_model(&catalog, alias, &no_aliases) {
+        if row.id != model {
+            return Err(format!(
+                "别名 {alias} 与模型 {} 的名称冲突：网关按模型名解析，这个别名永远不会生效",
+                row.id
+            ));
+        }
+    }
+    let mut config = state.inner().config.write();
+    let ghosts: Vec<String> = config
+        .model_aliases()
+        .into_iter()
+        .filter(|(holder, used)| {
+            holder != model
+                && used.eq_ignore_ascii_case(alias)
+                && crate::gateway::find_catalog_model(&catalog, holder, &no_aliases).is_none()
+        })
+        .map(|(holder, _)| holder)
+        .collect();
+    for holder in ghosts {
+        config.set_model_alias(&holder, None)?;
+    }
+    config.set_model_alias(model, Some(alias))
 }
 
 /// 系统原生全屏（绿灯、⌃⌘F）不经过应用命令，前端靠这个查询回查状态；

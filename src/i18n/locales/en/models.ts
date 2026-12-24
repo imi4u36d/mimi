@@ -110,6 +110,7 @@ export default {
   basicSettings: "Basic settings",
   modelAlias: "Model alias",
   modelAliasHint: "API requests can use this alias instead of the model name",
+  aliasSaved: "Alias saved; it takes effect right away",
   contextWindow: "Context window",
   contextHintNative: "Leave blank to use the model's native {{length}}",
   contextHintFollow: "Leave blank to follow the model",

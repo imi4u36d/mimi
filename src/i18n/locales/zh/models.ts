@@ -110,6 +110,7 @@ export default {
   basicSettings: "基本设置",
   modelAlias: "模型别名",
   modelAliasHint: "API 请求可以用这个别名调用，而不必用模型名",
+  aliasSaved: "别名已保存，立即生效",
   contextWindow: "上下文窗口",
   contextHintNative: "留空使用模型原生 {{length}}",
   contextHintFollow: "留空跟随模型",

@@ -333,6 +333,58 @@ impl EngineConfigStore {
         self.save()
     }
 
+    /// Reserved entry holding the model aliases: model id -> alias. It is not an
+    /// engine — `config` handed this key decodes to defaults, and nothing reads
+    /// it as an engine configuration. Aliases live here rather than in a
+    /// per-engine map because the gateway catalog dedupes models by id across
+    /// engines, so one alias per model id is the only shape that always
+    /// resolves. See `docs/model-settings.md`.
+    const MODEL_ALIASES_KEY: &str = "modelAliases";
+
+    /// Model id -> alias. An alias is a short name agents may send instead of
+    /// the full model id when calling a model through the gateway.
+    pub fn model_aliases(&self) -> BTreeMap<String, String> {
+        self.entries
+            .get(Self::MODEL_ALIASES_KEY)
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default()
+    }
+
+    /// Set or clear one model's alias; `None` or a blank alias clears it.
+    ///
+    /// The gateway resolves an alias to exactly one model, so an alias another
+    /// model already holds is refused instead of silently stealing the other
+    /// model's name. The comparison is case-insensitive because gateway
+    /// matching is.
+    pub fn set_model_alias(&mut self, model: &str, alias: Option<&str>) -> Result<(), String> {
+        let model = model.trim();
+        if model.is_empty() {
+            return Err("没有指定模型".into());
+        }
+        let alias = alias.map(str::trim).filter(|value| !value.is_empty());
+        let mut map = self.model_aliases();
+        if let Some(alias) = alias {
+            if let Some((other, _)) = map
+                .iter()
+                .find(|(other, used)| other.as_str() != model && used.eq_ignore_ascii_case(alias))
+            {
+                return Err(format!("别名 {alias} 已被模型 {other} 使用"));
+            }
+            map.insert(model.to_string(), alias.to_string());
+        } else {
+            map.remove(model);
+        }
+        if map.is_empty() {
+            self.entries.remove(Self::MODEL_ALIASES_KEY);
+        } else {
+            self.entries.insert(
+                Self::MODEL_ALIASES_KEY.into(),
+                serde_json::to_value(&map).map_err(|error| error.to_string())?,
+            );
+        }
+        self.save()
+    }
+
     fn save(&self) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -461,6 +513,85 @@ mod tests {
             std::os::unix::fs::PermissionsExt::from_mode(0o755),
         )
         .unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn model_aliases_set_rename_clear_and_persist() {
+        let root = std::env::temp_dir().join("mimi-model-alias-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = Paths {
+            home: root.clone(),
+            support: root.clone(),
+            logs: root.join("logs"),
+        };
+        let mut store = EngineConfigStore::load(&paths);
+        assert!(store.model_aliases().is_empty());
+        store
+            .set_model_alias("ISTA-DASLab/Qwen4-35B-A3B", Some("qwen4"))
+            .unwrap();
+        store
+            .set_model_alias("incoai/Splash-27B", Some("splash27"))
+            .unwrap();
+        assert_eq!(
+            store
+                .model_aliases()
+                .get("ISTA-DASLab/Qwen4-35B-A3B")
+                .map(String::as_str),
+            Some("qwen4")
+        );
+        // Renaming replaces the old alias; a blank alias clears the model.
+        store
+            .set_model_alias("ISTA-DASLab/Qwen4-35B-A3B", Some("  q4  "))
+            .unwrap();
+        assert_eq!(
+            store
+                .model_aliases()
+                .get("ISTA-DASLab/Qwen4-35B-A3B")
+                .map(String::as_str),
+            Some("q4")
+        );
+        store
+            .set_model_alias("ISTA-DASLab/Qwen4-35B-A3B", Some("   "))
+            .unwrap();
+        assert!(!store
+            .model_aliases()
+            .contains_key("ISTA-DASLab/Qwen4-35B-A3B"));
+        // What was saved is what a reload sees.
+        let mut reloaded = EngineConfigStore::load(&paths);
+        assert_eq!(
+            reloaded
+                .model_aliases()
+                .get("incoai/Splash-27B")
+                .map(String::as_str),
+            Some("splash27")
+        );
+        // Clearing the last alias drops the reserved entry entirely.
+        reloaded.set_model_alias("incoai/Splash-27B", None).unwrap();
+        let emptied = EngineConfigStore::load(&paths);
+        assert!(emptied.model_aliases().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn model_alias_rejects_an_alias_another_model_holds() {
+        let root = std::env::temp_dir().join("mimi-model-alias-conflict-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = Paths {
+            home: root.clone(),
+            support: root.clone(),
+            logs: root.join("logs"),
+        };
+        let mut store = EngineConfigStore::load(&paths);
+        store.set_model_alias("owner/one", Some("qwen")).unwrap();
+        // Case-insensitive, because gateway matching is: `QWEN` would resolve
+        // to the same model as `qwen` and steal it.
+        let error = store
+            .set_model_alias("owner/two", Some("QWEN"))
+            .unwrap_err();
+        assert!(error.contains("owner/one"), "{error}");
+        // A model keeping its own alias is not a conflict.
+        store.set_model_alias("owner/one", Some("qwen")).unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

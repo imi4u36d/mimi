@@ -148,6 +148,13 @@ export const api = {
   resetModelSettings: (engine: string, model: string) =>
     call<ModelSettingField[]>("reset_model_settings", { engine, model }),
 
+  // Aliases are MIMI-level short names the gateway resolves in place of full
+  // model ids — not engine settings, never passed to an engine. Stored in
+  // engines.json, so every engine has one and a stopped engine hides nothing.
+  modelAlias: (model: string) => call<string | null>("model_alias", { model }),
+  setModelAlias: (model: string, alias: string | null) =>
+    call<void>("set_model_alias", { model, alias }),
+
   // One entry point instead of a wall of knobs: oMLX applies its best omlx.ai
   // benchmark snapshot, the other engines restore curated process-level values.
   applyOptimalPreset: (engine: string, model?: string | null) =>
