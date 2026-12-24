@@ -990,10 +990,10 @@ impl DownloadManager {
         if !python.exists() {
             return Err("Splash pack 里找不到 python/bin/python3".into());
         }
-        // The installer resolves :VARIANT by the build's tag, not by the full
-        // name MIMI's picker shows nor by the lone target's name: translate
-        // what the task carries into what it reads.
-        let model = match hub::installer_selector(&files, variant) {
+        // The installer resolves :VARIANT by the build's tag, folder name or
+        // nothing for a lone root target, never by the full name MIMI's picker
+        // shows: translate what the task carries into what it reads.
+        let model = match installer_selector(&files, variant) {
             Some(selector) => format!("{repo}:{selector}"),
             None => repo.to_string(),
         };
@@ -2483,6 +2483,35 @@ fn select_target<'a>(
     }
 }
 
+/// The `:VARIANT` string to hand Splash's installer for the build MIMI chose.
+/// Splash reads folder targets only by their full folder name, and root
+/// targets by the tag after the root names they share or by the repository
+/// alone when there is one root target, so what the installer takes depends
+/// on where the selection landed: a folder build's name, nothing for a lone
+/// root target, otherwise that root target's tag. Full names and part
+/// filenames reach here from tasks saved before draft heads were filtered,
+/// and manual input may carry either.
+fn installer_selector(files: &[HubFile], variant: Option<&str>) -> Option<String> {
+    let targets = hub::gguf_targets(files);
+    let target = select_target(&targets, variant).ok()?;
+    if in_folder(target) {
+        return Some(target.name.clone());
+    }
+    let roots: Vec<&hub::GgufTarget> = targets.iter().filter(|target| !in_folder(target)).collect();
+    if roots.len() == 1 {
+        return None;
+    }
+    let names: Vec<String> = roots.iter().map(|target| target.name.clone()).collect();
+    let index = names.iter().position(|name| name == &target.name)?;
+    Some(hub::variant_tags(&names)[index].clone())
+}
+
+/// A build whose files live under a folder: Splash selects it by the folder's
+/// name alone, while root builds live at the repository root.
+fn in_folder(target: &hub::GgufTarget) -> bool {
+    target.files.iter().any(|name| name.contains('/'))
+}
+
 fn select_companion<'a>(
     options: &'a [hub::HubCompanionOption],
     requested: Option<&str>,
@@ -2609,6 +2638,84 @@ mod tests {
         assert_eq!(
             plan.files[0].remote,
             "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+        );
+    }
+
+    #[test]
+    fn installer_selector_names_a_lone_folder_build_in_full() {
+        let files = vec![
+            remote("Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 10),
+            remote("Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 10),
+        ];
+        assert_eq!(
+            installer_selector(&files, Some("Q4_K_M")),
+            Some("Q4_K_M".to_string())
+        );
+        assert_eq!(installer_selector(&files, None), Some("Q4_K_M".to_string()));
+    }
+
+    #[test]
+    fn installer_selector_keeps_full_folder_names_apart() {
+        let files = vec![
+            remote("Model-Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 10),
+            remote("Model-Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 10),
+            remote("Model-Q8_0/Model-Q8_0-00001-of-00002.gguf", 11),
+            remote("Model-Q8_0/Model-Q8_0-00002-of-00002.gguf", 11),
+        ];
+        assert_eq!(
+            installer_selector(&files, Some("Q4_K_M")),
+            Some("Model-Q4_K_M".to_string())
+        );
+        assert_eq!(
+            installer_selector(&files, Some("Q8_0")),
+            Some("Model-Q8_0".to_string())
+        );
+    }
+
+    #[test]
+    fn installer_selector_tags_root_builds_without_the_folders() {
+        let files = vec![
+            remote("Model-Q8_0-00001-of-00002.gguf", 10),
+            remote("Model-Q8_0-00002-of-00002.gguf", 10),
+            remote("Model-BF16.gguf", 11),
+            remote("Model-Q4_K_M/Model-Q4_K_M-00001-of-00002.gguf", 12),
+            remote("Model-Q4_K_M/Model-Q4_K_M-00002-of-00002.gguf", 12),
+        ];
+        // A task saved with the part file itself still selects the root tag.
+        assert_eq!(
+            installer_selector(&files, Some("Model-Q8_0-00001-of-00002.gguf")),
+            Some("Q8_0".to_string())
+        );
+        assert_eq!(
+            installer_selector(&files, Some("Q8_0")),
+            Some("Q8_0".to_string())
+        );
+        assert_eq!(
+            installer_selector(&files, Some("BF16")),
+            Some("BF16".to_string())
+        );
+        assert_eq!(
+            installer_selector(&files, Some("Q4_K_M")),
+            Some("Model-Q4_K_M".to_string())
+        );
+    }
+
+    #[test]
+    fn installer_selector_translates_full_names_and_drops_a_lone_root() {
+        let files = vec![
+            remote("Muse-Glimmer-1.5-30B-BF16.gguf", 55),
+            remote("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29),
+            remote("dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", 1),
+        ];
+        // The full name a task saved before draft heads were filtered.
+        assert_eq!(
+            installer_selector(&files, Some("Muse-Glimmer-1.5-30B-Q8_0")),
+            Some("Q8_0".to_string())
+        );
+        let lone = vec![remote("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29)];
+        assert_eq!(
+            installer_selector(&lone, Some("Muse-Glimmer-1.5-30B-Q8_0")),
+            None
         );
     }
 

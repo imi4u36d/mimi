@@ -572,38 +572,10 @@ pub(crate) fn ngram_options(files: &[HubFile]) -> Vec<HubCompanionOption> {
         .collect()
 }
 
-/// The `:VARIANT` string to hand Splash's installer for the build MIMI chose:
-/// the build's tag where the builds share a name prefix, and nothing for a
-/// repository of one target, whose installer takes the repository alone. Full
-/// target names reach here from tasks saved before the companion filter knew
-/// draft heads, and from manual input; the installer resolves tags, folder
-/// names and the lone target's name, never a build's full name beside others.
-pub(crate) fn installer_selector(files: &[HubFile], variant: Option<&str>) -> Option<String> {
-    let variant = variant.map(str::trim).filter(|value| !value.is_empty())?;
-    let names: Vec<String> = gguf_targets(files)
-        .into_iter()
-        .map(|target| target.name)
-        .collect();
-    let tags = variant_tags(&names);
-    let lower = variant.to_ascii_lowercase();
-    let index = tags
-        .iter()
-        .position(|tag| tag.to_ascii_lowercase() == lower)
-        .or_else(|| {
-            names
-                .iter()
-                .position(|name| name.to_ascii_lowercase() == lower)
-        })?;
-    if tags.len() == 1 {
-        return None;
-    }
-    Some(tags[index].clone())
-}
-
 /// The part of each target's name that tells the builds apart, which is what
 /// the UI and the Splash installer select. A repository of one target keeps
 /// its full name.
-fn variant_tags(names: &[String]) -> Vec<String> {
+pub(crate) fn variant_tags(names: &[String]) -> Vec<String> {
     if names.len() < 2 {
         return names.to_vec();
     }
@@ -1643,27 +1615,5 @@ Connection: close
         let (variants, _) = gguf_variants(&files);
         let ids: Vec<&str> = variants.iter().map(|variant| variant.id.as_str()).collect();
         assert_eq!(ids, ["BF16", "Q8_0"]);
-        // A task saved with the build's full name, as before draft heads were
-        // filtered, still selects the build the installer reads.
-        assert_eq!(
-            installer_selector(&files, Some("Muse-Glimmer-1.5-30B-Q8_0")),
-            Some("Q8_0".to_string())
-        );
-        assert_eq!(
-            installer_selector(&files, Some("q8_0")),
-            Some("Q8_0".to_string())
-        );
-        assert_eq!(installer_selector(&files, None), None);
-    }
-
-    #[test]
-    fn a_repository_of_one_target_needs_no_variant() {
-        let files = vec![file("Muse-Glimmer-1.5-30B-Q8_0.gguf", 29)];
-        let (variants, _) = gguf_variants(&files);
-        assert_eq!(variants[0].id, "Muse-Glimmer-1.5-30B-Q8_0");
-        assert_eq!(
-            installer_selector(&files, Some("Muse-Glimmer-1.5-30B-Q8_0")),
-            None
-        );
     }
 }
