@@ -1199,6 +1199,46 @@ pub fn directory_size(path: &Path) -> u64 {
     total
 }
 
+/// Splash validates `--model` as a Hub repository ID (`owner/repo`, optionally
+/// `:variant`) and refuses a `--` inside the repository part, so the row id of
+/// a dedicated GGUF build (`owner/repo--build`) is not one: only the
+/// repository part loses its build slug, and a variant keeps whatever it
+/// carries — `UD--Q4` is a legal variant name.
+fn splash_model_id(id: &str) -> String {
+    let Some((owner, rest)) = id.split_once('/') else {
+        return id.to_string();
+    };
+    let (repository, variant) = match rest.split_once(':') {
+        Some((repository, variant)) => (repository, Some(variant)),
+        None => (rest, None),
+    };
+    match repository.split_once("--") {
+        Some((base, _slug)) if !base.is_empty() => {
+            let mut normalized = format!("{owner}/{base}");
+            if let Some(variant) = variant {
+                normalized.push(':');
+                normalized.push_str(variant);
+            }
+            normalized
+        }
+        _ => id.to_string(),
+    }
+}
+
+/// Splash's `--model` value for a selected model, plus the
+/// `--served-model-name` alias when the server must also answer to the row id:
+/// the app and the gateway name the model by its row id, and Splash accepts a
+/// request only under a name it serves. Ids it already takes as they are come
+/// back unchanged with no alias.
+pub fn splash_model_ids(selected: &str) -> (String, Option<String>) {
+    let id = splash_model_id(selected);
+    if id == selected {
+        (id, None)
+    } else {
+        (id, Some(selected.to_string()))
+    }
+}
+
 pub fn model_argument(
     _descriptor: &EngineDescriptor,
     manifest: &Manifest,
@@ -2264,6 +2304,77 @@ mod tests {
         assert_eq!(files.mmproj, Some(build.join("Q8_0/mmproj-BF16.gguf")));
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn splash_model_ids_drop_the_dedicated_build_slug() {
+        assert_eq!(
+            splash_model_id("unsloth/Muse-Glimmer-1.5-30B-GGUF--Muse-Glimmer-1.5-30B-Q8_0"),
+            "unsloth/Muse-Glimmer-1.5-30B-GGUF"
+        );
+        // Already-valid ids pass through untouched.
+        assert_eq!(
+            splash_model_id("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S"),
+            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S"
+        );
+        assert_eq!(
+            splash_model_id("acme/repo:UD-Q4_K_M"),
+            "acme/repo:UD-Q4_K_M"
+        );
+        // A variant may carry `--`: only the repository part is checked.
+        assert_eq!(splash_model_id("acme/repo:UD--Q4"), "acme/repo:UD--Q4");
+        // Flat-style ids carry no owner/repo to salvage.
+        assert_eq!(splash_model_id("owner--repo"), "owner--repo");
+    }
+
+    #[test]
+    fn splash_launch_model_pairs_the_id_with_its_alias() {
+        assert_eq!(
+            splash_model_ids("unsloth/Muse-GGUF--Muse-Q8_0"),
+            (
+                "unsloth/Muse-GGUF".to_string(),
+                Some("unsloth/Muse-GGUF--Muse-Q8_0".to_string())
+            )
+        );
+        assert_eq!(
+            splash_model_ids("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S"),
+            ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-IQ3_S".to_string(), None)
+        );
+        assert_eq!(
+            splash_model_ids("acme/repo:UD--Q4"),
+            ("acme/repo:UD--Q4".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn model_argument_leaves_other_engines_alone() {
+        let manifest = Manifest {
+            model_argument: Some("id".into()),
+            ..Default::default()
+        };
+        let omlx = crate::engine::descriptor::descriptor("omlx");
+        assert_eq!(
+            model_argument(
+                &omlx,
+                &manifest,
+                "acme--repo",
+                Path::new("/weights/acme--repo")
+            ),
+            "acme--repo"
+        );
+        let path_manifest = Manifest {
+            model_argument: Some("path".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            model_argument(
+                &omlx,
+                &path_manifest,
+                "acme--repo",
+                Path::new("/weights/acme--repo")
+            ),
+            "/weights/acme--repo"
+        );
     }
 
     #[test]
