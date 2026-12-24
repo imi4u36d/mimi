@@ -50,6 +50,22 @@ export default function App() {
     window.__mimiMounted = true;
   }, []);
 
+  // 主窗口关闭了 Tauri 的原生拖放（dragDropEnabled=false）以使用 HTML5 拖放：
+  // 整窗拦掉浏览器默认的「打开拖入文件」，非图片文件拖到窗口上不会导航离开页面。
+  useEffect(() => {
+    const preventFileNavigation = (event: DragEvent) => {
+      if (!event.dataTransfer) return;
+      if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+      event.preventDefault();
+    };
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+    };
+  }, []);
+
   // 面板窗口透明无边框：WebView 自身不铺底色，由页内卡片带边距与投影。
   useLayoutEffect(() => {
     if (!isPanel) return;

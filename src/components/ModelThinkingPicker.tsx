@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -63,13 +63,32 @@ export function ModelThinkingPicker({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
+  const wasOpenRef = useRef(false);
 
-  const close = useCallback(() => {
-    if (open) onOpenChange(false);
-  }, [open, onOpenChange]);
+  // 关闭后把焦点还给触发按钮：Escape 与选中模型时 restoreFocusRef 为真；
+  // 点外部或跳去设置页交给目标控件接管焦点，不抢回来。
+  useEffect(() => {
+    if (wasOpenRef.current && !open && restoreFocusRef.current) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    if (!open) restoreFocusRef.current = false;
+    wasOpenRef.current = open;
+  }, [open]);
 
-  const pickerRef = useClickOutside<HTMLDivElement>(close);
-  useOverlayEscape(open, close);
+  const close = useCallback(
+    (restoreFocus = false) => {
+      restoreFocusRef.current = restoreFocus;
+      if (open) onOpenChange(false);
+    },
+    [open, onOpenChange],
+  );
+  const closeByOutside = useCallback(() => close(false), [close]);
+  const closeByEscape = useCallback(() => close(true), [close]);
+
+  const pickerRef = useClickOutside<HTMLDivElement>(closeByOutside);
+  useOverlayEscape(open, closeByEscape);
 
   useEffect(() => {
     if (open) setQuery("");
@@ -121,6 +140,7 @@ export function ModelThinkingPicker({
 
   const handleSelectModel = (engine: EngineView, model: ModelRow) => {
     const selected = value === model.id && (!engineId || engine.id === engineId);
+    restoreFocusRef.current = true;
     onOpenChange(false);
     if (!selected) {
       onPick(engine, model);
@@ -135,6 +155,7 @@ export function ModelThinkingPicker({
           badge={quantization ?? undefined}
           status={resolvedStatus}
           open={open}
+          triggerRef={triggerRef}
           maxWidth={200}
           onClick={() => onOpenChange(!open)}
         />

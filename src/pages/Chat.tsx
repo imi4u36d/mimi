@@ -1666,6 +1666,7 @@ function ChatComposer({
       onDragOver={(event) => {
         if (!Array.from(event.dataTransfer.types).includes("Files")) return;
         event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
       }}
       onDragLeave={() => {
         if (dragDepthRef.current <= 0) return;
@@ -1673,12 +1674,12 @@ function ChatComposer({
         if (dragDepthRef.current === 0) setDragging(false);
       }}
       onDrop={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+        event.preventDefault();
         dragDepthRef.current = 0;
         setDragging(false);
         const files = Array.from(event.dataTransfer.files);
-        if (!files.some((file) => file.type.startsWith("image/"))) return;
-        event.preventDefault();
-        onDropImages(files);
+        if (files.some((file) => file.type.startsWith("image/"))) onDropImages(files);
       }}
       className="overflow-visible"
     >
@@ -1751,6 +1752,7 @@ function ChatComposer({
                         className="h-7 w-7 rounded-[7px] border border-line object-cover"
                       />
                     }
+                    removeLabel={t("chat.removeImage")}
                     onRemove={() => onRemoveImage(index)}
                   />
                 );
