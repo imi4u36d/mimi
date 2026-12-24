@@ -327,33 +327,66 @@ export function ModelsPage() {
             </>
           }
         >
-          <nav className="tactile-trough inline-flex min-w-0 flex-wrap items-center gap-0.5 rounded-[11px] p-[3px]">
-            <ScopeButton
-              active={scope === "all"}
-              label={t("models.all")}
-              count={totalModels}
-              icon={<Icon name="models" size={13} />}
-              onClick={() => setScope("all")}
+          <nav>
+            <Segmented
+              value={scope}
+              size="sm"
+              className="min-w-0 flex-wrap"
+              onChange={setScope}
+              options={[
+                {
+                  value: "all",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="models" size={13} />
+                      <span>{t("models.all")}</span>
+                      <span
+                        className={cx(
+                          "num font-mono text-[10.5px]",
+                          scope === "all" ? "text-accent" : "text-ink3",
+                        )}
+                      >
+                        {totalModels}
+                      </span>
+                    </span>
+                  ),
+                },
+                ...engines.map((engine) => {
+                  const active = scope === engine.id;
+                  const running =
+                    engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
+                  return {
+                    value: engine.id,
+                    disabled: !engine.installed,
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <EngineMark engine={engine.id} accent={engine.accent} size={14} />
+                        <span>{engine.name}</span>
+                        {engine.installed ? (
+                          <span
+                            className={cx(
+                              "num font-mono text-[10.5px]",
+                              active ? "text-accent" : "text-ink3",
+                            )}
+                          >
+                            {engine.models.length}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-ink3">{t("models.notInstalled")}</span>
+                        )}
+                        {running ? (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--good)" }}
+                            title={t("models.engineRunning")}
+                          />
+                        ) : null}
+                      </span>
+                    ),
+                  };
+                }),
+              ]}
             />
-            {engines.map((engine) => {
-              const running =
-                engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
-              return (
-                <ScopeButton
-                  key={engine.id}
-                  active={scope === engine.id}
-                  disabled={!engine.installed}
-                  label={engine.name}
-                  count={engine.installed ? engine.models.length : null}
-                  note={engine.installed ? undefined : t("models.notInstalled")}
-                  running={running}
-                  icon={
-                    <EngineMark engine={engine.id} accent={engine.accent} size={14} />
-                  }
-                  onClick={() => setScope(engine.id)}
-                />
-              );
-            })}
           </nav>
         </PanelToolbar>
 
@@ -616,62 +649,6 @@ export function ModelsPage() {
         </div>
       </Modal>
     </div>
-  );
-}
-
-function ScopeButton({
-  active,
-  label,
-  count,
-  note,
-  running,
-  icon,
-  disabled,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  count: number | null;
-  note?: string;
-  running?: boolean;
-  icon: ReactNode;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={cx(
-        "inline-flex h-[24px] items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] transition-colors duration-150",
-        active ? "tactile-keycap font-medium text-ink" : "text-ink2 hover:text-ink",
-        disabled && "cursor-default opacity-40 hover:text-ink2",
-      )}
-    >
-      {icon}
-      <span>{label}</span>
-      {count !== null ? (
-        <span
-          className={cx(
-            "num font-mono text-[10.5px]",
-            active ? "text-accent" : "text-ink3",
-          )}
-        >
-          {count}
-        </span>
-      ) : note ? (
-        <span className="text-[10px] text-ink3">{note}</span>
-      ) : null}
-      {running ? (
-        <span
-          className="h-1.5 w-1.5 rounded-full"
-          style={{ backgroundColor: "var(--good)" }}
-          title={t("models.engineRunning")}
-        />
-      ) : null}
-    </button>
   );
 }
 

@@ -291,7 +291,7 @@ export function Segmented<T extends string>({
   variant = "surface",
 }: {
   value: T;
-  options: Array<{ value: T; label: ReactNode; icon?: IconName }>;
+  options: Array<{ value: T; label: ReactNode; icon?: IconName; disabled?: boolean }>;
   onChange: (value: T) => void;
   className?: string;
   size?: "sm" | "md";
@@ -299,9 +299,17 @@ export function Segmented<T extends string>({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+  const [indicator, setIndicator] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    ready: boolean;
+  }>({
     left: 0,
+    top: 0,
     width: 0,
+    height: 0,
     ready: false,
   });
 
@@ -311,7 +319,9 @@ export function Segmented<T extends string>({
       if (!activeEl) return;
       setIndicator((prev) => ({
         left: activeEl.offsetLeft,
+        top: activeEl.offsetTop,
         width: activeEl.offsetWidth,
+        height: activeEl.offsetHeight,
         ready: prev.ready || prev.width > 0,
       }));
     };
@@ -322,7 +332,9 @@ export function Segmented<T extends string>({
       if (activeEl) {
         setIndicator({
           left: activeEl.offsetLeft,
+          top: activeEl.offsetTop,
           width: activeEl.offsetWidth,
+          height: activeEl.offsetHeight,
           ready: true,
         });
       }
@@ -349,16 +361,17 @@ export function Segmented<T extends string>({
         <span
           aria-hidden="true"
           className={cx(
-            "pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[8px]",
+            "pointer-events-none absolute left-0 top-0 rounded-[8px]",
             indicator.ready &&
-              "transition-[transform,width,opacity] duration-[250ms] ease-[var(--ease-spring)]",
+              "transition-[transform,width,height,opacity] duration-[250ms] ease-[var(--ease-spring)]",
             variant === "accent"
               ? "btn-primary"
               : "tactile-keycap",
           )}
           style={{
             width: indicator.width,
-            transform: `translateX(${indicator.left}px)`,
+            height: indicator.height,
+            transform: `translate(${indicator.left}px, ${indicator.top}px)`,
           }}
         />
       ) : null}
@@ -372,6 +385,7 @@ export function Segmented<T extends string>({
             }}
             type="button"
             onClick={() => onChange(option.value)}
+            disabled={option.disabled}
             className={cx(
               "relative z-10 inline-flex items-center gap-1.5 rounded-[7px] font-medium whitespace-nowrap transition-colors duration-150 tactile",
               size === "sm" ? "h-[24px] px-2.5 text-[11.5px]" : "h-[28px] px-3 text-[12.5px]",
@@ -380,6 +394,7 @@ export function Segmented<T extends string>({
                   ? "text-on-accent"
                   : "text-ink"
                 : "text-ink2 hover:text-ink",
+              option.disabled && "cursor-default opacity-40 hover:text-ink2",
             )}
           >
             {option.icon ? <Icon name={option.icon} size={12.5} /> : null}
