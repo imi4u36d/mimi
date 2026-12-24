@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   Button,
+  Callout,
   Icon,
   IconButton,
   Input,
@@ -332,9 +333,11 @@ export function EnginesPage() {
         </section>
 
         {issues.length ? (
-          <div className="mt-3 rounded-[10px] border border-[color-mix(in_oklab,var(--warn)_26%,transparent)] bg-[color-mix(in_oklab,var(--warn)_7%,transparent)] px-3 py-2 text-[11px] leading-5 text-warn">
-            {issues.join(" · ")}
-          </div>
+          <Callout
+            tone="warn"
+            title={issues.join(" · ")}
+            className="mt-3 py-2.5 text-[11.5px]"
+          />
         ) : null}
       </div>
 

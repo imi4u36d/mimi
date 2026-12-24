@@ -10,6 +10,7 @@ import { easings, springs } from "../motion";
 import { cx } from "../utils";
 import { Spinner } from "./Button";
 import { MarqueeText } from "./display";
+import { GlowFrame } from "./Motion";
 import { Popover, Tooltip } from "./overlays";
 
 /* ——— 1. SendButton：MIMI / MINA 多态发送与停止按钮 ——— */
@@ -579,6 +580,7 @@ export function AttachmentChip({
   meta,
   kind = "file",
   thumbnail,
+  preview,
   loading,
   onRemove,
   className,
@@ -587,6 +589,7 @@ export function AttachmentChip({
   meta?: string;
   kind?: AttachmentKind;
   thumbnail?: string;
+  preview?: ReactNode;
   loading?: boolean;
   onRemove?: () => void;
   className?: string;
@@ -603,7 +606,9 @@ export function AttachmentChip({
         className,
       )}
     >
-      {thumbnail ? (
+      {preview ? (
+        <span className="shrink-0">{preview}</span>
+      ) : thumbnail ? (
         <img
           src={thumbnail}
           alt={name}
@@ -640,13 +645,16 @@ export function AttachmentChip({
   );
 }
 
-/* ——— 8. Composer：MIMI / MINA 统一对话输入容器 ——— */
+/* ——— 8. Composer：MIMI / MINA 统一对话输入容器（复用 GlowFrame，无阴影扁平精密风） ——— */
+
+export type ComposerGlowMode = "always" | "active" | "streaming" | "off";
 
 export function Composer({
   attachments,
   left,
   right,
   streaming = false,
+  glow = "always",
   dragging = false,
   dropLabel = "松开以添加附件",
   className,
@@ -656,42 +664,35 @@ export function Composer({
   left?: ReactNode;
   right?: ReactNode;
   streaming?: boolean;
+  /** 流光模式：always（常驻）/ active（聚焦或生成时）/ streaming（仅生成时）/ off（关闭）。 */
+  glow?: ComposerGlowMode;
   dragging?: boolean;
   dropLabel?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
+  const [focused, setFocused] = useState(false);
+
+  const glowActive =
+    glow === "always"
+      ? true
+      : glow === "active"
+        ? focused || streaming
+        : glow === "streaming"
+          ? streaming
+          : false;
+
   return (
     <div
-      className={cx(
-        "relative w-full rounded-[20px] p-[1.5px] transition-[box-shadow] duration-200 focus-within:shadow-[0_0_0_3px_var(--accent-ring),var(--shadow-card)]",
-        "shadow-[var(--shadow-card)]",
-        className,
-      )}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false);
+        }
+      }}
+      className={cx("w-full", className)}
     >
-      {/* 底边框与流光层（独立 overflow-hidden，不裁剪向上弹出的 Popover 菜单） */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px] bg-line-strong/80 transition-colors duration-200"
-      >
-        <motion.span
-          initial={false}
-          animate={{ opacity: streaming ? 1 : 0 }}
-          transition={{ duration: 0.3, ease: easings.smooth }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-center"
-        >
-          <span
-            className="animate-beam-spin block aspect-square w-[220%] shrink-0"
-            style={{
-              background:
-                "conic-gradient(from 0deg, transparent 0deg, transparent 210deg, var(--accent-line) 270deg, var(--accent-fill) 315deg, transparent 360deg)",
-            }}
-          />
-        </motion.span>
-      </span>
-
-      {/* 实体输入壳层 */}
-      <div className="relative z-10 flex flex-col rounded-[18.5px] bg-surface">
+      <GlowFrame active={glowActive} radius={20} innerClassName="flex flex-col">
         <AnimatePresence initial={false}>
           {attachments ? (
             <motion.div
@@ -712,8 +713,8 @@ export function Composer({
         <div className="px-4 pb-2 pt-3">{children}</div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2.5 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">{left}</div>
-          <div className="flex flex-wrap items-center gap-1.5">{right}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">{left}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">{right}</div>
         </div>
 
         <AnimatePresence>
@@ -731,7 +732,7 @@ export function Composer({
             </motion.div>
           ) : null}
         </AnimatePresence>
-      </div>
+      </GlowFrame>
     </div>
   );
 }

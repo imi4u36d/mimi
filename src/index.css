@@ -672,7 +672,7 @@ html.panel-window #root {
   z-index: 1;
   display: block;
   width: 100%;
-  min-height: 30px;
+  min-height: 44px;
   max-height: 220px;
   margin: 0;
   border: 0;

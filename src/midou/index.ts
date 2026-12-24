@@ -129,7 +129,34 @@ export type {
   VoiceButtonState,
   ReasoningOption,
   AttachmentKind,
+  ComposerGlowMode,
 } from "./components/composer";
+
+export {
+  AreaChart,
+  BarChart,
+  DonutChart,
+  RadialGauge,
+  MiniRing,
+  HeatmapChart,
+} from "./components/charts";
+export type {
+  ChartSeries,
+  DonutSlice,
+  GaugeTone,
+  HeatmapCell,
+} from "./components/charts";
+
+export {
+  MenuBarPanel,
+  TrayHeader,
+  TrayActionGrid,
+  TrayActionButton,
+  TrayTrendCard,
+  TrayMetricTile,
+  TraySessionList,
+  TraySessionRow,
+} from "./components/menubar";
 
 export {
   Reveal,

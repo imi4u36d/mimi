@@ -8,6 +8,7 @@ import {
   copyText,
   cx,
   Icon,
+  Kbd,
   Pill,
   toast,
   useOverlayEscape,
@@ -376,9 +377,7 @@ export function CommandPalette() {
             placeholder={t("palette.searchPlaceholder")}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink3"
           />
-          <kbd className="rounded-[6px] border border-line bg-well px-1.5 py-0.5 font-mono text-[10.5px] text-ink3">
-            Esc
-          </kbd>
+          <Kbd>Esc</Kbd>
         </div>
 
         <div ref={listRef} className="max-h-[410px] overflow-y-auto p-2">
@@ -459,9 +458,7 @@ export function CommandPalette() {
                         <Icon name="check" size={13} className="shrink-0 text-accent" />
                       ) : null}
                       {item.shortcut ? (
-                        <kbd className="tactile-pill-well shrink-0 rounded-[5px] px-1.5 py-0.5 font-mono text-[10.5px] text-ink2">
-                          {item.shortcut}
-                        </kbd>
+                        <Kbd className="shrink-0">{item.shortcut}</Kbd>
                       ) : null}
                     </button>
                   );

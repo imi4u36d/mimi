@@ -9,6 +9,7 @@ import { FamilyMark } from "../components/FamilyMark";
 import { EngineMark } from "../components/Brand";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
+  BarChart,
   Button,
   CopyButton,
   copyText,
@@ -16,7 +17,9 @@ import {
   Icon,
   IconButton,
   Magnetic,
+  MiniRing,
   Modal,
+  Pill,
   PulseDot,
   Segmented,
   SpotlightCard,
@@ -839,11 +842,13 @@ export function OverviewPage() {
                       : t("overview.unoccupied")}
                 </div>
               </div>
-              <ShareRing
-                share={ceiling ? ctxShare : 0}
-                color={accent}
+              <MiniRing
+                value={ceiling ? ctxShare * 100 : 0}
                 size={46}
+                thickness={4}
+                tone="auto"
                 label={ceiling ? `${Math.round(ctxShare * 100)}%` : "—"}
+                muted={!ceiling}
               />
             </div>
           </SpotlightCard>
@@ -893,15 +898,17 @@ export function OverviewPage() {
                       : t("overview.unoccupied")}
                 </div>
               </div>
-              <ShareRing
-                share={memoryFraction}
-                color={accent}
+              <MiniRing
+                value={memoryFraction * 100}
                 size={46}
+                thickness={4}
+                tone="auto"
                 label={
                   systemMemory && totalMem > 0
                     ? `${Math.round(memoryFraction * 100)}%`
                     : "—"
                 }
+                muted={!(systemMemory && totalMem > 0)}
               />
             </div>
           </SpotlightCard>
@@ -946,15 +953,21 @@ export function OverviewPage() {
                       : t("overview.kvNoData")}
                 </div>
               </div>
-              <ShareRing
-                share={cacheHitInfo.rate ?? 0}
-                color={accent}
+              <MiniRing
+                value={(cacheHitInfo.rate ?? 0) * 100}
                 size={46}
+                thickness={4}
+                tone={
+                  cacheHitInfo.rate !== null && cacheHitInfo.rate >= 0.7
+                    ? "good"
+                    : "accent"
+                }
                 label={
                   cacheHitInfo.rate !== null
                     ? `${Math.round(cacheHitInfo.rate * 100)}%`
                     : "—"
                 }
+                muted={cacheHitInfo.rate === null}
               />
             </div>
           </SpotlightCard>
@@ -1113,82 +1126,12 @@ function SectionTitle({
   );
 }
 
-function LiveBadge({ color }: { color: string }) {
+function LiveBadge(_props: { color: string }) {
   const { t } = useTranslation();
   return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 rounded-full px-[6px] py-[2px] text-[10px] font-medium leading-none"
-      style={{
-        color,
-        background: `color-mix(in oklab, ${color} 12%, transparent)`,
-      }}
-    >
-      <span
-        className="h-1.5 w-1.5 rounded-full breathing-dot"
-        style={{ background: color }}
-      />
+    <Pill tone="accent" dot pulse className="!h-[18px] !px-1.5 !text-[10px]">
       {t("overview.live")}
-    </span>
-  );
-}
-
-export function ShareRing({
-  share,
-  color,
-  size = 46,
-  label,
-}: {
-  share: number;
-  color: string;
-  size?: number;
-  label: string;
-}) {
-  const clamped = Math.max(0, Math.min(1, share));
-  const strokeWidth = 4;
-  const radius = (size - strokeWidth) / 2 - 1;
-  const circumference = 2 * Math.PI * radius;
-  const center = size / 2;
-  return (
-    <span
-      className="relative inline-flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size }}
-    >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="absolute inset-0 -rotate-90"
-        aria-hidden="true"
-      >
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          stroke="color-mix(in oklab, var(--ink) 8.5%, transparent)"
-          strokeWidth={strokeWidth}
-        />
-        {clamped > 0 ? (
-          <circle
-            cx={center}
-            cy={center}
-            r={radius}
-            fill="none"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeDasharray={`${clamped * circumference} ${circumference}`}
-            className="transition-[stroke-dasharray] duration-500 ease-[var(--ease-spring)]"
-            style={{
-              filter: `drop-shadow(0 0 3px color-mix(in oklab, ${color} 28%, transparent))`,
-            }}
-          />
-        ) : null}
-      </svg>
-      <span className="num relative text-[10.5px] font-semibold text-ink">
-        {label}
-      </span>
-    </span>
+    </Pill>
   );
 }
 
@@ -1712,15 +1655,6 @@ function ActivityAndEnvCard({
   totalMemory: number;
 }) {
   const { t } = useTranslation();
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-
-  const maxTokens = useMemo(() => {
-    let peak = 0;
-    for (const day of days) {
-      if (day.totalTokens > peak) peak = day.totalTokens;
-    }
-    return peak;
-  }, [days]);
 
   const total7dRequests = useMemo(
     () => days.reduce((sum, day) => sum + day.requests, 0),
@@ -1731,7 +1665,17 @@ function ActivityAndEnvCard({
     [days],
   );
 
-  const activeDay = hoverIndex !== null ? days[hoverIndex] ?? null : null;
+  const chartLabels = useMemo(() => days.map((day) => day.shortLabel), [days]);
+  const chartSeries = useMemo(
+    () => [
+      {
+        key: "tokens",
+        label: "Tokens",
+        data: days.map((day) => day.totalTokens),
+      },
+    ],
+    [days],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -1739,79 +1683,24 @@ function ActivityAndEnvCard({
         <SectionTitle
           title={t("overview.weeklyActivity")}
           meta={
-            activeDay ? (
-              <span className="num text-ink2">
-                {t("overview.dayStats", {
-                  label: activeDay.fullLabel,
-                  requests: activeDay.requests,
-                  tokens: tokens(activeDay.totalTokens),
-                })}
-              </span>
-            ) : (
-              <span className="num">
-                {t("overview.weekTotal", {
-                  requests: total7dRequests,
-                  tokens: tokens(total7dTokens),
-                })}
-              </span>
-            )
+            <span className="num">
+              {t("overview.weekTotal", {
+                requests: total7dRequests,
+                tokens: tokens(total7dTokens),
+              })}
+            </span>
           }
         />
 
-        <div
-          className="mt-2 grid min-h-[52px] flex-1 grid-cols-7 items-end gap-2"
-          onMouseLeave={() => setHoverIndex(null)}
-        >
-          {days.map((day, index) => {
-            const share =
-              maxTokens > 0 ? Math.max(0.08, day.totalTokens / maxTokens) : 0;
-            const active = hoverIndex === index;
-            const hasActivity = day.totalTokens > 0 || day.requests > 0;
-            const barHeight = hasActivity
-              ? Math.round(8 + share * 42)
-              : 4;
-            return (
-              <div
-                key={day.key}
-                onMouseEnter={() => setHoverIndex(index)}
-                className="group flex h-full cursor-default flex-col items-center justify-end gap-1.5"
-              >
-                <div className="flex w-full max-w-[24px] flex-1 items-end justify-center overflow-hidden rounded-[5px] bg-[color-mix(in_oklab,var(--ink)_3.5%,transparent)]">
-                  <div
-                    className="w-full rounded-t-[5px] rounded-b-[2px] transition-[height,background,opacity,transform,box-shadow] duration-300 ease-[var(--ease-spring)]"
-                    style={{
-                      height: barHeight,
-                      background: hasActivity
-                        ? day.isToday || active
-                          ? "linear-gradient(180deg, var(--accent-top), var(--accent-bot))"
-                          : "color-mix(in oklab, var(--accent-fill) 32%, transparent)"
-                        : "color-mix(in oklab, var(--ink) 8%, transparent)",
-                      boxShadow:
-                        hasActivity && (day.isToday || active)
-                          ? "0 2px 8px -2px var(--accent-glow)"
-                          : undefined,
-                      opacity: hoverIndex !== null && !active ? 0.55 : 1,
-                      transform: active ? "scaleY(1.06)" : "none",
-                      transformOrigin: "bottom",
-                    }}
-                  />
-                </div>
-                <span
-                  className={cx(
-                    "num inline-flex items-center gap-1 text-[10px] leading-none transition-colors",
-                    day.isToday || active
-                      ? "font-semibold text-ink2"
-                      : "text-ink3",
-                  )}
-                >
-                  {day.isToday ? (
-                    <span className="h-1 w-1 shrink-0 rounded-full bg-accent" />
-                  ) : null}
-                  {day.shortLabel}
-                </span>
-              </div>
-            );
-          })}
+        <div className="mt-2 flex min-h-[76px] flex-1 flex-col">
+          <BarChart
+            labels={chartLabels}
+            series={chartSeries}
+            showGrid={false}
+            showLegend={false}
+            height="auto"
+            formatValue={(v) => tokens(v)}
+          />
         </div>
       </div>
 

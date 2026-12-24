@@ -21,7 +21,7 @@ import {
 
 const ZWSP = "\u200B";
 const MAX_ANIMATED = 80;
-const MIN_HEIGHT = 30;
+const MIN_HEIGHT = 44;
 const MAX_HEIGHT = 220;
 
 const RISE_FALLBACK = {

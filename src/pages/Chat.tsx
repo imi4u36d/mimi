@@ -15,6 +15,7 @@ import {
   type RefObject,
 } from "react";
 
+import { AnimatePresence } from "motion/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
@@ -27,7 +28,9 @@ import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
 import { TypedTextarea } from "../components/TypedTextarea";
 import {
   AttachButton,
+  AttachmentChip,
   Button,
+  Callout,
   Collapsible,
   Composer,
   ComposerToggle,
@@ -42,6 +45,7 @@ import {
   Spinner,
   Tag,
   Textarea,
+  ThinkingIndicator,
   copyText,
   cx,
   toast,
@@ -408,6 +412,28 @@ export function ChatPage() {
     }
   };
 
+  const handleDropImages = async (files: File[]) => {
+    const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+    if (!imageFiles.length) return;
+    const slots = MAX_ATTACHMENTS - images.length;
+    if (slots <= 0) {
+      toast.warning(t("chat.maxImages", { count: MAX_ATTACHMENTS }));
+      return;
+    }
+    try {
+      const saved: string[] = [];
+      for (const file of imageFiles.slice(0, slots)) {
+        const dataUrl = await readAsDataUrl(file);
+        saved.push(await api.savePastedImage(dataUrl));
+      }
+      if (saved.length) {
+        setImages((current) => [...current, ...saved].slice(0, MAX_ATTACHMENTS));
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
   /// WebKit 对「只有位图」的剪贴板不派发 paste 事件，⌘V 看起来完全没反应。
   /// 按键后等一小会儿，如果没有任何 paste 事件，就直接读系统剪贴板。
   const pasteFromClipboard = async () => {
@@ -597,6 +623,7 @@ export function ChatPage() {
               onGoModels={() => openSettingsSection("models")}
               images={images}
               onAddImages={() => void addImages()}
+              onDropImages={(files) => void handleDropImages(files)}
               onRemoveImage={(index) => setImages((current) => current.filter((_, at) => at !== index))}
               onOpenParams={() => setParamsOpen(true)}
               textareaRef={textareaRef}
@@ -608,8 +635,10 @@ export function ChatPage() {
               supportsChat={supportsChat}
               onToggleVideoMode={() => setVideoMode((value) => !value)}
               onExitMediaMode={() => setVideoMode(false)}
+              voiceCapable={voiceCapable}
               voiceMode={voiceMode}
               onToggleVoiceMode={() => void toggleVoiceMode()}
+              selectedQuantization={selectedRow?.quantization ?? null}
               onThinkingChange={(mode, effort) => {
                 void useApp.getState().updateSettings({
                   thinkingMode: mode,
@@ -992,9 +1021,11 @@ const AssistantMessage = memo(function AssistantMessage({
       ) : null}
 
       {message.error ? (
-        <div className="mt-2 rounded-[10px] border border-[color-mix(in_oklab,var(--bad)_28%,transparent)] bg-[color-mix(in_oklab,var(--bad)_7%,transparent)] px-3 py-2 text-[11.5px] leading-5 text-bad">
-          {message.error}
-        </div>
+        <Callout
+          tone="bad"
+          title={message.error}
+          className="mt-2 py-2.5 text-[11.5px]"
+        />
       ) : null}
 
       {stream ? (
@@ -1045,13 +1076,13 @@ function WorkingRow({ startedAt }: { startedAt: number }) {
 
   if (!visible) return null;
   return (
-    <div className="flex h-[22px] items-center gap-2 text-ink3">
-      <Spinner size={14} />
-      <span className="shimmer-label text-[12.5px] font-medium">{t("chat.working")}</span>
-      <span className="font-mono text-[10.5px]">
-        {duration(Math.max(0, (now - startedAt) / 1000))}
-      </span>
-    </div>
+    <ThinkingIndicator
+      variant="orbital"
+      label={t("chat.working")}
+      meta={duration(Math.max(0, (now - startedAt) / 1000))}
+      active
+      className="py-1 text-[11.5px]"
+    />
   );
 }
 
@@ -1549,6 +1580,7 @@ function ChatComposer({
   onGoModels,
   images,
   onAddImages,
+  onDropImages,
   onRemoveImage,
   onOpenParams,
   textareaRef,
@@ -1560,8 +1592,10 @@ function ChatComposer({
   supportsChat,
   onToggleVideoMode,
   onExitMediaMode,
+  voiceCapable,
   voiceMode,
   onToggleVoiceMode,
+  selectedQuantization,
   onThinkingChange,
 }: {
   value: string;
@@ -1582,6 +1616,7 @@ function ChatComposer({
   onGoModels: () => void;
   images: string[];
   onAddImages: () => void;
+  onDropImages: (files: File[]) => void;
   onRemoveImage: (index: number) => void;
   onOpenParams: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -1593,17 +1628,27 @@ function ChatComposer({
   supportsChat: boolean;
   onToggleVideoMode: () => void;
   onExitMediaMode: () => void;
+  voiceCapable: boolean;
   voiceMode: boolean;
   onToggleVoiceMode: () => void;
+  selectedQuantization: string | null;
   onThinkingChange: (mode: Settings["thinkingMode"], effort?: Settings["reasoningEffort"]) => void;
 }) {
   const { t } = useTranslation();
+  const dragDepthRef = useRef(0);
+  const [dragging, setDragging] = useState(false);
   const canSend = (value.trim().length > 0 || images.length > 0) && !sending;
   const startingEngine =
     !streaming &&
     (switchingModel ||
       (runtime && (runtime.state === "starting" || runtime.state === "loading")));
   const showBanner = !streaming && (videoMode || voiceMode || startingEngine);
+  const modelStatus: "ready" | "loading" | "offline" =
+    switchingModel || runtime?.state === "starting" || runtime?.state === "loading"
+      ? "loading"
+      : runtime?.state === "ready"
+        ? "ready"
+        : "offline";
 
   return (
     <div
@@ -1611,6 +1656,29 @@ function ChatComposer({
         const target = event.target as HTMLElement;
         if (target.closest("button, input, textarea, [role='slider'], [role='dialog']")) return;
         textareaRef.current?.focus();
+      }}
+      onDragEnter={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+        event.preventDefault();
+        dragDepthRef.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+        event.preventDefault();
+      }}
+      onDragLeave={() => {
+        if (dragDepthRef.current <= 0) return;
+        dragDepthRef.current -= 1;
+        if (dragDepthRef.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        dragDepthRef.current = 0;
+        setDragging(false);
+        const files = Array.from(event.dataTransfer.files);
+        if (!files.some((file) => file.type.startsWith("image/"))) return;
+        event.preventDefault();
+        onDropImages(files);
       }}
       className="overflow-visible"
     >
@@ -1663,34 +1731,45 @@ function ChatComposer({
 
       <Composer
         streaming={streaming}
+        glow="streaming"
+        dragging={dragging}
+        dropLabel={t("chat.dropImages")}
         attachments={
           images.length ? (
-            images.map((path, index) => (
-              <div key={path} className="group relative animate-pop-in">
-                <LocalImage
-                  path={path}
-                  className="h-[52px] w-[52px] rounded-[10px] border border-line/80 object-cover shadow-xs transition-transform duration-150 group-hover:scale-[1.02]"
-                />
-                <button
-                  type="button"
-                  onClick={() => onRemoveImage(index)}
-                  className="absolute -right-1.5 -top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-line bg-surface text-ink3 shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:shadow-none transition-colors hover:border-line-strong hover:text-bad tactile"
-                  aria-label={t("chat.removeImage")}
-                >
-                  <Icon name="close" size={9.5} />
-                </button>
-              </div>
-            ))
+            <AnimatePresence initial={false}>
+              {images.map((path, index) => {
+                const name =
+                  path.split(/[\\/]/).pop() || t("chat.imageAttachment");
+                return (
+                  <AttachmentChip
+                    key={path}
+                    name={name}
+                    kind="image"
+                    preview={
+                      <LocalImage
+                        path={path}
+                        className="h-7 w-7 rounded-[7px] border border-line object-cover"
+                      />
+                    }
+                    onRemove={() => onRemoveImage(index)}
+                  />
+                );
+              })}
+            </AnimatePresence>
           ) : null
         }
         left={
           <>
             <AttachButton
-              size="sm"
+              size="md"
               icon="plus"
               count={images.length}
               label={t("chat.addImages")}
-              tooltip={images.length >= MAX_ATTACHMENTS ? t("chat.maxImages", { count: MAX_ATTACHMENTS }) : t("chat.addImages")}
+              tooltip={
+                images.length >= MAX_ATTACHMENTS
+                  ? t("chat.maxImages", { count: MAX_ATTACHMENTS })
+                  : t("chat.addImages")
+              }
               disabled={images.length >= MAX_ATTACHMENTS}
               onClick={onAddImages}
             />
@@ -1700,6 +1779,14 @@ function ChatComposer({
                 label={t("chat.video")}
                 active={videoMode}
                 onChange={onToggleVideoMode}
+              />
+            ) : null}
+            {voiceCapable ? (
+              <ComposerToggle
+                icon="speaker"
+                label={t("chat.voiceMessage")}
+                active={voiceMode}
+                onChange={() => onToggleVoiceMode()}
               />
             ) : null}
           </>
@@ -1712,6 +1799,8 @@ function ChatComposer({
               engines={engines}
               engineId={engine?.id ?? null}
               value={model}
+              status={modelStatus}
+              quantization={selectedQuantization}
               onPick={onPickModel}
               onGoModels={onGoModels}
               onOpenParams={onOpenParams}
@@ -1722,7 +1811,7 @@ function ChatComposer({
             />
             <SendButton
               state={streaming ? "streaming" : sending ? "loading" : canSend ? "ready" : "idle"}
-              size="sm"
+              size="md"
               label={t("chat.send")}
               stopLabel={t("chat.stopGenerating")}
               tooltip={streaming ? t("chat.stopGenerating") : t("chat.send")}
@@ -1741,7 +1830,7 @@ function ChatComposer({
               ? t("chat.videoPlaceholder")
               : voiceMode
                 ? t("chat.voicePlaceholder")
-                : ""
+                : t("chat.inputPlaceholder")
           }
           textareaRef={textareaRef}
         />

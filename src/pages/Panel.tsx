@@ -8,15 +8,18 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark } from "../components/Brand";
 import {
-  Button,
   copyText,
-  cx,
   GlowFrame,
   Icon,
-  type IconName,
-  PulseDot,
-  Sparkline,
   Spinner,
+  TrayActionButton,
+  TrayActionGrid,
+  TrayHeader,
+  TrayMetricTile,
+  TraySessionList,
+  TraySessionRow,
+  TrayTrendCard,
+  type Tone,
 } from "midou";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
@@ -38,7 +41,7 @@ import {
 } from "../lib/overviewMetrics";
 import type { EngineView, MetricsSnapshot, RateSample } from "../lib/types";
 import { useApp } from "../store";
-import { buildActiveRows, ShareRing, type ActiveRow } from "./Overview";
+import { buildActiveRows, type ActiveRow } from "./Overview";
 
 const POLL_MS = 1000;
 
@@ -56,18 +59,20 @@ function runtimeRunning(runtime: EngineView["runtime"] | undefined): boolean {
     : false;
 }
 
-function runtimeTone(state: EngineView["runtime"]["state"] | undefined): string {
+function runtimeStatusTone(
+  state: EngineView["runtime"]["state"] | undefined,
+): Tone {
   switch (state) {
     case "ready":
-      return "var(--good)";
+      return "good";
     case "starting":
     case "loading":
-      return "var(--warn)";
+      return "warn";
     case "unreachable":
     case "failed":
-      return "var(--bad)";
+      return "bad";
     default:
-      return "var(--ink3)";
+      return "neutral";
   }
 }
 
@@ -484,95 +489,74 @@ export function PanelPage() {
   const kvRate = cacheHitInfo.rate;
   const kvPercent = kvRate !== null ? `${Math.round(kvRate * 100)}%` : "—";
 
-  const statusColor = runtimeTone(runtime?.state);
+  const statusTone = runtimeStatusTone(runtime?.state);
   const statusText = engine
     ? stateLabel(runtime?.state ?? "stopped")
     : t("common.noEngineInstalled");
+  const isPulsing =
+    runtime?.state === "ready" ||
+    runtime?.state === "starting" ||
+    runtime?.state === "loading";
 
   return (
     <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
       <GlowFrame
         active={running}
-        radius={14}
+        radius={16}
         className="flex min-h-0 flex-1 flex-col"
-        innerClassName="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
+        innerClassName="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3"
       >
-        {/* 顶部：引擎名 + 状态点 + 操作按钮行 */}
-        <header className="flex shrink-0 flex-col gap-1.5">
-          <div className="flex min-w-0 items-center gap-2">
-            {engine ? (
-              <EngineMark
-                engine={engine.id}
-                accent={engine.accent}
-                size={20}
-                className="rounded-[6px]"
-              />
-            ) : (
-              <Icon name="chip" size={18} className="shrink-0 text-ink3" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-ink">
-                  {engine?.name ?? t("common.noEngineInstalled")}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-medium text-ink3">
-                  {runtime?.state === "ready" ||
-                  runtime?.state === "starting" ||
-                  runtime?.state === "loading" ? (
-                    <PulseDot
-                      color={statusColor}
-                      size={5}
-                      active={runtime.state !== "ready"}
-                    />
-                  ) : (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: statusColor }}
-                    />
-                  )}
-                  {statusText}
-                </span>
-              </div>
-              {model ? (
-                <div className="truncate text-[10.5px] text-ink3">
-                  {displayModel(model)}
-                </div>
-              ) : null}
-            </div>
-          </div>
+        {/* 顶部：引擎徽标 + 状态点 + 滚动模型名 */}
+        <header className="flex shrink-0 flex-col gap-2">
+          <TrayHeader
+            brand={
+              engine ? (
+                <EngineMark
+                  engine={engine.id}
+                  accent={engine.accent}
+                  size={24}
+                  className="rounded-[7px]"
+                />
+              ) : (
+                <Icon name="chip" size={20} className="text-ink3" />
+              )
+            }
+            title={engine?.name ?? t("common.noEngineInstalled")}
+            status={statusText}
+            statusTone={statusTone}
+            pulse={isPulsing}
+            subtitle={model ? displayModel(model) : undefined}
+          />
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <Button
-              size="xs"
-              variant="secondary"
+          <TrayActionGrid cols={2} className="gap-1.5">
+            <TrayActionButton
               icon="external"
+              label={t("panel.showMain")}
+              variant="accent"
               onClick={handleShowMain}
-            >
-              {t("panel.showMain")}
-            </Button>
+            />
             {engine ? (
-              <Button
-                size="xs"
-                variant={powerOn ? "secondary" : "primary"}
+              <TrayActionButton
                 icon={powerOn ? "stop" : "play"}
+                label={powerOn ? t("panel.stopEngine") : t("panel.startEngine")}
+                variant={powerOn ? "default" : "accent"}
                 loading={powerBusy}
                 onClick={() => void handlePower()}
-              >
-                {powerOn ? t("panel.stopEngine") : t("panel.startEngine")}
-              </Button>
+              />
             ) : null}
-            <Button
-              size="xs"
-              variant="secondary"
+            <TrayActionButton
               icon={copied ? "check" : "copy"}
+              label={copied ? t("common.copied") : t("panel.copyGateway")}
+              active={copied}
               onClick={() => void handleCopyGateway()}
-            >
-              {copied ? t("common.copied") : t("panel.copyGateway")}
-            </Button>
-            <Button size="xs" variant="ghost" onClick={handleQuit}>
-              {t("panel.quit")}
-            </Button>
-          </div>
+            />
+            <TrayActionButton
+              icon="power"
+              label={t("panel.quit")}
+              variant="danger"
+              onClick={handleQuit}
+            />
+          </TrayActionGrid>
 
           {actionError ? (
             <div
@@ -584,59 +568,77 @@ export function PanelPage() {
           ) : null}
         </header>
 
-        {/* 解码速率：独占一行，上下排列 */}
-        <RateBlock
+        {/* 解码速率：独占一行，流体面积波 */}
+        <TrayTrendCard
+          compact
+          height={38}
           icon="pulse"
-          label={t("overview.decodeRate")}
-          value={animatedDecode}
-          isLive={decode.isLive}
-          points={live.samples}
-          sparklineLive={decode.isLive}
+          title={t("overview.decodeRate")}
+          badge={decode.isLive ? t("overview.live") : undefined}
+          live={decode.isLive}
+          value={animatedDecode ? rate(animatedDecode) : "—"}
+          valueMuted={!animatedDecode}
+          unit={animatedDecode ? "tok/s" : undefined}
+          data={contiguousRateSeries(live.samples)}
+          className="shrink-0"
         />
 
-        {/* 预填速率 / 上下文 / 内存 / KV 缓存：2×2 网格，省出的纵向空间让给活跃会话 */}
+        {/* 预填速率 / 上下文 / 内存 / KV 缓存：2×2 紧凑磁贴 */}
         <div className="grid shrink-0 grid-cols-2 gap-1.5">
-          <RateBlock
+          <TrayMetricTile
+            compact
             icon="bolt"
-            label={t("overview.prefillRate")}
-            value={animatedPrefill}
-            isLive={prefill.isLive}
-            pending={
+            title={t("overview.prefillRate")}
+            badge={prefill.isLive ? t("overview.live") : undefined}
+            live={prefill.isLive}
+            value={animatedPrefill ? rate(animatedPrefill) : "—"}
+            valueMuted={!animatedPrefill}
+            unit={animatedPrefill ? "tok/s" : undefined}
+            detail={
               prefill.pendingTokens > 0
                 ? t("overview.pendingTokens", {
                     count: tokens(prefill.pendingTokens),
                   })
-                : null
+                : undefined
             }
-            points={prefillSeries}
-            sparklineLive={prefill.isLive}
+            sparkline={{
+              data: contiguousRateSeries(prefillSeries),
+              live: prefill.isLive,
+              height: 22,
+            }}
           />
-          <RingMetric
+          <TrayMetricTile
+            compact
             icon="book"
-            label={t("overview.contextUsage")}
+            title={t("overview.contextUsage")}
             value={
-              ceiling
-                ? ctxPercent
-                : contextUsed > 0
-                  ? tokens(contextUsed)
+              contextUsed > 0
+                ? tokens(contextUsed)
+                : ceiling
+                  ? "0"
                   : "—"
             }
-            muted={!ceiling && contextUsed <= 0}
+            valueMuted={!ceiling && contextUsed <= 0}
             detail={
               ceiling
-                ? `${tokens(contextUsed)} / ${tokensShort(ceiling)}`
+                ? `/ ${tokensShort(ceiling)}`
                 : contextUsed > 0
                   ? "tokens"
                   : t("overview.unoccupied")
             }
-            share={ceiling ? ctxShare : 0}
-            ringLabel={ctxPercent}
+            ring={{
+              value: ceiling ? ctxShare * 100 : 0,
+              tone: "auto",
+              label: ctxPercent,
+              muted: !ceiling,
+            }}
           />
-          <RingMetric
+          <TrayMetricTile
+            compact
             icon="chip"
-            label={t("overview.memoryUsage")}
+            title={t("overview.memoryUsage")}
             value={systemMemory ? memory(systemMemory.usedBytes) : "—"}
-            muted={!systemMemory}
+            valueMuted={!systemMemory}
             detail={
               running && engineMemoryBytes
                 ? t("overview.engineMemoryUsage", {
@@ -646,14 +648,19 @@ export function PanelPage() {
                   ? `/ ${gb(totalMem)}`
                   : t("overview.unoccupied")
             }
-            share={memoryFraction}
-            ringLabel={memoryPercent}
+            ring={{
+              value: memoryFraction * 100,
+              tone: "auto",
+              label: memoryPercent,
+              muted: !(systemMemory && totalMem > 0),
+            }}
           />
-          <RingMetric
+          <TrayMetricTile
+            compact
             icon="spark"
-            label={t("overview.kvCache")}
+            title={t("overview.kvCache")}
             value={kvPercent}
-            muted={kvRate === null}
+            valueMuted={kvRate === null}
             detail={
               cacheHitInfo.source === "engine"
                 ? t("overview.kvEngineLive")
@@ -661,50 +668,43 @@ export function PanelPage() {
                   ? t("overview.kvRecentAvg")
                   : t("overview.kvNoData")
             }
-            share={kvRate ?? 0}
-            ringLabel={kvPercent}
+            ring={{
+              value: (kvRate ?? 0) * 100,
+              tone: kvRate !== null && kvRate >= 0.7 ? "good" : "accent",
+              label: kvPercent,
+              muted: kvRate === null,
+            }}
           />
         </div>
 
-        {/* 活跃会话：紧凑列表，超出滚动 */}
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[11px] border border-line/70 bg-well/35 px-2.5 py-2 dark:bg-white/[0.03]">
-          <div className="flex shrink-0 items-center justify-between gap-2">
-            <h2 className="text-[12px] font-semibold tracking-[-0.01em] text-ink">
-              {t("overview.activeSessions")}
-            </h2>
-            {activeRows.length > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[10.5px] text-good">
-                <PulseDot color="var(--good)" size={4} active />
-                <span className="num">
-                  {t("overview.inProgress", { count: activeRows.length })}
-                </span>
-              </span>
-            ) : (
-              <span className="text-[10.5px] text-ink3">
-                {running
-                  ? t("overview.standingBy")
-                  : t("overview.idle")}
-              </span>
-            )}
-          </div>
-
-          {activeRows.length === 0 ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center gap-1.5 px-2 py-2 text-center text-[11px] text-ink3">
-              <Icon name="pulse" size={13} className="shrink-0 text-ink3/60" />
-              <span className="truncate">
-                {running
-                  ? t("overview.noActiveRequests")
-                  : t("overview.engineNotRunning")}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden pr-0.5">
-              {activeRows.map((row) => (
-                <PanelActiveRow key={row.id} row={row} />
-              ))}
-            </div>
-          )}
-        </section>
+        {/* 活跃会话：填满剩余高度并启用内部细滚动条 */}
+        <TraySessionList
+          fill
+          maxVisible={Infinity}
+          title={t("overview.activeSessions")}
+          countLabel={
+            activeRows.length > 0
+              ? t("overview.inProgress", { count: activeRows.length })
+              : undefined
+          }
+          statusRight={
+            activeRows.length === 0
+              ? running
+                ? t("overview.standingBy")
+                : t("overview.idle")
+              : undefined
+          }
+          emptyIcon="pulse"
+          emptyLabel={
+            running
+              ? t("overview.noActiveRequests")
+              : t("overview.engineNotRunning")
+          }
+        >
+          {activeRows.map((row) => (
+            <PanelSessionItem key={row.id} row={row} />
+          ))}
+        </TraySessionList>
       </GlowFrame>
     </div>
   );
@@ -723,200 +723,22 @@ function contiguousRateSeries(points: RateSample[]): number[] {
   return values.reverse();
 }
 
-function RateBlock({
-  icon,
-  label,
-  value,
-  isLive,
-  pending,
-  points,
-  sparklineLive,
-}: {
-  icon: IconName;
-  label: string;
-  value: number | null;
-  isLive: boolean;
-  pending?: string | null;
-  points: RateSample[];
-  sparklineLive: boolean;
-}) {
+function PanelSessionItem({ row }: { row: ActiveRow }) {
   const { t } = useTranslation();
-  // Sparkline 需要显式宽度；RateBlock 既独占整行（解码）也落在 2×2 半宽格
-  // （预填），用 ResizeObserver 跟随容器实际宽度，避免固定值溢出或留白。
-  // observe() 会立即派发一次初始尺寸，首帧由 width 的回落值兜底。
-  const chartRef = useRef<HTMLDivElement>(null);
-  const [chartWidth, setChartWidth] = useState(0);
-  useEffect(() => {
-    const node = chartRef.current;
-    if (!node) return;
-    const observer = new ResizeObserver(() => setChartWidth(node.clientWidth));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <section className="flex shrink-0 flex-col rounded-[11px] border border-line/70 bg-well/35 px-2.5 py-1.5 dark:bg-white/[0.03]">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span
-          className="inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px]"
-          style={{
-            color: "var(--accent)",
-            background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-          }}
-        >
-          <Icon name={icon} size={11} />
-        </span>
-        <span className="shrink-0 text-[11.5px] font-medium text-ink2">
-          {label}
-        </span>
-        {isLive ? (
-          <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-[5px] py-[1.5px] text-[9px] font-medium leading-none"
-            style={{
-              color: "var(--accent)",
-              background:
-                "color-mix(in oklab, var(--accent) 12%, transparent)",
-            }}
-          >
-            <span
-              className="h-1 w-1 rounded-full breathing-dot"
-              style={{ background: "var(--accent)" }}
-            />
-            {t("overview.live")}
-          </span>
-        ) : null}
-        {pending ? (
-          <span className="num ml-auto min-w-0 truncate text-[10px] font-medium text-ink3">
-            {pending}
-          </span>
-        ) : null}
-      </div>
-      <div className="mt-0.5 flex items-baseline gap-1.5 px-0.5">
-        <span
-          className={cx(
-            "num text-[24px] leading-none font-semibold tracking-[-0.035em]",
-            value ? "text-ink" : "text-ink3",
-          )}
-        >
-          {value ? rate(value) : "—"}
-        </span>
-        {value ? (
-          <span className="text-[11px] font-medium text-ink3">tok/s</span>
-        ) : null}
-      </div>
-      <div ref={chartRef} className="min-w-0">
-        <Sparkline
-          className="mt-1"
-          data={contiguousRateSeries(points)}
-          width={chartWidth > 0 ? chartWidth : 160}
-          color="var(--accent)"
-          height={26}
-          live={sparklineLive}
-        />
-      </div>
-    </section>
-  );
-}
-
-function RingMetric({
-  icon,
-  label,
-  value,
-  muted,
-  detail,
-  share,
-  ringLabel,
-}: {
-  icon: IconName;
-  label: string;
-  value: string;
-  muted: boolean;
-  detail: string;
-  share: number;
-  ringLabel: string;
-}) {
-  return (
-    <section className="flex min-w-0 flex-col justify-center gap-1 rounded-[11px] border border-line/70 bg-well/35 px-2 py-1.5 dark:bg-white/[0.03]">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span
-          className="inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px]"
-          style={{
-            color: "var(--accent)",
-            background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-          }}
-        >
-          <Icon name={icon} size={11} />
-        </span>
-        <span className="truncate text-[11px] font-medium text-ink2">
-          {label}
-        </span>
-        <span
-          className={cx(
-            "num ml-auto shrink-0 text-[13px] font-semibold tracking-[-0.02em]",
-            muted ? "text-ink3" : "text-ink",
-          )}
-        >
-          {value}
-        </span>
-      </div>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="num min-w-0 flex-1 truncate text-[10px] leading-4 text-ink3">
-          {detail}
-        </span>
-        <ShareRing
-          share={share}
-          color="var(--accent)"
-          size={36}
-          label={ringLabel}
-        />
-      </div>
-    </section>
-  );
-}
-
-function PanelActiveRow({ row }: { row: ActiveRow }) {
-  const { t } = useTranslation();
-  const color = row.phase === "prefill" ? "var(--info)" : "var(--good)";
   const rawSpeed = row.phase === "prefill" ? row.prefillTps : row.decodeTps;
   const animatedSpeed = useAnimatedNumber(rawSpeed, 220);
   return (
-    <div className="flex shrink-0 items-start gap-2 rounded-[8px] border border-line/60 bg-surface/70 px-2 py-1.5 dark:bg-white/[0.03]">
-      <span
-        className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full breathing-dot"
-        style={{ background: color }}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            className="inline-flex h-[16px] shrink-0 items-center rounded-[4px] px-1 text-[9px] font-medium"
-            style={{
-              color,
-              background: `color-mix(in oklab, ${color} 12%, transparent)`,
-            }}
-          >
-            {t(
-              row.phase === "prefill"
-                ? "overview.phasePrefill"
-                : "overview.phaseDecode",
-            )}
-          </span>
-          <span className="truncate text-[11.5px] font-medium text-ink">
-            {displayModel(row.model)}
-          </span>
-        </div>
-        <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px]">
-          <span className="num truncate text-ink3">
-            {t("overview.generated", { tokens: tokens(row.tokens) })}
-          </span>
-          <span
-            className={cx(
-              "num shrink-0 font-semibold",
-              animatedSpeed ? "text-ink2" : "text-ink3/60",
-            )}
-          >
-            {animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—"}
-          </span>
-        </div>
-      </div>
-    </div>
+    <TraySessionRow
+      phase={t(
+        row.phase === "prefill"
+          ? "overview.phasePrefill"
+          : "overview.phaseDecode",
+      )}
+      phaseTone={row.phase === "prefill" ? "info" : "good"}
+      model={displayModel(row.model)}
+      metaLeft={t("overview.generated", { tokens: tokens(row.tokens) })}
+      metaRight={animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—"}
+      metaRightMuted={!animatedSpeed}
+    />
   );
 }
