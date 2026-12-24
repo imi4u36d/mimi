@@ -303,17 +303,24 @@ fn companion_candidates(root: &Path, manifest: &ModelManifest) -> Vec<RepoInstal
         if let Some(record) = manifest.files.iter().find(|record| record.remote == remote) {
             if let Some(relative) = safe_relative(&record.local) {
                 let path = root.join(relative);
-                let Ok(metadata) = std::fs::metadata(&path) else {
-                    return candidates;
-                };
-                if metadata.is_file() && (record.bytes == 0 || metadata.len() == record.bytes) {
-                    candidates.push(RepoInstallCompanion {
-                        remote: Some(record.remote.clone()),
-                        local: record.local.clone(),
-                        bytes: record.bytes,
-                        sha256: record.sha256.clone(),
-                        etag: record.etag.clone(),
-                    });
+                // A missing or truncated recorded file declines only this
+                // candidate: the inferred and ngram/ scans below still run,
+                // so a folder that lost its recorded table but holds another
+                // copy still lists it.
+                match std::fs::metadata(&path) {
+                    Ok(metadata)
+                        if metadata.is_file()
+                            && (record.bytes == 0 || metadata.len() == record.bytes) =>
+                    {
+                        candidates.push(RepoInstallCompanion {
+                            remote: Some(record.remote.clone()),
+                            local: record.local.clone(),
+                            bytes: record.bytes,
+                            sha256: record.sha256.clone(),
+                            etag: record.etag.clone(),
+                        });
+                    }
+                    _ => {}
                 }
             }
         }
@@ -2862,21 +2869,26 @@ fn local_ngram_source(
                 if hash_match || token_match {
                     if let Some(relative) = safe_relative(&record.local) {
                         let source = root.join(relative);
-                        let Ok(metadata) = std::fs::metadata(&source) else {
-                            return candidates;
-                        };
                         // A sibling file truncated or replaced after its
                         // manifest was written is not the recorded table: the
                         // same size rule the keep path applies before it
-                        // trusts a file on disk.
-                        if metadata.is_file() && (entry.bytes == 0 || metadata.len() == entry.bytes)
-                        {
-                            candidates.push(NgramReuse {
-                                source: source.clone(),
-                                record: record.clone(),
-                                verify: false,
-                            });
-                            recorded = Some(source);
+                        // trusts a file on disk. An unreadable recorded file
+                        // only declines this candidate — the inferred scan
+                        // below still runs for this folder and the loop still
+                        // reaches the next install.
+                        match std::fs::metadata(&source) {
+                            Ok(metadata)
+                                if metadata.is_file()
+                                    && (entry.bytes == 0 || metadata.len() == entry.bytes) =>
+                            {
+                                candidates.push(NgramReuse {
+                                    source: source.clone(),
+                                    record: record.clone(),
+                                    verify: false,
+                                });
+                                recorded = Some(source);
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -3018,7 +3030,11 @@ async fn reuse_ngram(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).ok()?;
         }
-        std::fs::hard_link(&found.source, &target).ok()?;
+        // A link that fails here (source on another volume, permissions)
+        // declines this candidate only; the next one gets its turn.
+        if std::fs::hard_link(&found.source, &target).is_err() {
+            continue;
+        }
         return Some(FileDecision {
             fetch: false,
             record: Some(ModelFileRecord {
@@ -3483,6 +3499,67 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         assert_eq!(
             std::fs::metadata(&right).unwrap().ino(),
+            std::fs::metadata(&target).unwrap().ino()
+        );
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[tokio::test]
+    async fn a_deleted_recorded_table_does_not_end_the_search() {
+        let root = std::env::temp_dir().join(format!("flashcat-deleted-{}", uuid::Uuid::new_v4()));
+        let paths = Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        // Sibling A records the table but the file is gone; sibling B holds a
+        // manifest-less valid copy. The recorded-file miss must fall through
+        // to the next install instead of ending the search. B is created
+        // first so A's directory is newer and sorts ahead: the recorded
+        // sibling is the one the search meets first.
+        let b = paths.support.join("models/splash/owner/repo--Q8_0");
+        std::fs::create_dir_all(&b).unwrap();
+        let source_file = b.join("b-00002-of-00002.gguf");
+        std::fs::write(&source_file, vec![9u8; 40]).unwrap();
+        let a = paths.support.join("models/splash/owner/repo--IQ3_S");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::write(a.join("weights.gguf"), vec![1u8; 13]).unwrap();
+        ModelManifest {
+            repo: "owner/repo".into(),
+            variant: Some("IQ3_S".into()),
+            companion: None,
+            source: None,
+            complete: true,
+            files: vec![ModelFileRecord {
+                remote: "ngram/table.gguf".into(),
+                local: "gone-00002-of-00002.gguf".into(),
+                bytes: 40,
+                sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+                etag: None,
+            }],
+            updated_at: 0.0,
+        }
+        .save(&a)
+        .unwrap();
+        let entry = PlannedFile {
+            remote: "ngram/table.gguf".into(),
+            local: "repo-Q2_K_XL-00002-of-00002.gguf".into(),
+            bytes: 40,
+            sha256: Some(crate::hashing::sha256_file(&source_file).unwrap()),
+            etag: None,
+            repo: None,
+            revision: None,
+        };
+        let destination = paths.support.join("models/splash/owner/repo--Q2_K_XL");
+        std::fs::create_dir_all(&destination).unwrap();
+        let decision = reuse_ngram(&paths, "owner/repo", &destination, &entry)
+            .await
+            .unwrap();
+        assert!(!decision.fetch);
+        let target = destination.join(&entry.local);
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&source_file).unwrap().ino(),
             std::fs::metadata(&target).unwrap().ino()
         );
         let _ = std::fs::remove_dir_all(paths.home);
