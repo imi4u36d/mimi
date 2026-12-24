@@ -144,9 +144,10 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
         let path = crate::engine::store::model_path(paths, engine, layout, base);
         // A Splash build lives in a folder of its own slugged after the build
         // (`<repo>--<target>`): scan the owner's siblings beside the plain
-        // repository folder, manifest-backed copies first, so the square
-        // finds the copy MIMI downloaded and updates it in place.
+        // repository folder. The square preselects the first complete copy,
+        // so the newest complete one leads.
         if engine == "splash" {
+            let mut splash: Vec<RepoInstall> = Vec::new();
             if let Some(owner) = path.parent() {
                 if let Ok(entries) = std::fs::read_dir(owner) {
                     let mut siblings: Vec<PathBuf> = entries
@@ -163,13 +164,24 @@ pub fn installs_for(paths: &Paths, repo: &str) -> Vec<RepoInstall> {
                     siblings.sort();
                     for sibling in siblings {
                         if let Some(view) = install_view(Some(engine), false, &sibling, &mut seen) {
-                            result.push(view);
+                            splash.push(view);
                         }
                     }
                 }
             }
-        }
-        if let Some(view) = install_view(Some(engine), false, &path, &mut seen) {
+            if let Some(view) = install_view(Some(engine), false, &path, &mut seen) {
+                splash.push(view);
+            }
+            splash.sort_by(|left, right| {
+                right.complete.cmp(&left.complete).then_with(|| {
+                    right
+                        .modified
+                        .partial_cmp(&left.modified)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+            });
+            result.extend(splash);
+        } else if let Some(view) = install_view(Some(engine), false, &path, &mut seen) {
             result.push(view);
         }
     }
@@ -902,6 +914,7 @@ impl DownloadManager {
                 &cancel,
                 &source,
                 updating,
+                draft,
             )
             .await
         } else if engine == "splash" {
@@ -929,6 +942,7 @@ impl DownloadManager {
                 &cancel,
                 &source,
                 updating,
+                false,
             )
             .await
         };
@@ -1043,7 +1057,7 @@ impl DownloadManager {
         // draft. It lands under `draft/`, so one manifest, one resume and one
         // removal cover it.
         if let Some((draft_repo, draft_files, draft_revision)) =
-            self.fetch_family_draft(state, repo, source).await?
+            self.fetch_family_draft(state, repo, source, false).await?
         {
             append_family_draft(&mut plan, &draft_repo, &draft_files, &draft_revision)?;
         }
@@ -1076,20 +1090,17 @@ impl DownloadManager {
     }
 
     /// The family's released DFlash2 draft head for a repository, listed for
-    /// the transfer. None when the repository is no family's model or is the
-    /// head itself, so a draft task never downloads a draft of its own draft.
+    /// the transfer. None when `splash_draft_repo` has no answer for it.
     async fn fetch_family_draft(
         &self,
         state: &Arc<crate::state::AppState>,
         repo: &str,
         source: &str,
+        draft_task: bool,
     ) -> Result<Option<(String, Vec<HubFile>, String)>, String> {
-        let Some(draft_repo) = crate::models::family_draft_repo(repo) else {
+        let Some(draft_repo) = splash_draft_repo(repo, draft_task) else {
             return Ok(None);
         };
-        if draft_repo.eq_ignore_ascii_case(paths::repository_base(repo.trim())) {
-            return Ok(None);
-        }
         let (files, revision) = self.fetch_remote(state, draft_repo, source).await?;
         Ok(Some((draft_repo.to_string(), files, revision)))
     }
@@ -1108,6 +1119,7 @@ impl DownloadManager {
         cancel: &CancellationToken,
         source: &str,
         updating: bool,
+        draft: bool,
     ) -> Result<(), String> {
         let (files, revision) = self.fetch_remote(state, repo, source).await?;
         // An update called without a companion selection keeps the one the
@@ -1138,7 +1150,7 @@ impl DownloadManager {
         // family whose models run DFlash2 refuses to prepare without it.
         if engine == "splash" {
             if let Some((draft_repo, draft_files, draft_revision)) =
-                self.fetch_family_draft(state, repo, source).await?
+                self.fetch_family_draft(state, repo, source, draft).await?
             {
                 append_family_draft(&mut plan, &draft_repo, &draft_files, &draft_revision)?;
             }
@@ -2463,6 +2475,19 @@ fn append_family_draft(
     Ok(())
 }
 
+/// The family draft repository a Splash download fetches beside its weights:
+/// None for a draft-head task — a head is not a model of its own family, and
+/// a non-canonical head name (`RadixArk/Qwen4-35B-A3B-Dflash2`) would
+/// otherwise map to the family's canonical one and download a second copy —
+/// for a repository outside the families table, and for the head itself.
+fn splash_draft_repo(repo: &str, draft_task: bool) -> Option<&'static str> {
+    if draft_task {
+        return None;
+    }
+    let found = crate::models::family_draft_repo(repo)?;
+    (!found.eq_ignore_ascii_case(paths::repository_base(repo.trim()))).then_some(found)
+}
+
 fn select_target<'a>(
     targets: &'a [hub::GgufTarget],
     variant: Option<&str>,
@@ -2830,6 +2855,18 @@ mod tests {
         std::fs::create_dir_all(&partial).unwrap();
         std::fs::write(partial.join("Model-Q4_K_M-00001.gguf"), b"part").unwrap();
         std::fs::write(partial.join(INCOMPLETE_MARKER), b"downloading").unwrap();
+        // A second complete sibling, created after the first, is the newer.
+        let newer = owner.join("main--BF16");
+        std::fs::create_dir_all(&newer).unwrap();
+        std::fs::write(newer.join("Model-BF16.gguf"), b"weights").unwrap();
+        ModelManifest {
+            repo: "acme/main".into(),
+            variant: Some("BF16".into()),
+            complete: true,
+            ..Default::default()
+        }
+        .save(&newer)
+        .unwrap();
 
         let installs = installs_for(&paths, "acme/main");
         let found = installs
@@ -2842,7 +2879,40 @@ mod tests {
         assert!(!installs
             .iter()
             .any(|row| row.destination.ends_with("main--Q4_K_M")));
+        let splash: Vec<&RepoInstall> = installs
+            .iter()
+            .filter(|row| row.engine.as_deref() == Some("splash"))
+            .collect();
+        // The square preselects the first row: the newest complete copy leads.
+        assert_eq!(
+            splash.first().map(|row| row.variant.as_deref()),
+            Some(Some("BF16"))
+        );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn draft_head_tasks_never_fetch_a_family_draft() {
+        // A non-canonical head name still maps to the family's canonical one;
+        // the task flag, not the name, keeps the head from fetching a second
+        // copy of itself.
+        assert_eq!(
+            crate::models::family_draft_repo("RadixArk/Qwen4-35B-A3B-Dflash2"),
+            Some("incoai/Qwen4-35B-A3B-DFlash2")
+        );
+        assert_eq!(
+            splash_draft_repo("RadixArk/Qwen4-35B-A3B-Dflash2", true),
+            None
+        );
+        assert_eq!(
+            splash_draft_repo("RadixArk/Qwen4-35B-A3B-Dflash2", false),
+            Some("incoai/Qwen4-35B-A3B-DFlash2")
+        );
+        assert_eq!(
+            splash_draft_repo("incoai/Qwen4-35B-A3B-DFlash2", false),
+            None
+        );
+        assert_eq!(splash_draft_repo("acme/Whatever-7B", false), None);
     }
 
     fn temp_model_dir() -> PathBuf {

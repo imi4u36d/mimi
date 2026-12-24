@@ -966,7 +966,14 @@ pub fn splash_launch_arguments(
             args.extend(["--mmproj".into(), mmproj.display().to_string()]);
         }
     }
-    let (draft, warning) = if dflash_enabled {
+    // Splash's local assembly always carries the family's DFlash2 draft: a
+    // prepare without one reads it from the Hub cache, which MIMI no longer
+    // fills, and an assembly that holds one runs DFlash2 whatever the
+    // setting says — the engine reads `draft/` from the directory it is
+    // served and the server has no switch for it. Turning DFlash2 off (or
+    // picking Off for the model) therefore cannot skip the draft a folder
+    // carries: pass it so the launch completes, and say so in the log.
+    let (draft, warning) = if dflash_enabled && !matches!(choice, DraftChoice::Off) {
         // A head installed beside the target is found by family, so Auto
         // works for a model whose folder carries no `draft` child.
         let automatic = files
@@ -975,7 +982,16 @@ pub fn splash_launch_arguments(
             .or_else(|| matching_installed_draft(paths, engine, layout, model));
         resolve_draft_choice(paths, engine, layout, choice, engine_draft, automatic)
     } else {
-        (None, None)
+        match files.draft.clone() {
+            Some(draft) => (
+                Some(draft),
+                Some(
+                    "DFlash2 关闭对 Splash 本地装配不生效：本地装配必须携带家族草稿头，已使用模型目录的 draft/，引擎仍会启用 DFlash2。"
+                        .to_string(),
+                ),
+            ),
+            None => (None, None),
+        }
     };
     if let Some(draft) = draft {
         args.extend(["--draft".into(), draft.display().to_string()]);
@@ -2156,7 +2172,10 @@ mod tests {
         assert!(args.iter().any(|arg| arg == "--mmproj"));
         assert!(args.contains(&main.join("draft").display().to_string()));
 
-        let (args, _) = splash_launch_arguments(
+        // Off cannot skip the draft for local assembly: the pack requires
+        // the family draft, so the folder's own draft goes with it and the
+        // log says DFlash2 stays on.
+        let (args, warning) = splash_launch_arguments(
             &paths,
             "splash",
             ModelLayout::Nested,
@@ -2167,7 +2186,8 @@ mod tests {
             true,
             false,
         );
-        assert!(!args.iter().any(|arg| arg == "--draft"));
+        assert!(args.contains(&main.join("draft").display().to_string()));
+        assert!(warning.is_some());
 
         let (args, warning) = splash_launch_arguments(
             &paths,
@@ -2183,7 +2203,7 @@ mod tests {
         assert!(warning.is_none());
         assert!(args.contains(&standalone.display().to_string()));
 
-        let (args, _) = splash_launch_arguments(
+        let (args, warning) = splash_launch_arguments(
             &paths,
             "splash",
             ModelLayout::Nested,
@@ -2194,7 +2214,8 @@ mod tests {
             false,
             false,
         );
-        assert!(!args.iter().any(|arg| arg == "--draft"));
+        assert!(args.contains(&main.join("draft").display().to_string()));
+        assert!(warning.is_some());
 
         let (args, _) = splash_launch_arguments(
             &paths,
