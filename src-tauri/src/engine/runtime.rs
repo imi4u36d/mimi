@@ -2168,10 +2168,20 @@ pub fn build_launch_plan(
         manifest.launch_profile(descriptor.adapter)
     }
     .ok_or_else(|| "manifest 里没有可用的 launchProfiles".to_string())?;
-    let model_id = if selected.is_empty() {
-        String::new()
+    let (model_id, served_alias) = if selected.is_empty() {
+        (String::new(), None)
+    } else if splash && profile_name == "local" {
+        // Only the local path prepares a dedicated build: its row id sheds
+        // the build slug for Splash's `--model` validation and rides along as
+        // the served-name alias. The hub profile has no such build and keeps
+        // failing loudly on an id it cannot serve, rather than downloading
+        // some other build of the repository.
+        crate::models::splash_model_ids(selected)
     } else {
-        crate::models::model_argument(descriptor, manifest, selected, &model_path)
+        (
+            crate::models::model_argument(descriptor, manifest, selected, &model_path),
+            None,
+        )
     };
     let models_dir = state.paths.models_dir(&pack.id);
     let _ = std::fs::create_dir_all(&models_dir);
@@ -2224,12 +2234,10 @@ pub fn build_launch_plan(
         }
         args.extend(extra);
     }
-    // Splash validates `--model` as a Hub repository ID and answers only the
-    // names it serves: a dedicated build's row id (`owner/repo--build`) is
-    // not one, so the server carries the repository id and an alias for the
-    // row id the app's own requests name.
-    if splash && !selected.is_empty() && model_id != selected {
-        args.extend(["--served-model-name".into(), selected.to_string()]);
+    // The row id the server must also answer to, when `--model` had to shed
+    // the dedicated build's slug (see `models::splash_model_ids`).
+    if let Some(alias) = served_alias {
+        args.extend(["--served-model-name".into(), alias]);
     }
     // Helper processes get their own prefix cache directory; two engines
     // sharing one cache would stomp on each other's session files.
