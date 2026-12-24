@@ -7,7 +7,7 @@
 
 **任何新需求、修复或优化都必须从最新的 `origin/main` 新建分支完成，不允许直接修改 `main` 分支。** 包括本地 `main`：不允许直接改工作区、在 `main` 上 `git commit`，也不允许 `git push origin main`。
 
-流程固定为：`git fetch origin` → 从 `origin/main` 分支 → 提交 → 推送 → PR → 等 CI 全绿 → 由维护者合并。
+流程固定为：`git fetch origin` → 从 `origin/main` 分支 → 提交 → 推送 → PR → 跑完「与 CI 对齐的检查」的本地命令 → 由维护者合并。
 
 调查、阅读、运行检查不产生提交，不受此限。
 
@@ -20,7 +20,7 @@ git switch -c fix/<slug> origin/main      # 分支名见下
 git add -A && git commit -m "fix(scope): 一句话说明"
 git push -u origin fix/<slug>
 gh pr create --base main --head fix/<slug> --title "fix(scope): 一句话说明" --body-file /tmp/pr.md
-gh pr checks --watch                       # 必须全绿
+# PR 不触发 CI（CI 只在发版 tag 推送时运行）；推送前跑完下表的本地命令
 ```
 
 - 分支命名沿用现有约定：`fix/<slug>`、`feat/<slug>`、`chore/<slug>`、`docs/<slug>`。
@@ -41,7 +41,7 @@ gh pr checks --watch                       # 必须全绿
 
 ## 与 CI 对齐的检查
 
-`.github/workflows/ci.yml` 的四个 job 是 PR 的准入门槛，本地等价命令：
+`.github/workflows/ci.yml` 只在推送 `v*` tag（发版）时运行一次；PR 与日常改动以这些本地等价命令为准入门槛：
 
 | job | 本地命令 |
 | --- | --- |
