@@ -26,14 +26,18 @@ import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
 import { TypedTextarea } from "../components/TypedTextarea";
 import {
+  AttachButton,
   Button,
   Collapsible,
+  Composer,
+  ComposerToggle,
   Icon,
   Input,
   Modal,
   Pill,
   PulseDot,
   Segmented,
+  SendButton,
   Slider,
   Spinner,
   Tag,
@@ -572,7 +576,7 @@ export function ChatPage() {
 
         <div className={cx("composer-column", isEmpty && "composer-column-compact")}>
           <div className="relative">
-            <Composer
+            <ChatComposer
               value={draft}
               onChange={setDraft}
               onSend={() => void submit()}
@@ -1526,7 +1530,7 @@ function SpeakButton({ text }: { text: string }) {
 }
 
 
-function Composer({
+function ChatComposer({
   value,
   onChange,
   onSend,
@@ -1608,10 +1612,10 @@ function Composer({
         if (target.closest("button, input, textarea, [role='slider'], [role='dialog']")) return;
         textareaRef.current?.focus();
       }}
-      className="composer-shell overflow-visible rounded-[16px]"
+      className="overflow-visible"
     >
       <Collapsible open={Boolean(showBanner)}>
-        <div className="flex items-center gap-2 rounded-t-[16px] border-b border-line/60 bg-[color-mix(in_oklab,var(--ink)_2.8%,transparent)] px-4 py-1.5 text-[11.5px] text-ink2">
+        <div className="mb-1.5 flex items-center gap-2 rounded-[12px] border border-line/60 bg-[color-mix(in_oklab,var(--ink)_2.8%,transparent)] px-3.5 py-1.5 text-[11.5px] text-ink2">
           {videoMode ? (
             <>
               <Icon name="film" size={12.5} className="shrink-0 text-accent" />
@@ -1657,10 +1661,11 @@ function Composer({
         </div>
       </Collapsible>
 
-      <div className="px-3.5 pb-1.5 pt-3">
-        {images.length ? (
-          <div className="mb-2 flex flex-wrap items-center gap-2 border-b border-line/50 pb-2">
-            {images.map((path, index) => (
+      <Composer
+        streaming={streaming}
+        attachments={
+          images.length ? (
+            images.map((path, index) => (
               <div key={path} className="group relative animate-pop-in">
                 <LocalImage
                   path={path}
@@ -1675,13 +1680,57 @@ function Composer({
                   <Icon name="close" size={9.5} />
                 </button>
               </div>
-            ))}
-            <span className="ml-auto self-end font-mono text-[10.5px] text-ink3">
-              {images.length}/{MAX_ATTACHMENTS}
-            </span>
-          </div>
-        ) : null}
-
+            ))
+          ) : null
+        }
+        left={
+          <>
+            <AttachButton
+              size="sm"
+              icon="plus"
+              count={images.length}
+              label={t("chat.addImages")}
+              tooltip={images.length >= MAX_ATTACHMENTS ? t("chat.maxImages", { count: MAX_ATTACHMENTS }) : t("chat.addImages")}
+              disabled={images.length >= MAX_ATTACHMENTS}
+              onClick={onAddImages}
+            />
+            {videoCapable ? (
+              <ComposerToggle
+                icon="film"
+                label={t("chat.video")}
+                active={videoMode}
+                onChange={onToggleVideoMode}
+              />
+            ) : null}
+          </>
+        }
+        right={
+          <>
+            <ModelThinkingPicker
+              open={modelPickerOpen}
+              onOpenChange={onModelPickerOpenChange}
+              engines={engines}
+              engineId={engine?.id ?? null}
+              value={model}
+              onPick={onPickModel}
+              onGoModels={onGoModels}
+              onOpenParams={onOpenParams}
+              thinkingMode={thinkingMode}
+              reasoningEffort={reasoningEffort}
+              onThinkingChange={onThinkingChange}
+              switchingModel={switchingModel}
+            />
+            <SendButton
+              state={streaming ? "streaming" : sending ? "loading" : canSend ? "ready" : "idle"}
+              size="sm"
+              label={t("chat.send")}
+              stopLabel={t("chat.stopGenerating")}
+              tooltip={streaming ? t("chat.stopGenerating") : t("chat.send")}
+              onClick={streaming ? onStop : onSend}
+            />
+          </>
+        }
+      >
         <TypedTextarea
           value={value}
           onChange={onChange}
@@ -1696,95 +1745,7 @@ function Composer({
           }
           textareaRef={textareaRef}
         />
-      </div>
-
-      <div className="flex items-center gap-2 px-2 pb-2 pt-0.5">
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={onAddImages}
-            disabled={images.length >= MAX_ATTACHMENTS}
-            title={images.length >= MAX_ATTACHMENTS ? t("chat.maxImages", { count: MAX_ATTACHMENTS }) : t("chat.addImages")}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-ink2 transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink disabled:pointer-events-none disabled:opacity-35 tactile"
-          >
-            <Icon name="plus" size={15} />
-          </button>
-          {videoCapable ? (
-            <button
-              type="button"
-              onClick={onToggleVideoMode}
-              title={videoMode ? t("chat.toChatMode") : t("chat.toVideoMode")}
-              className={cx(
-                "inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 tactile",
-                videoMode
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink3 hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] hover:text-ink",
-              )}
-            >
-              <Icon name="film" size={12.5} />
-              {t("chat.video")}
-            </button>
-          ) : null}
-
-        </div>
-
-        <div className="ml-auto flex min-w-0 items-center gap-1">
-          <ModelThinkingPicker
-            open={modelPickerOpen}
-            onOpenChange={onModelPickerOpenChange}
-            engines={engines}
-            engineId={engine?.id ?? null}
-            value={model}
-            onPick={onPickModel}
-            onGoModels={onGoModels}
-            onOpenParams={onOpenParams}
-            thinkingMode={thinkingMode}
-            reasoningEffort={reasoningEffort}
-            onThinkingChange={onThinkingChange}
-            switchingModel={switchingModel}
-          />
-
-          {streaming ? (
-            <button
-              type="button"
-              onClick={onStop}
-              title={t("chat.stopGenerating")}
-              aria-label={t("chat.stopGenerating")}
-              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent transition-[background-color,color,transform] duration-150 ease-[var(--ease-spring)] hover:bg-accent-fill hover:text-on-accent-fill active:scale-95"
-            >
-              <span aria-hidden="true" className="h-[9px] w-[9px] rounded-[2.5px] bg-current" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSend}
-              disabled={!canSend}
-              className="group relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-[transform] duration-150 ease-[var(--ease-spring)] enabled:active:[transform:scale(0.95)]"
-              aria-label={t("chat.send")}
-            >
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "absolute inset-0 rounded-full bg-accent-fill transition-[transform,opacity,box-shadow,background-color]",
-                  canSend
-                    ? "[transform:scale(1)] opacity-100 shadow-[0_2px_8px_-2px_var(--accent-glow)] duration-[300ms] ease-[var(--ease-spring-snappy)] group-hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--ink))]"
-                    : "[transform:scale(0.55)] opacity-0 shadow-none duration-[160ms] ease-[var(--ease-exit)]",
-                )}
-              />
-              <Icon
-                name="arrowUp"
-                size={14.5}
-                className={cx(
-                  "relative transition-[color,transform] ease-[var(--ease-spring)]",
-                  canSend
-                    ? "[transform:translateY(0)_scale(1)] text-on-accent-fill duration-[240ms]"
-                    : "[transform:translateY(1px)_scale(0.92)] text-ink3/45 duration-[160ms]",
-                )}
-              />
-            </button>
-          )}
-        </div>
-      </div>
+      </Composer>
     </div>
   );
 }

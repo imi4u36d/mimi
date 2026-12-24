@@ -112,6 +112,26 @@ export { ThinkingIndicator, ResourceMeter, Sparkline } from "./components/ai";
 export type { ThinkingVariant, ResourceSegment } from "./components/ai";
 
 export {
+  SendButton,
+  AttachButton,
+  VoiceButton,
+  ComposerToggle,
+  ReasoningPicker,
+  ModelTrigger,
+  AttachmentChip,
+  Composer,
+} from "./components/composer";
+export type {
+  SendButtonState,
+  SendButtonSize,
+  SendButtonProps,
+  AttachButtonProps,
+  VoiceButtonState,
+  ReasoningOption,
+  AttachmentKind,
+} from "./components/composer";
+
+export {
   Reveal,
   StaggerList,
   StaggerItem,
