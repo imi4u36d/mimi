@@ -116,6 +116,7 @@ export default {
   // about
   aboutTagline: "Local inference engine, chat, and a dual-dialect gateway",
   aboutDesktopRebuild: "Desktop rebuild",
+  latestMerge: "Latest merge",
   supportDir: "Support directory",
   copySupportDir: "Copy support directory",
   revealInFinder: "Show in Finder",
