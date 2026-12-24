@@ -152,7 +152,7 @@ export function GalleryPage() {
         </PanelToolbar>
 
         {visible.length === 0 ? (
-          <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-[14px] animate-fade-up">
+          <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-card animate-fade-up">
             <Empty
               icon={tab === "image" ? "image" : "film"}
               title={tab === "image" ? t("gallery.emptyImages") : t("gallery.emptyVideos")}
@@ -178,7 +178,7 @@ export function GalleryPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-[14px] transition-transform duration-200 hover:scale-[1.01] tactile"
+                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-card transition-transform duration-200 hover:scale-[1.01] tactile"
                   style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
                 >
                   <LocalImage
@@ -194,7 +194,7 @@ export function GalleryPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-[14px] !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
+                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-card !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
                   style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
                 >
                   <video

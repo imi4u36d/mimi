@@ -126,7 +126,7 @@ export function LogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 px-1 pb-4 pt-0.5">
-      <div className="settings-card flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] px-4 py-2.5">
+      <div className="settings-card flex shrink-0 flex-wrap items-center gap-2 rounded-card px-4 py-2.5">
         <Segmented
           size="sm"
           value={level}
@@ -179,7 +179,7 @@ export function LogsPage() {
         </div>
       </div>
 
-      <div className="settings-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
+      <div className="settings-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
         <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">
           <div className="flex items-center gap-2">
             <PulseDot

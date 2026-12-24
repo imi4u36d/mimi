@@ -28,7 +28,9 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
     "Helvetica Neue", sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
-  --radius-card: 16px;
+  /* 卡片级圆角统一口径：bento / 设置卡 / toast / 画廊缩略卡等都用它；
+     浮层（菜单、模态）与内容缩略图另有自己的层级。 */
+  --radius-card: 14px;
 }
 
 :root {
@@ -1825,9 +1827,9 @@ button.btn-primary:active {
 }
 
 .settings-log-viewport {
-  background: #fafafa;
+  background: var(--well);
 }
 
 .dark .settings-log-viewport {
-  background: #121214;
+  background: rgba(0, 0, 0, 0.25);
 }

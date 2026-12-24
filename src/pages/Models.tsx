@@ -359,7 +359,7 @@ export function ModelsPage() {
 
         {installed.length === 0 ? (
           <Empty
-            className="settings-card rounded-[14px] px-5 py-10"
+            className="settings-card rounded-card px-5 py-10"
             icon="engines"
             title={t("models.noEnginesTitle")}
             detail={t("models.noEnginesDetail")}
@@ -370,7 +370,7 @@ export function ModelsPage() {
             }
           />
         ) : (
-          <section className="settings-card rounded-[14px] px-5 py-4">
+          <section className="settings-card rounded-card px-5 py-4">
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-2">
               <SearchInput

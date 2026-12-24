@@ -797,7 +797,7 @@ const UserMessage = memo(function UserMessage({ message }: { message: ChatMessag
             <LocalImage
               key={path}
               path={path}
-              className="h-[96px] w-[96px] rounded-[12px] border border-line object-cover shadow-sm"
+              className="h-[96px] w-[96px] rounded-[12px] border border-line object-cover shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:shadow-none"
             />
           ))}
         </div>
@@ -1671,7 +1671,7 @@ function Composer({
                 <button
                   type="button"
                   onClick={() => onRemoveImage(index)}
-                  className="absolute -right-1.5 -top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-line bg-surface text-ink3 shadow-sm transition-colors hover:border-line-strong hover:text-bad tactile"
+                  className="absolute -right-1.5 -top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-line bg-surface text-ink3 shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:shadow-none transition-colors hover:border-line-strong hover:text-bad tactile"
                   aria-label={t("chat.removeImage")}
                 >
                   <Icon name="close" size={9.5} />

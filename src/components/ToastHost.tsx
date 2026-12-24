@@ -137,7 +137,7 @@ function ToastItem({
           role={toast.kind === "error" || toast.kind === "warning" ? "alert" : "status"}
           aria-live={toast.kind === "error" ? "assertive" : "polite"}
           className={cx(
-            "toast-surface pointer-events-auto flex w-fit min-w-[260px] max-w-[min(440px,calc(100vw-32px))] items-start gap-2.5 rounded-[14px] pl-3.5 pr-2.5 py-2.5 text-[12.5px] leading-[1.48] text-ink",
+            "toast-surface pointer-events-auto flex w-fit min-w-[260px] max-w-[min(440px,calc(100vw-32px))] items-start gap-2.5 rounded-card pl-3.5 pr-2.5 py-2.5 text-[12.5px] leading-[1.48] text-ink",
             toast.leaving ? "animate-toast-out pointer-events-none" : "animate-toast-in",
           )}
         >

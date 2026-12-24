@@ -509,7 +509,7 @@ export function OverviewPage() {
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
         <section
-          className="overview-card relative shrink-0 overflow-hidden rounded-[18px] px-5 py-3.5"
+          className="overview-card relative shrink-0 overflow-hidden rounded-card px-5 py-3.5"
         >
           {/* 相位响应式环境光晕 */}
           <div
@@ -713,7 +713,7 @@ export function OverviewPage() {
         <div className="grid shrink-0 grid-cols-5 gap-3">
           {/* 预填充速率 */}
           <section
-            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -756,7 +756,7 @@ export function OverviewPage() {
 
           {/* 解码速率 */}
           <section
-            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -790,7 +790,7 @@ export function OverviewPage() {
           </section>
           {/* 上下文占用 */}
           <section
-            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
           >
             <div className="flex items-center gap-2">
               <span
@@ -840,7 +840,7 @@ export function OverviewPage() {
 
           {/* 内存占用：主数字为整机实际占用 / 总内存，小字为引擎占用 */}
           <section
-            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
           >
             <div className="flex items-center gap-2">
               <span
@@ -897,7 +897,7 @@ export function OverviewPage() {
 
           {/* KV 缓存 */}
           <section
-            className="overview-card flex min-h-0 flex-col rounded-[14px] px-4 py-3"
+            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
           >
             <div className="flex items-center gap-2">
               <span
@@ -954,7 +954,7 @@ export function OverviewPage() {
           <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             {/* 活跃会话 */}
             <section
-              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-[14px] px-4 py-3 lg:col-start-1 lg:row-start-1"
+              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-1 lg:row-start-1"
             >
               <SectionTitle
                 title={t("overview.activeSessions")}
@@ -995,7 +995,7 @@ export function OverviewPage() {
 
             {/* 最近请求 */}
             <section
-              className="overview-card flex min-h-0 flex-1 flex-col rounded-[14px] px-4 py-3 lg:col-start-1 lg:row-start-2"
+              className="overview-card flex min-h-0 flex-1 flex-col rounded-card px-4 py-3 lg:col-start-1 lg:row-start-2"
             >
               <SectionTitle
                 title={t("overview.recentRequests")}
@@ -1032,7 +1032,7 @@ export function OverviewPage() {
           {/* 右列：近 7 日活跃与运行环境 + 本机接口 */}
           <aside className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             <section
-              className="overview-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] px-4 py-3 lg:col-start-2 lg:row-start-1"
+              className="overview-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
             >
               <ActivityAndEnvCard
                 days={sevenDays}
@@ -1044,7 +1044,7 @@ export function OverviewPage() {
             </section>
 
             <section
-              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-[14px] px-4 py-3 lg:col-start-2 lg:row-start-2"
+              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-2"
             >
               <EndpointSection
                 base={gatewayBase}

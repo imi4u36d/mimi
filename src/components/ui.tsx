@@ -147,26 +147,6 @@ export function IconButton({
   );
 }
 
-export function Card({
-  className,
-  interactive = false,
-  children,
-  ...rest
-}: React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
-  return (
-    <div
-      className={cx(
-        "rounded-[12px] border border-line bg-canvas",
-        interactive && "interactive-card",
-        className,
-      )}
-      {...rest}
-    >
-      {children}
-    </div>
-  );
-}
-
 export function SectionHeader({
   title,
   detail,
@@ -205,7 +185,7 @@ export function PanelToolbar({
   return (
     <div
       className={cx(
-        "settings-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[14px] px-4 py-2.5",
+        "settings-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-4 py-2.5",
         className,
       )}
     >
@@ -565,7 +545,7 @@ export const Input = forwardRef<
     <input
       ref={ref}
       className={cx(
-        "h-[34px] w-full rounded-[9px] border border-line-strong/70 bg-[#fafafa] px-3 text-[13px] text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
+        "h-[34px] w-full rounded-[9px] border border-line-strong/70 bg-well px-3 text-[13px] text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
         "placeholder:text-ink3 focus:border-accent-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-accent/20 dark:focus:bg-well/60",
         className,
       )}
@@ -655,7 +635,7 @@ export function Select<T extends string>({
         aria-expanded={open}
         aria-haspopup="listbox"
         className={cx(
-          "inline-flex w-full items-center justify-between gap-2 border border-line-strong/75 bg-[#fafafa] text-left text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 outline-none hover:border-line-strong hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-accent/20 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] tactile",
+          "inline-flex w-full items-center justify-between gap-2 border border-line-strong/75 bg-well text-left text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 outline-none hover:border-line-strong hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-accent/20 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] tactile",
           size === "sm"
             ? "h-[30px] rounded-[8px] px-2.5 text-[12px]"
             : "h-[34px] rounded-[9px] px-3 text-[13px]",
@@ -759,7 +739,7 @@ export function Textarea({
   return (
     <textarea
       className={cx(
-        "w-full resize-none rounded-[10px] border border-line-strong/70 bg-[#fafafa] px-3 py-2.5 text-[13px] leading-5 text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
+        "w-full resize-none rounded-[10px] border border-line-strong/70 bg-well px-3 py-2.5 text-[13px] leading-5 text-ink shadow-[inset_0_1px_1px_rgba(0,0,0,0.025)] transition-[border-color,box-shadow,background-color] duration-150 dark:bg-black/25 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]",
         "placeholder:text-ink3 focus:border-accent-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-accent/20 dark:focus:bg-well/60",
         className,
       )}
