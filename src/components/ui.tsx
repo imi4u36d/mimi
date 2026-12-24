@@ -287,7 +287,7 @@ export function Segmented<T extends string>({
   variant = "surface",
 }: {
   value: T;
-  options: Array<{ value: T; label: ReactNode; icon?: IconName }>;
+  options: Array<{ value: T; label: ReactNode; icon?: IconName; disabled?: boolean }>;
   onChange: (value: T) => void;
   className?: string;
   size?: "sm" | "md";
@@ -367,6 +367,7 @@ export function Segmented<T extends string>({
               itemRefs.current[option.value] = el;
             }}
             type="button"
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={cx(
               "relative z-10 inline-flex items-center gap-1.5 rounded-[7px] font-medium whitespace-nowrap transition-colors duration-150 tactile",
@@ -376,6 +377,7 @@ export function Segmented<T extends string>({
                   ? "text-on-accent"
                   : "text-ink"
                 : "text-ink2 hover:text-ink",
+              option.disabled && "cursor-default opacity-40 hover:text-ink2",
             )}
           >
             {option.icon ? <Icon name={option.icon} size={12.5} /> : null}
