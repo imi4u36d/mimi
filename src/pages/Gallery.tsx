@@ -123,14 +123,14 @@ export function GalleryPage() {
                 })}
               </span>
               <IconButton
-                size="iconSm"
+                size="sm"
                 variant="ghost"
                 icon="refresh"
                 label={t("gallery.refresh")}
                 onClick={() => void refresh()}
               />
               <IconButton
-                size="iconSm"
+                size="sm"
                 variant="ghost"
                 icon="folder"
                 label={t(tab === "image" ? "gallery.openImageDir" : "gallery.openVideoDir")}

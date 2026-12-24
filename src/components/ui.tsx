@@ -173,6 +173,7 @@ export function SectionHeader({
 
 /// 设置内页（引擎、模型、画廊、日志）的顶栏：左边一行状态或分区，右边动作。
 /// 页面名已经在左侧导航里，正文不再重复一遍大标题与图标徽章。
+/// 整栏统一 50px 高、控件统一 sm 档（30px）：四个内页之间切换时顶栏不再忽高忽低。
 export function PanelToolbar({
   children,
   actions,
@@ -185,7 +186,7 @@ export function PanelToolbar({
   return (
     <div
       className={cx(
-        "settings-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-4 py-2.5",
+        "settings-card flex min-h-[50px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-4 py-2.5",
         className,
       )}
     >
@@ -580,7 +581,9 @@ export const SearchInput = forwardRef<
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder ?? t("common.search")}
         className={cx(
-          size === "sm" ? "h-[30px] rounded-[8px] pl-8 text-[12px]" : "h-[34px] pl-8.5",
+          // Input 基类写死 h-[34px]/rounded-[9px]，没有 tailwind-merge 时基类在
+          // 样式表里靠后胜出：sm 档必须用 important 前缀才真正生效。
+          size === "sm" ? "!h-[30px] !rounded-[8px] pl-8 text-[12px]" : "h-[34px] pl-8.5",
           value ? "pr-7" : "pr-3",
           className,
         )}
