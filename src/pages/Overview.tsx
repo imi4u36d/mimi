@@ -15,9 +15,11 @@ import {
   cx,
   Icon,
   IconButton,
+  Magnetic,
   Modal,
   PulseDot,
   Segmented,
+  SpotlightCard,
   SwitcherList,
   toast,
 } from "midou";
@@ -508,8 +510,9 @@ export function OverviewPage() {
     <div className="overview-stage flex h-full min-h-0 flex-col overflow-hidden">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
-        <section
-          className="overview-card relative shrink-0 overflow-hidden rounded-card px-5 py-3.5"
+        <SpotlightCard
+          className="overview-card shrink-0 px-5 py-3.5"
+          padding="none"
         >
           {/* 相位响应式环境光晕 */}
           <div
@@ -591,24 +594,28 @@ export function OverviewPage() {
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {running ? (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon="chat"
-                  onClick={() => setPage("chat")}
-                >
-                  {t("overview.goChat")}
-                </Button>
+                <Magnetic>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon="chat"
+                    onClick={() => setPage("chat")}
+                  >
+                    {t("overview.goChat")}
+                  </Button>
+                </Magnetic>
               ) : (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon="play"
-                  loading={powerBusy}
-                  onClick={() => void handleStart()}
-                >
-                  {engine ? t("overview.startEngine") : t("overview.configureEngine")}
-                </Button>
+                <Magnetic>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon="play"
+                    loading={powerBusy}
+                    onClick={() => void handleStart()}
+                  >
+                    {engine ? t("overview.startEngine") : t("overview.configureEngine")}
+                  </Button>
+                </Magnetic>
               )}
               {engine ? (
                 <div ref={modelButtonRef}>
@@ -707,13 +714,14 @@ export function OverviewPage() {
             </div>
           </div>
 
-        </section>
+        </SpotlightCard>
 
         {/* 2. 双主遥测大卡：预填充 & 解码 */}
         <div className="grid shrink-0 grid-cols-5 gap-3">
           {/* 预填充速率 */}
-          <section
-            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
+          <SpotlightCard
+            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            padding="none"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -752,11 +760,12 @@ export function OverviewPage() {
                 </span>
               ) : null}
             </div>
-          </section>
+          </SpotlightCard>
 
           {/* 解码速率 */}
-          <section
-            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
+          <SpotlightCard
+            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            padding="none"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -787,10 +796,11 @@ export function OverviewPage() {
                 <span className="text-[12.5px] font-medium text-ink3">tok/s</span>
               ) : null}
             </div>
-          </section>
+          </SpotlightCard>
           {/* 上下文占用 */}
-          <section
-            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
+          <SpotlightCard
+            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            padding="none"
           >
             <div className="flex items-center gap-2">
               <span
@@ -836,11 +846,12 @@ export function OverviewPage() {
                 label={ceiling ? `${Math.round(ctxShare * 100)}%` : "—"}
               />
             </div>
-          </section>
+          </SpotlightCard>
 
           {/* 内存占用：主数字为整机实际占用 / 总内存，小字为引擎占用 */}
-          <section
-            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
+          <SpotlightCard
+            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            padding="none"
           >
             <div className="flex items-center gap-2">
               <span
@@ -893,11 +904,12 @@ export function OverviewPage() {
                 }
               />
             </div>
-          </section>
+          </SpotlightCard>
 
           {/* KV 缓存 */}
-          <section
-            className="overview-card flex min-h-0 flex-col rounded-card px-4 py-3"
+          <SpotlightCard
+            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            padding="none"
           >
             <div className="flex items-center gap-2">
               <span
@@ -945,7 +957,7 @@ export function OverviewPage() {
                 }
               />
             </div>
-          </section>
+          </SpotlightCard>
         </div>
 
         {/* 4. 下半区工作台分栏 */}

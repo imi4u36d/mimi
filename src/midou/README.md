@@ -1,7 +1,7 @@
 # midou（vendored）
 
-本目录是 [imi4u36d/midou](https://github.com/imi4u36d/midou) UI 库 v0.2.0
-（tag `v0.2.0`，commit `af45d51`）的源码内嵌（vendor），因为 npm 上的
+本目录是 [imi4u36d/midou](https://github.com/imi4u36d/midou) UI 库 v0.2.1
+（tag `v0.2.1`，commit `0999cdd`）的源码内嵌（vendor），因为 npm 上的
 `midou` 包名已被无关项目占用，且上游仓库不发布 dist 产物。
 
 与上游的唯一本地改动：

@@ -10,7 +10,16 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
-import { Button, cx, Icon, Segmented, Spinner, toast, useTheme } from "midou";
+import {
+  Button,
+  cx,
+  Icon,
+  Reveal,
+  Segmented,
+  Spinner,
+  toast,
+  useTheme,
+} from "midou";
 
 import { api, errorMessage } from "../lib/api";
 import { applyCustomAccent, clearCustomAccent } from "../lib/accent";
@@ -453,28 +462,34 @@ export function BootScreen() {
   const { t } = useTranslation();
   const fatal = useApp((state) => state.fatal);
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-ink animate-fade-in">
-      <div className="relative flex h-14 w-14 items-center justify-center">
-        <AppMark size={54} className="animate-float-slow relative" />
-      </div>
+    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-ink">
+      <Reveal>
+        <div className="relative flex h-14 w-14 items-center justify-center">
+          <AppMark size={54} className="animate-float-slow relative" />
+        </div>
+      </Reveal>
       {fatal ? (
-        <div className="max-w-[460px] text-center animate-fade-up">
-          <div className="text-[14px] font-semibold">{t("common.bootFatal")}</div>
-          <p className="mt-1.5 text-[12.5px] leading-5 text-ink3">{fatal}</p>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="mt-4"
-            onClick={() => window.location.reload()}
-          >
-            {t("common.retry")}
-          </Button>
-        </div>
+        <Reveal delay={0.12}>
+          <div className="max-w-[460px] text-center">
+            <div className="text-[14px] font-semibold">{t("common.bootFatal")}</div>
+            <p className="mt-1.5 text-[12.5px] leading-5 text-ink3">{fatal}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-4"
+              onClick={() => window.location.reload()}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        </Reveal>
       ) : (
-        <div className="flex items-center gap-2 text-[12.5px] text-ink3 animate-fade-up">
-          <Spinner size={13} />
-          {t("common.bootLoading")}
-        </div>
+        <Reveal delay={0.12}>
+          <div className="flex items-center gap-2 text-[12.5px] text-ink3">
+            <Spinner size={13} />
+            {t("common.bootLoading")}
+          </div>
+        </Reveal>
       )}
     </div>
   );
