@@ -36,6 +36,7 @@ import { LogsPage } from "./Logs";
 import { ModelsPage } from "./Models";
 import { useApp } from "../store";
 import { changeLanguage, currentLanguage, type LanguageId } from "../i18n";
+import { latestMerge } from "virtual:latest-merge";
 
 const FONT_PX_MIN = 12;
 const FONT_PX_MAX = 18;
@@ -912,6 +913,17 @@ export function SettingsPage() {
                   detail="Tauri 2 · Rust · React · Tailwind CSS · Vite"
                   control={<Pill tone="neutral">{t("settings.rebuildBranch")}</Pill>}
                 />
+                {latestMerge ? (
+                  <SettingRow
+                    title={t("settings.latestMerge")}
+                    detail={<span className="break-words">{latestMerge.subject}</span>}
+                    control={
+                      <span className="font-mono text-[11px] text-ink3">
+                        {latestMerge.hash} · {latestMerge.date}
+                      </span>
+                    }
+                  />
+                ) : null}
               </SettingsCard>
             </div>
           ) : null}
