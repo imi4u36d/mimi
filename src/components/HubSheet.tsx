@@ -278,9 +278,12 @@ export function HubSheet({
           installs.some(
             (row) =>
               row.complete &&
-              row.companionFile !== null &&
-              row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
-              row.companionFile.bytes === option.bytes,
+              row.companionFiles.some(
+                (file) =>
+                  file.bytes === option.bytes &&
+                  (file.remote === null ||
+                    file.remote.toLowerCase() === option.id.toLowerCase()),
+              ),
           ),
       ),
     ) ?? false;
@@ -599,9 +602,12 @@ export function HubSheet({
                     {installs.some(
                       (row) =>
                         row.complete &&
-                        row.companionFile !== null &&
-                        row.companionFile.remote.toLowerCase() === option.id.toLowerCase() &&
-                        row.companionFile.bytes === option.bytes,
+                        row.companionFiles.some(
+                          (file) =>
+                            file.bytes === option.bytes &&
+                            (file.remote === null ||
+                              file.remote.toLowerCase() === option.id.toLowerCase()),
+                        ),
                     ) ? (
                       <Pill tone="good" className="h-[18px] shrink-0 px-1.5 text-[9px]">
                         {t("models.ngramDownloaded")}

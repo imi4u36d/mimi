@@ -460,13 +460,15 @@ export interface RepoInstall {
   modified: number;
   /// Top-level file names of the installed copy.
   files: string[];
-  /// The companion table this copy downloaded, present only while the file
-  /// still sits at its recorded path with the recorded size.
-  companionFile: RepoInstallCompanion | null;
+  /// Table-shaped files of this copy that could stand in for a companion the
+  /// square offers: the manifest's recorded table, then any table-shaped file
+  /// the folder holds for a download made without a manifest.
+  companionFiles: RepoInstallCompanion[];
 }
 
 export interface RepoInstallCompanion {
-  remote: string;
+  /// The manifest's recorded table id; null for a file inferred from disk.
+  remote: string | null;
   local: string;
   bytes: number;
   sha256: string | null;
