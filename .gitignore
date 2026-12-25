@@ -14,8 +14,9 @@ src-tauri/binaries/
 # 引擎 pack 的本地构建输入（GB 级，用 scripts/engines 重新生成）
 vendor/
 
-# 本地工具缓存与草稿
-docs/
+# 本地工具缓存与草稿（docs/assets/ 例外：README 引用的资产入库）
+docs/*
+!docs/assets/
 .agents/
 .build/
 .scratch/
