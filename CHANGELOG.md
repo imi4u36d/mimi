@@ -8,7 +8,7 @@
 
 - **对话页开始键入时对话内容下移修复。** 输入框自适应高度要先压 0 高度再读 `scrollHeight` 重测；这次瞬时布局让容器临时变高，WebKit 会把贴在底部的滚动位置钳制到更小的 `scrollTop`，高度恢复后滚动位置不跟回，对话内容视觉上下沉一截且一直停在那里（首次键入与输入框 `ResizeObserver` 重测都会触发，不区分中英文输入）。现在重测前记录滚动位置、量完恢复，输入框无论怎样变高，贴底或已滚动的位置都保持不动。
 
-- **活跃会话区分「排队」与「预填充」。** Splash 的 `/status` 逐请求报告相位（`queued` / `waiting_resources` / `waiting_prefix` / `prefill` / `decode` / `waiting_mask`），排队中的请求也列在 `active_requests` 里；此前界面把所有未出首字的请求一律标成「预填」——排队请求顶着 0% 进度和全局预填速率，看起来像在并行预填充，预填充速率卡的「实时」徽标也会被纯排队状态点亮。现在概览与菜单栏浮窗的会话列表按引擎相位分三态：排队（中性色，进度列显示待填 token 数与「等待调度」，速率列为 —）、预填（仅引擎报告 `prefill` 相位的请求）、解码；预填充「实时」徽标只由真正处于 `prefill` 相位的请求点亮，「待处理 N tok」仍为全部未填 prompt 的总量；表头「进行中」旁附排队数。引擎不上报逐请求相位时（oMLX / MLX-Serve）维持原「预填」兜底标签；`mimi status` 同步三态与排队数。
+- **活跃会话区分「排队」与「预填充」。** Splash 的 `/status` 逐请求报告相位（`queued` / `waiting_resources` / `waiting_prefix` / `prefill` / `decode` / `waiting_mask`），排队中的请求也列在 `active_requests` 里；此前界面把所有未出首字的请求一律标成「预填」——排队请求顶着 0% 进度和全局预填速率，看起来像在并行预填充，预填充速率卡的「实时」徽标也会被纯排队状态点亮。现在概览与菜单栏浮窗的会话列表按引擎相位分三态：排队（`queued` / `waiting_prefix` / 未处理任何 prompt 的 `waiting_resources`；中性色，进度列显示待填 token 数与「等待调度」，速率列为 —）、预填（`prefill` 相位，以及已处理部分 prompt 后被内存挂起的 `waiting_resources`——挂起不是「未开始」，欠量按未处理部分计）、解码（`decode` 与 `waiting_mask`——约束解码在预填完成后等待首个 decode mask，上游 `Engine::completedTokens` 将其计入解码）；预填充「实时」徽标只由真正处于 `prefill` 相位的请求点亮，「待处理 N tok」仍为全部未填 prompt 的总量；表头「进行中」旁附排队数。引擎不上报逐请求相位时（oMLX / MLX-Serve）维持原「预填」兜底标签；`mimi status` 同步三态与排队数。
 
 ### 新增
 

@@ -1970,7 +1970,11 @@ fn ingest_throughput(
                     None => all_capped = false,
                 }
                 match row.get("phase").and_then(Value::as_str) {
-                    Some("decode") => {
+                    // `waiting_mask` follows a fully processed prompt: the
+                    // request waits for the decode mask its first token needs
+                    // (constrained decoding), and upstream counts it with
+                    // decode, so it joins the decode counters, never prefill.
+                    Some("decode") | Some("waiting_mask") => {
                         // `current_decode_batch.tokens_per_second` is the last
                         // completed step, not a rate over time: with speculative
                         // decoding a step emits 1–16 tokens, so that field swings
@@ -1982,10 +1986,11 @@ fn ingest_throughput(
                             decode_rows.push((id, generated));
                         }
                     }
-                    // Splash lists every request it holds, queued ones with
-                    // `queued` / `waiting_*` phases: those wait for a slot and
-                    // their prompt has not started, so only the prefill phase
-                    // may light the LIVE prefill reading.
+                    // Only a request the engine actually reports in the prefill
+                    // phase may light the LIVE prefill reading. Queued rows wait
+                    // for admission; a `waiting_resources` row may also be a
+                    // mid-prefill memory suspension — neither runs a prefill,
+                    // though a suspension still owes its remaining prompt.
                     Some("prefill") => has_prefill = true,
                     _ => {}
                 }
@@ -2787,17 +2792,22 @@ mod tests {
         assert_eq!(throughput.last_prefill_tps, Some(3199.4));
     }
 
-    /// Splash lists every request it holds, queued ones included: a waiting
-    /// row still owes its whole prompt, but only a request the engine reports
-    /// in the prefill phase is actually being prefilled.
+    /// Splash lists every request it holds: queued rows owe their whole prompt,
+    /// a `waiting_resources` suspension owes the part it has not processed, and
+    /// none of them — nor a post-prefill `waiting_mask` wait — may light the
+    /// LIVE prefill reading.
     #[test]
-    fn splash_queued_rows_owe_prefill_but_never_light_the_live_rate() {
+    fn splash_waiting_rows_owe_prompts_but_never_light_the_live_rate() {
         let status = json!({
             "active_requests": [
                 { "id": 7, "phase": "queued", "prompt_tokens": 55_700,
                   "prompt_processed": 0, "generated_tokens": 0, "max_new_tokens": 200 },
                 { "id": 8, "phase": "waiting_prefix", "prompt_tokens": 14_000,
                   "prompt_processed": 0, "generated_tokens": 0, "max_new_tokens": 200 },
+                { "id": 10, "phase": "waiting_resources", "prompt_tokens": 10_000,
+                  "prompt_processed": 6_000, "generated_tokens": 0, "max_new_tokens": 200 },
+                { "id": 11, "phase": "waiting_mask", "prompt_tokens": 500,
+                  "prompt_processed": 500, "generated_tokens": 0, "max_new_tokens": 200 },
                 { "id": 9, "phase": "decode", "prompt_tokens": 100,
                   "prompt_processed": 100, "generated_tokens": 5, "max_new_tokens": 200 }
             ],
@@ -2811,9 +2821,10 @@ mod tests {
             &status,
             &DecodeRateTracker::default(),
         );
-        let throughput = view.throughput.expect("queued throughput");
-        // The waiting rows still owe their prompts: 55_700 + 14_000 = 69_700.
-        assert_eq!(throughput.pending_prefill_tokens, 69_700);
+        let throughput = view.throughput.expect("waiting throughput");
+        // Owed: 55_700 + 14_000 + (10_000 − 6_000) + 0 (the mask wait has its
+        // prompt fully processed).
+        assert_eq!(throughput.pending_prefill_tokens, 73_700);
         // Nothing sits in the prefill phase: the LIVE badge stays off while
         // the card keeps the engine's last measured rate.
         assert_eq!(throughput.live_prefill_tps, None);

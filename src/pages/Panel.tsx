@@ -735,11 +735,11 @@ function PanelSessionItem({ row }: { row: ActiveRow }) {
       : row.phase === "decode"
         ? "overview.phaseDecode"
         : "overview.phaseQueued";
-  // A queued row has generated nothing yet; its prompt debt is the useful
+  // A queued row has generated nothing yet; its owed prompt is the useful
   // meta until the engine starts it.
   const metaLeft =
-    row.phase === "queued" && row.promptTokens !== null && row.promptTokens > 0
-      ? t("overview.queuedOwed", { tokens: tokens(row.promptTokens) })
+    row.phase === "queued" && row.owedTokens !== null && row.owedTokens > 0
+      ? t("overview.queuedOwed", { tokens: tokens(row.owedTokens) })
       : t("overview.generated", { tokens: tokens(row.tokens) });
   return (
     <TraySessionRow
