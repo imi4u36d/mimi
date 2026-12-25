@@ -1283,11 +1283,12 @@ function dialectTint(dialect: string): string {
 }
 
 /// 活跃会话表格的列模板：阶段 / 协议 / 会话 / 进度 / 速率 / 剩余，
-/// 表头与行共用，保证各列对齐。会话列放 UUID 会话 ID，独占全部剩余
-/// 弹性空间；固定列最小合计压到约 560px（含 gap 与 px-1）：主窗口
-/// minWidth=1080 时左列网格仅约 577px，超出即被 overflow-hidden 裁掉。
-/// 窄窗口下会话列靠 truncate + 行悬停提示兜底完整 ID。
-const ACTIVE_GRID = "44px 64px minmax(100px,1fr) minmax(150px,220px) 68px 76px";
+/// 表头与行共用，保证各列对齐。会话列展示会话 ID 前 8 位，独占全部
+/// 剩余弹性空间；进度列 200px 封顶，够「预填充 38.7K / 40.4K tok + 96%」；
+/// 速率与剩余是紧凑文案，收窄固定宽度。固定列最小合计压到约 550px
+/// （含 gap 与 px-1）：主窗口 minWidth=1080 时左列网格仅约 577px，
+/// 超出即被 overflow-hidden 裁掉。完整 ID 在行悬停提示里。
+const ACTIVE_GRID = "44px 64px minmax(100px,1fr) minmax(140px,200px) 68px 76px";
 
 function ActiveRequestRow({ row }: { row: ActiveRow }) {
   const { t } = useTranslation();
@@ -1380,7 +1381,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
       </span>
       <span className="min-w-0">
         <span className="block truncate font-mono text-[11px] font-medium text-ink">
-          {row.id}
+          {row.id.slice(0, 8)}
         </span>
         {row.threadTitle ? (
           <span className="block truncate text-[10.5px] text-ink3">
