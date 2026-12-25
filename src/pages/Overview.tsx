@@ -1582,7 +1582,7 @@ function SystemStatusCard({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <SectionTitle title={t("overview.systemStatus")} />
-      <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
+      <div className="[@media(max-height:700px)]:hidden mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
         <StatusTile
           icon="cpu"
           label={t("overview.cpuUsage")}
@@ -1600,15 +1600,17 @@ function SystemStatusCard({
           label={t("overview.cpuTemp")}
           value={reading(metrics?.cpuTempC ?? null)}
           unit="°C"
+          className="[@media(max-height:760px)]:hidden"
         />
         <StatusTile
           icon="thermometer"
           label={t("overview.gpuTemp")}
           value={reading(metrics?.gpuTempC ?? null)}
           unit="°C"
+          className="[@media(max-height:760px)]:hidden"
         />
       </div>
-      <div className="[@media(max-height:760px)]:hidden mt-2.5 shrink-0 border-t border-line/70 pt-2">
+      <div className="mt-2.5 shrink-0 border-t border-line/70 pt-2">
         <div className="flex flex-col gap-0.5">
           <EndpointRow name="OpenAI" url={base} />
           <EndpointRow name="Claude" url={claude} />
@@ -1623,14 +1625,21 @@ function StatusTile({
   label,
   value,
   unit,
+  className,
 }: {
   icon: IconName;
   label: string;
   value: string;
   unit: string;
+  className?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col justify-center gap-2 rounded-[11px] border border-line/60 bg-well/45 px-3 py-2.5 dark:bg-white/[0.025]">
+    <div
+      className={cx(
+        "flex min-w-0 flex-col justify-center gap-2 rounded-[11px] border border-line/60 bg-well/45 px-3 py-2.5 dark:bg-white/[0.025]",
+        className,
+      )}
+    >
       <div className="flex min-w-0 items-center gap-1.5">
         <Icon name={icon} size={12} className="shrink-0 text-ink3/80" />
         <span className="truncate text-[11px] font-medium text-ink3">{label}</span>
@@ -1680,7 +1689,7 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
             "shrink-0 transition-opacity",
             copied
               ? "text-good opacity-100"
-              : "text-ink3 opacity-0 group-hover:opacity-100",
+              : "text-ink3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         />
       </span>
