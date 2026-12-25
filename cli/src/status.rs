@@ -310,9 +310,15 @@ pub fn render(snapshot: &Snapshot, width: usize, height: usize, now: f64) -> Vec
     lines.push(String::new());
 
     // Active requests.
+    let queued = active.iter().filter(|row| is_queued(row)).count();
     lines.push(format!(
-        "{BOLD}进行中{RESET} {DIM}({}){RESET}",
-        active.len()
+        "{BOLD}进行中{RESET} {DIM}({}){RESET}{}",
+        active.len(),
+        if queued > 0 {
+            format!(" {DIM}· {queued} 排队{RESET}")
+        } else {
+            String::new()
+        }
     ));
     if active.is_empty() {
         lines.push(format!("{DIM}  当前没有请求{RESET}"));
@@ -416,27 +422,55 @@ fn pick_engine(status: Option<&Value>) -> Option<&Value> {
         .or_else(|| rows.first())
 }
 
-fn is_prefill(row: &Value) -> bool {
+/// Splash names every request it holds with a phase; the waiting ones have
+/// not started their prompt — they queue for a slot, they are not prefilling.
+fn is_queued(row: &Value) -> bool {
     if row
         .get("firstTokenSeconds")
         .is_some_and(|value| !value.is_null())
     {
         return false;
     }
-    match row.get("enginePhase").and_then(Value::as_str) {
-        Some("decode") => false,
-        Some("prefill") => true,
-        _ => row.get("firstTokenSeconds").is_none_or(Value::is_null),
+    matches!(
+        row.get("enginePhase").and_then(Value::as_str),
+        Some("queued" | "waiting_resources" | "waiting_prefix" | "waiting_mask")
+    )
+}
+
+fn is_prefill(row: &Value) -> bool {
+    if is_queued(row) {
+        return false;
     }
+    !row.get("firstTokenSeconds")
+        .is_some_and(|value| !value.is_null())
+        && !matches!(
+            row.get("enginePhase").and_then(Value::as_str),
+            Some("decode")
+        )
 }
 
 fn active_line(row: &Value) -> String {
+    let queued = is_queued(row);
     let prefill = is_prefill(row);
-    let phase = if prefill { "预填充" } else { "解码" };
+    let phase = if queued {
+        "排队"
+    } else if prefill {
+        "预填充"
+    } else {
+        "解码"
+    };
     let model = text(row, "model").map(short_model).unwrap_or_default();
     let tps = number(row, "tps");
     let elapsed = number(row, "elapsed").unwrap_or(0.0);
-    let counts = if prefill {
+    let counts = if queued {
+        let total = number(row, "promptTokens").unwrap_or(0.0);
+        if total > 0.0 {
+            let processed = number(row, "promptProcessed").unwrap_or(0.0);
+            format!("待填 {}", tokens((total - processed).max(0.0)))
+        } else {
+            "等待调度".to_string()
+        }
+    } else if prefill {
         format!(
             "{}/{}",
             tokens(number(row, "promptProcessed").unwrap_or(0.0)),
@@ -447,7 +481,13 @@ fn active_line(row: &Value) -> String {
     };
     format!(
         "  {accent}{phase}{RESET}  {INK}{model}{RESET}  {DIM}{counts}{RESET}  {ACCENT}{rate}{RESET} {DIM}tok/s{RESET}  {DIM}{elapsed}{RESET}",
-        accent = if prefill { WARN } else { GOOD },
+        accent = if queued {
+            DIM
+        } else if prefill {
+            WARN
+        } else {
+            GOOD
+        },
         model = truncate(&model, 30),
         rate = rate(tps),
         elapsed = duration(elapsed),
