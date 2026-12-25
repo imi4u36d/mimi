@@ -2,6 +2,7 @@
 // Copyright (c) 2026 wangzhuo
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -23,9 +24,10 @@ import {
   PulseDot,
   Segmented,
   SpotlightCard,
+  springs,
   SwitcherList,
   toast,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import {
   bytes,
@@ -510,20 +512,29 @@ export function OverviewPage() {
       : 0;
 
   return (
-    <div className="overview-stage flex h-full min-h-0 flex-col overflow-hidden">
+    // 舞台底色：画布令牌 + 顶部一抹强调色环境光（color-mix 派生自库令牌），
+    // 夜间光晕略强。
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)]">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
         <SpotlightCard
-          className="overview-card shrink-0 px-5 py-3.5"
+          className="shrink-0 px-5 py-3.5"
           padding="none"
         >
           {/* 相位响应式环境光晕 */}
-          <div
+          <motion.div
             aria-hidden="true"
-            className={cx(
-              "pointer-events-none absolute -top-24 -left-16 h-[240px] w-[420px] rounded-full blur-3xl transition-all duration-700",
-              phaseLive !== "idle" || isReady ? "overview-aura-live" : "opacity-35",
-            )}
+            animate={
+              phaseLive !== "idle" || isReady
+                ? { opacity: [0.72, 1, 0.72], scale: [1, 1.03, 1] }
+                : { opacity: 0.35, scale: 1 }
+            }
+            transition={
+              phaseLive !== "idle" || isReady
+                ? { duration: 3.8, repeat: Infinity, ease: "easeInOut" }
+                : { duration: 0.7 }
+            }
+            className="pointer-events-none absolute -top-24 -left-16 h-[240px] w-[420px] rounded-full blur-3xl"
             style={{
               background: `radial-gradient(closest-side, color-mix(in oklab, ${accent} ${
                 phaseLive !== "idle" ? "18%" : isReady ? "12%" : "6%"
@@ -534,7 +545,7 @@ export function OverviewPage() {
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">
               <div
-                className="relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] bg-white transition-shadow duration-500 dark:bg-raised"
+                className="relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] bg-surface transition-shadow duration-500 dark:bg-raised"
                 style={{
                   boxShadow:
                     running || phaseLive !== "idle"
@@ -586,7 +597,7 @@ export function OverviewPage() {
                         <span className="text-ink3/45">·</span>
                       ) : null}
                       {item.liveDot ? (
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good breathing-dot" />
+                        <PulseDot color="var(--good)" size={6} active />
                       ) : null}
                       <span className={cx("num", item.liveDot && "text-ink2")}>{item.text}</span>
                     </span>
@@ -723,7 +734,7 @@ export function OverviewPage() {
         <div className="grid shrink-0 grid-cols-5 gap-3">
           {/* 预填充速率 */}
           <SpotlightCard
-            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
             <div className="flex items-center justify-between gap-2">
@@ -767,7 +778,7 @@ export function OverviewPage() {
 
           {/* 解码速率 */}
           <SpotlightCard
-            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
             <div className="flex items-center justify-between gap-2">
@@ -802,7 +813,7 @@ export function OverviewPage() {
           </SpotlightCard>
           {/* 上下文占用 */}
           <SpotlightCard
-            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
             <div className="flex items-center gap-2">
@@ -855,7 +866,7 @@ export function OverviewPage() {
 
           {/* 内存占用：主数字为整机实际占用 / 总内存，小字为引擎占用 */}
           <SpotlightCard
-            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
             <div className="flex items-center gap-2">
@@ -915,7 +926,7 @@ export function OverviewPage() {
 
           {/* KV 缓存 */}
           <SpotlightCard
-            className="overview-card flex min-h-0 flex-col px-4 py-3"
+            className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
             <div className="flex items-center gap-2">
@@ -979,7 +990,7 @@ export function OverviewPage() {
           <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             {/* 活跃会话 */}
             <section
-              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-1 lg:row-start-1"
+              className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-1 lg:row-start-1"
             >
               <SectionTitle
                 title={t("overview.activeSessions")}
@@ -1020,7 +1031,7 @@ export function OverviewPage() {
 
             {/* 最近请求 */}
             <section
-              className="overview-card flex min-h-0 flex-1 flex-col rounded-card px-4 py-3 lg:col-start-1 lg:row-start-2"
+              className="surface-card flex min-h-0 flex-1 flex-col rounded-card px-4 py-3 lg:col-start-1 lg:row-start-2"
             >
               <SectionTitle
                 title={t("overview.recentRequests")}
@@ -1057,7 +1068,7 @@ export function OverviewPage() {
           {/* 右列：近 7 日活跃与运行环境 + 本机接口 */}
           <aside className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             <section
-              className="overview-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
+              className="surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
             >
               <ActivityAndEnvCard
                 days={sevenDays}
@@ -1069,7 +1080,7 @@ export function OverviewPage() {
             </section>
 
             <section
-              className="overview-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-2"
+              className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-2"
             >
               <EndpointSection
                 base={gatewayBase}
@@ -1345,10 +1356,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
         }}
       >
         <span className="flex items-center justify-center">
-          <span
-            className="h-1.5 w-1.5 shrink-0 rounded-full breathing-dot"
-            style={{ background: meta.color }}
-          />
+          <PulseDot color={meta.color} size={6} active />
         </span>
         <span
           className="inline-flex h-[18px] items-center rounded-[5px] px-[5px] text-[9.5px] font-medium"
@@ -1392,7 +1400,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
       <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--ink)_7%,transparent)]">
         {progress.drifting ? (
           <span
-            className="progress-drift absolute inset-y-0 left-0 w-[28%] rounded-full"
+            className="animate-indeterminate absolute inset-y-0 left-0 w-[28%] rounded-full"
             style={{
               background: `color-mix(in oklab, ${progress.color} 56%, transparent)`,
             }}
@@ -1467,7 +1475,7 @@ function DoneRequestRow({
   }`;
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={() => {
         void copyText(summary).then((ok) => {
@@ -1478,10 +1486,11 @@ function DoneRequestRow({
           }
         });
       }}
-      className={cx(
-        "group grid h-[34px] shrink-0 items-center gap-2.5 rounded-[8px] text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile",
-        animate && "request-row-in",
-      )}
+      // 新请求从顶部渐入并撑开高度，把列表平滑往下推；更早的记录留在内部滚动区。
+      initial={animate ? { opacity: 0, height: 0 } : false}
+      animate={{ opacity: 1, height: 34 }}
+      transition={springs.gentle}
+      className="group grid h-[34px] shrink-0 items-center gap-2.5 overflow-hidden rounded-[8px] text-left transition-colors hover:bg-well/75 dark:hover:bg-white/[0.045] tactile"
       style={{
         gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 54px 44px",
       }}
@@ -1531,7 +1540,7 @@ function DoneRequestRow({
       <span className="num truncate text-right text-[10.5px] text-ink3/75">
         {relativeTime(row.at)}
       </span>
-    </button>
+    </motion.button>
   );
 }
 
@@ -1592,7 +1601,7 @@ function EndpointSection({
         <EndpointRow name="OpenAI" url={base} />
         <EndpointRow name="Claude" url={claude} />
       </div>
-      <p className="overview-compact-hide mt-auto pt-2 text-[11px] leading-relaxed text-ink3">
+      <p className="[@media(max-height:760px)]:hidden mt-auto pt-2 text-[11px] leading-relaxed text-ink3">
         {t("overview.endpointNote")}
       </p>
     </div>
@@ -1617,7 +1626,7 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
       className="group flex w-full items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/45 px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-well/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] tactile"
       title={t("overview.copyEndpointHint")}
     >
-      <span className="inline-flex h-[20px] min-w-[54px] shrink-0 items-center justify-center rounded-[5px] bg-surface px-1.5 text-[11px] font-semibold text-ink2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-raised dark:shadow-none">
+      <span className="inline-flex h-[20px] min-w-[54px] shrink-0 items-center justify-center rounded-[5px] bg-surface px-1.5 text-[11px] font-semibold text-ink2 shadow-[var(--shadow-control)] dark:bg-raised dark:shadow-none">
         {name}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink">
@@ -1704,7 +1713,7 @@ function ActivityAndEnvCard({
         </div>
       </div>
 
-      <div className="overview-compact-hide shrink-0 border-t border-line/70 pt-2.5">
+      <div className="[@media(max-height:760px)]:hidden shrink-0 border-t border-line/70 pt-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
           <span className="text-ink3">{t("overview.runtimeEnv")}</span>
           <span className="num font-medium text-ink2">
@@ -1794,7 +1803,7 @@ claude --model "${model}"`;
               size="sm"
             />
           </div>
-          <pre className="selectable max-h-[320px] overflow-auto p-3 font-mono text-[11px] leading-5 text-ink">
+          <pre className="select-text max-h-[320px] overflow-auto p-3 font-mono text-[11px] leading-5 text-ink">
             {code}
           </pre>
         </div>

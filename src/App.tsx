@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { motion } from "motion/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import {
@@ -11,7 +12,7 @@ import {
   Topbar,
 } from "./components/Chrome";
 import { CommandPalette } from "./components/CommandPalette";
-import { MidouProvider, Toaster } from "midou";
+import { cx, MidouProvider, Toaster } from "midou-ui";
 import { toAccentTheme } from "./lib/accent";
 import type { PageId } from "./lib/types";
 import { useApp } from "./store";
@@ -66,16 +67,10 @@ export default function App() {
     };
   }, []);
 
-  // 面板窗口透明无边框：WebView 自身不铺底色，由页内卡片带边距与投影。
-  useLayoutEffect(() => {
-    if (!isPanel) return;
-    document.documentElement.classList.add("panel-window");
-    return () => document.documentElement.classList.remove("panel-window");
-  }, [isPanel]);
-
   // 主题在窗口根统一注入：两个窗口各自持有 store，设置到达前后都由
   // MidouProvider 托管 .dark / data-accent / .reduce-motion；AccentSync
-  // 只负责「自定义品牌色」的内联覆盖通道。
+  // 只负责「自定义品牌色」的内联覆盖通道。面板窗口透明无边框：应用不再
+  // 给 body 铺底色，WebView 自身透明，由页内卡片带边距与投影。
   return (
     <MidouProvider
       mode={appearance ?? "system"}
@@ -107,7 +102,7 @@ function MainApp() {
     const focused = document.activeElement;
     if (
       focused instanceof HTMLElement &&
-      focused.closest('.page-layer[data-active="false"]')
+      focused.closest('[data-active="false"]')
     ) {
       focused.blur();
     }
@@ -159,19 +154,19 @@ function MainApp() {
   }
 
   return (
-    <div className="relative flex h-screen min-h-0 bg-canvas text-ink">
+    <div className="relative flex h-screen min-h-0 select-none bg-canvas text-ink antialiased">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
         <Topbar />
         <div className="flex min-h-0 flex-1">
           <main className="relative min-h-0 flex-1 overflow-hidden">
             {page === "overview" ? (
-              <div className="page-layer" data-active="true">
+              <div className={pageLayer(true)} data-active="true">
                 <OverviewPage />
               </div>
             ) : null}
             {chatMountedRef.current ? (
               <div
-                className="page-layer"
+                className={pageLayer(page === "chat")}
                 data-active={page === "chat" ? "true" : "false"}
                 aria-hidden={page === "chat" ? undefined : true}
                 inert={page === "chat" ? undefined : true}
@@ -180,12 +175,19 @@ function MainApp() {
               </div>
             ) : null}
             {page === "settings" ? (
-              <div className="page-layer" data-active="true">
+              <div className={pageLayer(true)} data-active="true">
                 <SettingsPage />
               </div>
             ) : null}
             {reduceMotion ? null : (
-              <div key={page} className="page-switch-veil" aria-hidden="true" />
+              <motion.div
+                key={page}
+                aria-hidden="true"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="pointer-events-none absolute inset-0 z-[2] bg-canvas"
+              />
             )}
           </main>
         </div>
@@ -194,5 +196,21 @@ function MainApp() {
       <Toaster position="top-center" />
       <CommandPalette />
     </div>
+  );
+}
+
+/// 常驻页层：当前页完整可见可交互；非当前页保留约 0.001 的透明度并暂停
+/// 全部动画——看不见但布局与 DOM 都在，切回对话页无需重建消息、也不重新
+/// 排版。页面淡入由上面的纯色遮罩完成，页面本身不参与 opacity 动画
+/// （WKWebView 对整页透明度动画会连 SVG 滤镜一起逐帧合成）。
+function pageLayer(active: boolean): string {
+  return cx(
+    "absolute inset-0",
+    active
+      ? "z-[1] opacity-100"
+      : "pointer-events-none z-0 opacity-[0.001] " +
+          "[&[data-active=false]_*]:[animation-play-state:paused] " +
+          "[&[data-active=false]_*::before]:[animation-play-state:paused] " +
+          "[&[data-active=false]_*::after]:[animation-play-state:paused]",
   );
 }

@@ -3,6 +3,7 @@
 
 import {
   Children,
+  cloneElement,
   isValidElement,
   memo,
   useEffect,
@@ -10,15 +11,17 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
+import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
-import { CopyButton, copyText, toast } from "midou";
+import { CopyButton, copyText, cx, toast, useReducedMotionPreference } from "midou-ui";
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -32,8 +35,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const text = String(props.children ?? "").replace(/\n$/, "");
   const language = /language-([\w+#-]+)/.exec(props.className ?? "")?.[1];
   return (
-    <div className="md-codeblock my-2.5 overflow-hidden rounded-[10px]">
-      <div className="md-codeblock-header flex h-8 items-center justify-between px-3">
+    <div className="my-2.5 overflow-hidden rounded-[10px] border border-line bg-well">
+      <div className="flex h-8 items-center justify-between border-b border-line px-3">
         <span className="font-mono text-[10.5px] font-medium tracking-[0.03em] text-ink3">
           {language ?? "text"}
         </span>
@@ -44,45 +47,150 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           size="iconXs"
         />
       </div>
-      <pre className="max-h-[520px] overflow-auto bg-transparent p-3.5 text-[12.5px]">
-        <code>{text}</code>
+      {/* 去掉行内 code 的排版类：代码块内的 code 只继承 pre 的字体与尺寸。 */}
+      <pre className="max-h-[520px] overflow-auto p-3.5 font-mono text-[12.5px] leading-[1.62] text-ink">
+        {cloneElement(child as ReactElement<{ className?: string }>, {
+          className: undefined,
+        })}
       </pre>
     </div>
   );
 }
 
-const MARKDOWN_COMPONENTS: Components = {
-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      onClick={(event) => {
-        event.preventDefault();
-        if (!href) return;
-        if (href.startsWith("http://") || href.startsWith("https://")) {
-          api
-            .openPath(href)
-            .catch((error) => toast.error(errorMessage(error)));
-        } else {
-          void copyText(href).then((ok) => {
-            if (ok) toast.success(i18n.t("chat.linkCopied"));
-          });
-        }
-      }}
-    >
-      {children}
-    </a>
-  ),
-  table: ({ children }) => (
-    <div className="my-2.5 overflow-x-auto rounded-[10px] border border-line bg-surface/50 dark:bg-white/[0.015]">
-      <table className="!my-0">{children}</table>
-    </div>
-  ),
-};
-
-const MarkdownBlock = memo(function MarkdownBlock({ text }: { text: string }) {
+/// 流式光标：跟随最后一个段落的行尾；减少动效下静止。
+function StreamCaret() {
+  const reduced = useReducedMotionPreference();
   return (
-    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+    <motion.span
+      aria-hidden="true"
+      animate={reduced ? undefined : { opacity: [1, 0.25, 1] }}
+      transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+      className="ml-1 inline-block h-[1.05em] w-[2.5px] translate-y-[0.15em] rounded-full bg-accent align-baseline shadow-[0_0_6px_var(--accent-glow)]"
+    />
+  );
+}
+
+/// 正文排版全部由工具类承担（midou-ui 令牌 + Tailwind 任意值）：
+/// 首尾块边距、嵌套列表圆点这类全局规则用任意变体表达，不再有私有样式表。
+const MD_WRAPPER =
+  "select-text text-[14.5px] leading-[1.72] text-ink [overflow-wrap:anywhere] " +
+  "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ul_ul]:list-[circle]";
+
+function mdComponents(caret: boolean): Components {
+  return {
+    pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+    // 行内代码；className 透传保留 language-* 供 CodeBlock 识别语言，
+    // CodeBlock 渲染时会把它剥掉。
+    code: ({ children, className }) => (
+      <code
+        className={cx(
+          "rounded-md border border-line bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] px-[0.38em] py-[0.1em] font-mono text-[0.87em]",
+          className,
+        )}
+      >
+        {children}
+      </code>
+    ),
+    a: ({ href, children }) => (
+      <a
+        href={href}
+        onClick={(event) => {
+          event.preventDefault();
+          if (!href) return;
+          if (href.startsWith("http://") || href.startsWith("https://")) {
+            api
+              .openPath(href)
+              .catch((error) => toast.error(errorMessage(error)));
+          } else {
+            void copyText(href).then((ok) => {
+              if (ok) toast.success(i18n.t("chat.linkCopied"));
+            });
+          }
+        }}
+        className="text-accent underline underline-offset-[3px] decoration-accent-line"
+      >
+        {children}
+      </a>
+    ),
+    p: ({ children }) => (
+      <p className="m-0 mb-[0.8em]">
+        {children}
+        {caret ? <StreamCaret /> : null}
+      </p>
+    ),
+    h1: ({ children }) => (
+      <h1 className="mt-[1.35em] mb-[0.55em] text-[1.32em] leading-[1.3] tracking-[-0.01em] [font-weight:650]">
+        {children}
+      </h1>
+    ),
+    h2: ({ children }) => (
+      <h2 className="mt-[1.35em] mb-[0.55em] text-[1.18em] leading-[1.3] tracking-[-0.01em] [font-weight:650]">
+        {children}
+      </h2>
+    ),
+    h3: ({ children }) => (
+      <h3 className="mt-[1.35em] mb-[0.55em] text-[1.06em] leading-[1.3] tracking-[-0.01em] [font-weight:650]">
+        {children}
+      </h3>
+    ),
+    h4: ({ children }) => (
+      <h4 className="mt-[1.35em] mb-[0.55em] text-[1em] leading-[1.3] tracking-[-0.01em] [font-weight:650]">
+        {children}
+      </h4>
+    ),
+    ul: ({ children }) => (
+      <ul className="m-0 mb-[0.8em] list-disc pl-[1.4em]">{children}</ul>
+    ),
+    ol: ({ children }) => (
+      <ol className="m-0 mb-[0.8em] list-decimal pl-[1.4em]">{children}</ol>
+    ),
+    li: ({ children }) => (
+      <li className="my-[0.25em] marker:text-ink3 [&>p]:m-[0.2em_0]">
+        {children}
+      </li>
+    ),
+    blockquote: ({ children }) => (
+      <blockquote className="my-[0.85em] rounded-r-md border-l-2 border-accent-line/65 bg-well/45 py-[0.3em] pl-4 text-ink2">
+        {children}
+      </blockquote>
+    ),
+    strong: ({ children }) => (
+      <strong className="[font-weight:640]">{children}</strong>
+    ),
+    hr: () => <hr className="my-[1.25em] border-0 border-t border-line" />,
+    table: ({ children }) => (
+      <div className="my-[0.8em] overflow-x-auto rounded-[10px] border border-line bg-surface/50 dark:bg-white/[0.015] [&_td:last-child]:border-r-0 [&_th:last-child]:border-r-0 [&_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-[color-mix(in_oklab,var(--ink)_2.5%,transparent)]">
+        <table className="m-0 w-full border-collapse text-[0.92em]">{children}</table>
+      </div>
+    ),
+    th: ({ children }) => (
+      <th className="border-b border-r border-line bg-well/70 px-[11px] py-[7px] text-left font-semibold text-ink">
+        {children}
+      </th>
+    ),
+    td: ({ children }) => (
+      <td className="border-b border-r border-line px-[11px] py-[7px] text-left">
+        {children}
+      </td>
+    ),
+    img: ({ src, alt }) => (
+      <img src={src} alt={alt ?? ""} className="max-w-full rounded-[10px]" />
+    ),
+    input: ({ node: _node, ...props }) => (
+      <input {...props} className="mr-[0.45em]" />
+    ),
+  };
+}
+
+const MarkdownBlock = memo(function MarkdownBlock({
+  text,
+  caret,
+}: {
+  text: string;
+  caret?: boolean;
+}) {
+  return (
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={mdComponents(Boolean(caret))}>
       {text}
     </ReactMarkdown>
   );
@@ -327,7 +435,7 @@ let markdownCacheChars = 0;
 
 function renderMarkdown(text: string): ReactNode {
   return (
-    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={mdComponents(false)}>
       {text}
     </ReactMarkdown>
   );
@@ -342,8 +450,9 @@ const BLOCK_RENDER_MIN_CHARS = 8_000;
 const DOCUMENT_CONTEXT = /(^|\n) {0,3}\[[^\]]+\]:/;
 
 /**
- * 流式与已完成消息共用同一棵块树。流式结束只把外层 `md-streaming` 类去掉，
- * `MarkdownBlock` 的 props 与 key 都没变，memo 命中、DOM 原地复用，不再整段重解析。
+ * 流式与已完成消息共用同一棵块树。流式结束只把末块的 caret 撤掉，
+ * `MarkdownBlock` 的 text 与 key 都没变，memo 命中、DOM 原地复用，
+ * 不再整段重解析。
  */
 function MarkdownBlocks({
   text,
@@ -362,9 +471,13 @@ function MarkdownBlocks({
   }, [visibleText, streaming, onRender]);
 
   return (
-    <div className={streaming ? "md md-streaming" : "md"}>
+    <div className={MD_WRAPPER}>
       {blocks.map((block, index) => (
-        <MarkdownBlock key={index} text={block} />
+        <MarkdownBlock
+          key={index}
+          text={block}
+          caret={streaming && index === blocks.length - 1}
+        />
       ))}
     </div>
   );
@@ -410,5 +523,5 @@ export const MarkdownView = memo(function MarkdownView({
       markdownCacheChars -= oldest.length;
     }
   }
-  return <div className="md">{body}</div>;
+  return <div className={MD_WRAPPER}>{body}</div>;
 });

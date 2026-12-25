@@ -19,6 +19,7 @@ import {
   Input,
   Modal,
   Pill,
+  Reveal,
   Row,
   Segmented,
   Select,
@@ -28,7 +29,7 @@ import {
   Switch,
   Textarea,
   toast,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import { toAccentTheme } from "../lib/accent";
 import {
@@ -235,7 +236,14 @@ export function SettingsPage() {
     section === "logs";
 
   return (
-    <div className={cx("settings-scroll settings-stage", embedded ? "h-full min-h-0" : "h-full overflow-y-auto")}>
+    <div
+      className={cx(
+        // 舞台底色与概览页同款；滚动可用但不显示滚动条（嵌入分区同样适用，
+        // 窗口里不再出现第二条视觉边）。
+        "bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_*]:[scrollbar-width:none] [&_*::-webkit-scrollbar]:hidden",
+        embedded ? "h-full min-h-0" : "h-full overflow-y-auto",
+      )}
+    >
       <div
         className={cx(
           "mx-auto flex w-full items-start",
@@ -273,7 +281,7 @@ export function SettingsPage() {
             {section === "logs" ? <LogsPage /> : null}
           </div>
         ) : (
-        <div key={section} className="min-w-0 flex-1 animate-page-enter">
+        <Reveal key={section} direction="none" blur={false} className="min-w-0 flex-1">
           {section === "general" ? (
             <div className="space-y-3.5">
               <SettingsGroup>
@@ -337,7 +345,7 @@ export function SettingsPage() {
                   </div>
                 </Row>
 
-                {/* 主题色：AccentPicker 走 midou 预设；自定义颜色仍走原生
+                {/* 主题色：AccentPicker 走 midou-ui 预设；自定义颜色仍走原生
                     color input（accentPreset="custom" + accentSeed）。 */}
                 <div className="py-3.5">
                   <div className="flex items-start justify-between gap-4">
@@ -607,7 +615,7 @@ export function SettingsPage() {
                   <span className="text-[12px] font-medium text-ink">
                     {gateway.running ? t("settings.running") : t("settings.notRunning")}
                   </span>
-                  <span className="selectable rounded-[6px] bg-surface/80 px-2 py-0.5 font-mono text-[11px] text-ink2 dark:bg-black/25">
+                  <span className="select-text rounded-[6px] bg-well px-2 py-0.5 font-mono text-[11px] text-ink2">
                     {gatewayBase}
                   </span>
                   <CopyButton
@@ -838,7 +846,7 @@ export function SettingsPage() {
               <SettingsGroup>
                 <Row
                   title={t("settings.supportDir")}
-                  detail={<span className="selectable break-all font-mono text-[10px]">{supportDir}</span>}
+                  detail={<span className="select-text break-all font-mono text-[10px]">{supportDir}</span>}
                 >
                   <div className="flex gap-1">
                     <CopyButton
@@ -886,7 +894,7 @@ export function SettingsPage() {
               </SettingsGroup>
             </div>
           ) : null}
-        </div>
+        </Reveal>
         )}
       </div>
 

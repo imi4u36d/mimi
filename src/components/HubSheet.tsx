@@ -18,7 +18,7 @@ import {
   Tag,
   cx,
   toast,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import { bytes, relativeTime } from "../lib/format";
 import type {
@@ -449,7 +449,7 @@ export function HubSheet({
               <FamilyMark id={selectedRepo.id} tags={selectedRepo.tags} size={38} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="selectable break-all text-[14px] font-semibold text-ink">
+                  <span className="select-text break-all text-[14px] font-semibold text-ink">
                     {selectedRepo.id}
                   </span>
                   <Tag>
@@ -876,7 +876,7 @@ export function HubSheet({
                     {/* 标题单行截断、统计行定高：每张结果卡高度一致，不随仓库名长短变化。 */}
                     <div className="flex items-center gap-1.5">
                       <span
-                        className="selectable min-w-0 truncate text-[13px] font-medium text-ink"
+                        className="select-text min-w-0 truncate text-[13px] font-medium text-ink"
                         title={item.id}
                       >
                         {item.id}

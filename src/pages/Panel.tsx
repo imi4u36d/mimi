@@ -20,7 +20,7 @@ import {
   TraySessionRow,
   TrayTrendCard,
   type Tone,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import {
@@ -455,8 +455,8 @@ export function PanelPage() {
 
   if (!snapshot) {
     return (
-      <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-        <div className="overview-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
+      <div className="flex h-screen flex-col overflow-hidden p-[10px] text-ink select-none antialiased">
+        <div className="surface-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
           {fatal ? (
             <p className="text-center leading-5 text-bad">{fatal}</p>
           ) : (
@@ -496,13 +496,13 @@ export function PanelPage() {
   const isPulsing = runtime?.state === "starting" || runtime?.state === "loading";
 
   return (
-    <div className="panel-window-root flex h-screen flex-col overflow-hidden p-[10px] text-ink">
-      <GlowFrame
-        active={running}
-        radius={16}
-        className="flex min-h-0 flex-1 flex-col"
-        innerClassName="overview-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3"
-      >
+    <div className="flex h-screen flex-col overflow-hidden p-[10px] text-ink select-none antialiased">
+    <GlowFrame
+      active={running}
+      radius={16}
+      className="flex min-h-0 flex-1 flex-col"
+      innerClassName="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-surface p-3 shadow-[var(--shadow-card)]"
+    >
         {/* 顶部：引擎徽标 + 状态点 + 滚动模型名 */}
         <header className="flex shrink-0 flex-col gap-2">
           <TrayHeader

@@ -3,7 +3,7 @@
 
 import type { ReactNode } from "react";
 
-import { cx } from "midou";
+import { cx, useTheme } from "midou-ui";
 
 import brandQwen from "../assets/brand-qwen.png";
 import { resolveFamily, type ModelFamilyId } from "../lib/modelFamily";
@@ -149,8 +149,9 @@ export function FamilyMark({
   className?: string;
   bare?: boolean;
 }) {
+  const { resolvedMode } = useTheme();
   const family = resolveFamily(id, hint, tags);
-  const color = `var(${family.colorVar})`;
+  const color = resolvedMode === "dark" ? family.dark : family.light;
   const brand = brandArt[family.id];
   return (
     <span

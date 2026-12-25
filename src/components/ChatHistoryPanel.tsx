@@ -26,11 +26,13 @@ import {
   MenuDivider,
   MenuItem,
   Modal,
+  Popover,
+  PulseDot,
   SearchInput,
   cx,
   toast,
   useOverlayEscape,
-} from "midou";
+} from "midou-ui";
 
 /// 对话历史面板：历史从侧边栏搬进对话页后，搜索、置顶、重命名、删除全部
 /// 收在这里。面板贴着窗口左缘滑入，宽度动画用页面级的弹簧曲线；它推动
@@ -182,7 +184,7 @@ export function ChatHistoryPanel({
   return (
     <aside
       className={cx(
-        "relative h-full shrink-0 overflow-hidden bg-[var(--sidebar)] transition-[width] duration-[260ms] ease-[var(--ease-spring)]",
+        "relative h-full shrink-0 overflow-hidden bg-canvas transition-[width] duration-[260ms] ease-[var(--ease-spring)]",
         open ? "w-[280px] border-r border-line" : "w-0",
       )}
     >
@@ -222,7 +224,7 @@ export function ChatHistoryPanel({
         </div>
 
         <div
-          className="sidebar-scroll-mask min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1"
+          className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1 [-webkit-mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)] [mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)]"
           onScroll={() => {
             if (menu) setMenu(null);
           }}
@@ -383,7 +385,7 @@ function ThreadRow({
         className={cx(
           "flex h-[31px] w-full items-center gap-1.5 rounded-[8px] pl-2.5 pr-2 text-left text-[12.5px] transition-colors duration-150 tactile",
           active
-            ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_0.5px_rgba(0,0,0,0.05)] dark:bg-raised/90 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+            ? "bg-surface font-medium text-ink shadow-[var(--shadow-control)] dark:bg-raised/90"
             : "font-normal text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] hover:text-ink",
         )}
       >
@@ -395,10 +397,9 @@ function ThreadRow({
         ) : null}
         <span className="truncate">{thread.title || "…"}</span>
         {streaming ? (
-          <span
-            className="breathing-dot h-[6px] w-[6px] shrink-0 rounded-full bg-accent"
-            title={t("chat.generating")}
-          />
+          <span className="inline-flex shrink-0" title={t("chat.generating")}>
+            <PulseDot color="var(--accent)" size={6} active />
+          </span>
         ) : null}
         <span
           className={cx(
@@ -440,13 +441,16 @@ function FloatingMenu({
   const clampedLeft = Math.min(Math.max(8, left), maxLeft);
   const maxTop = Math.max(8, window.innerHeight - 260);
   const clampedTop = Math.min(Math.max(8, top), maxTop);
+  // 定位与滚动由外层负责，进出场交给库 Popover 的弹簧动画。
   return createPortal(
     <div
       data-history-floating-menu
-      className="glass-panel animate-popover-in fixed z-[80] max-h-[250px] overflow-y-auto rounded-[12px] p-1"
+      className="fixed z-[80] max-h-[250px] overflow-y-auto"
       style={{ left: clampedLeft, top: clampedTop, width }}
     >
-      {children}
+      <Popover open className="w-full">
+        {children}
+      </Popover>
     </div>,
     document.body,
   );

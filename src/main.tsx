@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
+import "midou-ui/style.css";
 import App from "./App";
 import "./index.css";
 import "./i18n";

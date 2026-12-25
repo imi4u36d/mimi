@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
@@ -14,8 +15,10 @@ import {
   Segmented,
   Toolbar,
   cx,
+  easings,
+  springs,
   toast,
-} from "midou";
+} from "midou-ui";
 import { LocalImage } from "../components/LocalImage";
 import { api, errorMessage } from "../lib/api";
 import { shortModel } from "../lib/format";
@@ -154,7 +157,12 @@ export function GalleryPage() {
 
       <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-8 pt-4">
         {visible.length === 0 ? (
-          <div className="settings-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-card animate-fade-up">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={springs.gentle}
+            className="surface-card flex min-h-[calc(100vh-240px)] items-center justify-center rounded-card"
+          >
             <Empty
               icon={tab === "image" ? "image" : "film"}
               title={tab === "image" ? t("gallery.emptyImages") : t("gallery.emptyVideos")}
@@ -171,17 +179,23 @@ export function GalleryPage() {
                 </Button>
               }
             />
-          </div>
+          </motion.div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {visible.map((item, index) =>
               item.kind === "image" ? (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-card transition-transform duration-200 hover:scale-[1.01] tactile"
-                  style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: Math.min(index, 12) * 0.034,
+                    duration: 0.28,
+                    ease: easings.smooth,
+                  }}
+                  className="surface-card group relative aspect-square overflow-hidden rounded-card transition-transform duration-200 hover:scale-[1.01] tactile"
                 >
                   <LocalImage
                     path={item.path}
@@ -190,14 +204,20 @@ export function GalleryPage() {
                   <div className="absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3.5 pb-2.5 pt-8 text-left text-[11px] font-medium text-white backdrop-blur-[2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover:translate-y-0">
                     {item.model}
                   </div>
-                </button>
+                </motion.button>
               ) : (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  className="settings-card stagger-item group relative aspect-square overflow-hidden rounded-card !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
-                  style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: Math.min(index, 12) * 0.034,
+                    duration: 0.28,
+                    ease: easings.smooth,
+                  }}
+                  className="surface-card group relative aspect-square overflow-hidden rounded-card !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
                 >
                   <video
                     muted
@@ -219,7 +239,7 @@ export function GalleryPage() {
                   <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-6 text-left font-mono text-[9.5px] text-white">
                     {item.path.split("/").pop()}
                   </span>
-                </button>
+                </motion.button>
               ),
             )}
           </div>
@@ -256,7 +276,7 @@ export function GalleryPage() {
                 <LocalImage
                   key={active.id}
                   path={active.path}
-                  className="max-h-[62vh] w-full object-contain animate-fade-in"
+                  className="max-h-[62vh] w-full object-contain"
                 />
               )}
               {visible.length > 1 ? (

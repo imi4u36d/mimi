@@ -14,7 +14,7 @@ import {
   useOverlayEscape,
   usePresence,
   type IconName,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import { shortModel } from "../lib/format";
@@ -354,7 +354,7 @@ export function CommandPalette() {
     <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[14vh]">
       <div
         className={cx(
-          "glass-scrim-soft absolute inset-0",
+          "glass-scrim absolute inset-0",
           closing ? "animate-backdrop-out" : "animate-backdrop-in",
         )}
         onClick={closing ? undefined : () => setOpen(false)}
