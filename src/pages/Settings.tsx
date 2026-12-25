@@ -242,7 +242,7 @@ export function SettingsPage() {
         // 舞台底色与概览页同款；滚动可用但不显示滚动条（嵌入分区同样适用，
         // 窗口里不再出现第二条视觉边）。
         "bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_*]:[scrollbar-width:none] [&_*::-webkit-scrollbar]:hidden",
-        embedded ? "h-full min-h-0" : "h-full overflow-y-auto",
+        embedded ? "h-full min-h-0" : "h-full overflow-y-auto overflow-x-hidden",
       )}
     >
       <div

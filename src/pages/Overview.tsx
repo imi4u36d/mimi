@@ -1456,7 +1456,7 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
         <span className="truncate text-right">{t("overview.colTime")}</span>
       </div>
       <div
-        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-y-auto overscroll-contain"
+        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-y-auto overscroll-contain overflow-x-hidden"
       >
         {rows.map((row, index) => (
           <DoneRequestRow key={row.id} row={row} animate={index === 0} />

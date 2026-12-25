@@ -492,7 +492,7 @@ export function HubSheet({
                   {t("models.quantCount", { count: selectedRepo.variants.length })}
                 </span>
               </div>
-              <div className="max-h-[220px] space-y-1 overflow-y-auto pr-1">
+              <div className="max-h-[220px] space-y-1 overflow-y-auto overflow-x-hidden pr-1">
                 {selectedRepo.variants.map((row) => (
                   <button
                     key={row.id}
@@ -566,7 +566,7 @@ export function HubSheet({
                   {t("models.ngramProbeNote")}
                 </p>
               ) : null}
-              <div className="max-h-[160px] space-y-1 overflow-y-auto pr-1">
+              <div className="max-h-[160px] space-y-1 overflow-y-auto overflow-x-hidden pr-1">
                 {group.required && companionNeeded ? null : (
                   <button
                     type="button"
@@ -840,7 +840,7 @@ export function HubSheet({
           </div>
 
           {/* 高度固定：搜索在途、空结果与有结果共用同一尺寸，弹窗不再每次搜索跳高度。 */}
-          <div className="h-[52vh] overflow-y-auto rounded-[13px] border border-line bg-surface">
+          <div className="h-[52vh] overflow-y-auto overflow-x-hidden rounded-[13px] border border-line bg-surface">
             {loading ? (
               <div className="flex h-full items-center justify-center text-[12px] text-ink3">
                 <Spinner size={13} />
