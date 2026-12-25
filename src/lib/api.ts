@@ -61,6 +61,14 @@ export const api = {
   systemMemory: () =>
     call<{ usedBytes: number; totalBytes: number }>("system_memory_usage"),
 
+  systemMetrics: () =>
+    call<{
+      cpuUsage: number | null;
+      gpuUsage: number | null;
+      cpuTempC: number | null;
+      gpuTempC: number | null;
+    }>("system_metrics"),
+
   updateSettings: (settings: Settings) =>
     call<Settings>("update_settings", { settings }),
 

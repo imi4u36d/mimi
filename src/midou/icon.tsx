@@ -38,6 +38,7 @@ import {
   FunnelSimpleIcon,
   GaugeIcon,
   GearSixIcon,
+  GraphicsCardIcon,
   GlobeIcon,
   HeartIcon,
   ImageIcon,
@@ -130,6 +131,7 @@ export type IconName =
   | "compose"
   | "film"
   | "chip"
+  | "gpu"
   | "globe"
   | "terminal"
   | "book"
@@ -291,6 +293,7 @@ const iconMap: Record<IconName, ComponentType<PhosphorIconProps>> = {
   compose: NotePencilIcon,
   film: FilmStripIcon,
   chip: MemoryIcon,
+  gpu: GraphicsCardIcon,
   globe: GlobeIcon,
   terminal: TerminalWindowIcon,
   book: BookOpenTextIcon,

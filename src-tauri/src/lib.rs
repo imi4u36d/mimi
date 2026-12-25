@@ -19,6 +19,7 @@ mod paths;
 mod settings;
 mod sharing;
 mod state;
+mod sysmon;
 mod text_tools;
 mod tray;
 mod tts;
@@ -138,6 +139,7 @@ pub fn run() {
             commands::app_info,
             commands::hardware_info,
             commands::system_memory_usage,
+            commands::system_metrics,
             commands::update_settings,
             commands::hub_search,
             commands::hub_repo,
