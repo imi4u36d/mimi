@@ -1969,19 +1969,24 @@ fn ingest_throughput(
                     }
                     None => all_capped = false,
                 }
-                if row.get("phase").and_then(Value::as_str) == Some("decode") {
-                    // `current_decode_batch.tokens_per_second` is the last
-                    // completed step, not a rate over time: with speculative
-                    // decoding a step emits 1–16 tokens, so that field swings
-                    // between roughly 50 and 700 tok/s. Keep the counters and
-                    // difference them instead.
-                    if let (Some(id), Some(generated)) =
-                        (u64_at(row, &["id"]), u64_at(row, &["generated_tokens"]))
-                    {
-                        decode_rows.push((id, generated));
+                match row.get("phase").and_then(Value::as_str) {
+                    Some("decode") => {
+                        // `current_decode_batch.tokens_per_second` is the last
+                        // completed step, not a rate over time: with speculative
+                        // decoding a step emits 1–16 tokens, so that field swings
+                        // between roughly 50 and 700 tok/s. Keep the counters and
+                        // difference them instead.
+                        if let (Some(id), Some(generated)) =
+                            (u64_at(row, &["id"]), u64_at(row, &["generated_tokens"]))
+                        {
+                            decode_rows.push((id, generated));
+                        }
                     }
-                } else {
-                    has_prefill = true;
+                    // Queued and waiting_resources rows have not started their
+                    // prompt; only an actual prefill row may make the last
+                    // completed batch rate look live.
+                    Some("prefill") => has_prefill = true,
+                    _ => {}
                 }
             }
             let taken_at = now_seconds();
@@ -2779,6 +2784,37 @@ mod tests {
         assert_eq!(throughput.live_prefill_tps, None);
         // ...but the card keeps the engine's last measured prefill rate.
         assert_eq!(throughput.last_prefill_tps, Some(3199.4));
+    }
+
+    #[test]
+    fn splash_waiting_rows_do_not_make_the_last_prefill_rate_live() {
+        let status = json!({
+            "active_requests": [
+                { "id": 7, "phase": "decode", "prompt_tokens": 100,
+                  "prompt_processed": 100, "generated_tokens": 5, "max_new_tokens": 200 },
+                { "id": 8, "phase": "waiting_resources", "prompt_tokens": 98_100,
+                  "prompt_processed": 0, "generated_tokens": 0, "max_new_tokens": 256_000 }
+            ],
+            "metrics": {
+                "current_prefill_batch": { "tokens_per_second": 3606.66 },
+                "current_decode_batch": { "tokens_per_second": 400.0 },
+            },
+        });
+        let mut view = EngineRuntimeView::default();
+        ingest_throughput(
+            "splash",
+            "splash",
+            &mut view,
+            &status,
+            &DecodeRateTracker::default(),
+        );
+        let throughput = view.throughput.expect("splash throughput");
+        // The waiting row has not begun prefill, so the last completed batch
+        // rate must not carry the LIVE label.
+        assert_eq!(throughput.live_prefill_tps, None);
+        assert_eq!(throughput.last_prefill_tps, Some(3606.66));
+        // Its full prompt is still owed and counted as pending work.
+        assert_eq!(throughput.pending_prefill_tokens, 98_100);
     }
 
     #[test]

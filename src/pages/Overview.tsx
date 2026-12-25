@@ -25,6 +25,7 @@ import {
   springs,
   SwitcherList,
   toast,
+  type Tone,
 } from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import {
@@ -1144,7 +1145,7 @@ function LiveBadge(_props: { color: string }) {
 
 export type ActiveRow = {
   id: string;
-  phase: "prefill" | "decode";
+  phase: "prefill" | "decode" | "waiting";
   protocol: string;
   model: string;
   threadTitle: string | null;
@@ -1161,6 +1162,18 @@ export type ActiveRow = {
   tokens: number;
 };
 
+/// Splash's per-request phases include waiting states (queued,
+/// waiting_resources, waiting_prefix, waiting_mask) before or between work;
+/// those rows are not prefilling. Engines without per-request phases leave
+/// `enginePhase` null, and their rows keep the old prefill/decode split.
+function activeRowPhase(row: ActiveProgress): ActiveRow["phase"] {
+  if (row.firstTokenSeconds !== null || row.enginePhase === "decode")
+    return "decode";
+  if (row.enginePhase !== null && row.enginePhase !== "prefill")
+    return "waiting";
+  return "prefill";
+}
+
 export function buildActiveRows(
   active: ActiveProgress[],
   threads: ChatThread[],
@@ -1169,17 +1182,14 @@ export function buildActiveRows(
   elapsedDriftSeconds: number,
 ): ActiveRow[] {
   const decodeRows = active.filter(
-    (row) => row.firstTokenSeconds !== null || row.enginePhase === "decode",
+    (row) => activeRowPhase(row) === "decode",
   ).length;
 
   return active.map((row) => {
     const thread = row.threadId
       ? threads.find((item) => item.id === row.threadId)
       : null;
-    const phase: "prefill" | "decode" =
-      row.firstTokenSeconds !== null || row.enginePhase === "decode"
-        ? "decode"
-        : "prefill";
+    const phase = activeRowPhase(row);
     const total = row.promptTokens ?? 0;
     const processed = row.promptProcessed ?? null;
     const prefillShare =
@@ -1268,10 +1278,23 @@ function buildDoneRows(recent: RequestRecord[]): DoneRow[] {
 
 const phaseMeta: Record<
   ActiveRow["phase"],
-  { labelKey: string; color: string }
+  { labelKey: string; color: string; tone: Tone }
 > = {
-  prefill: { labelKey: "overview.phasePrefill", color: "var(--info)" },
-  decode: { labelKey: "overview.phaseDecode", color: "var(--good)" },
+  prefill: {
+    labelKey: "overview.phasePrefill",
+    color: "var(--info)",
+    tone: "info",
+  },
+  decode: {
+    labelKey: "overview.phaseDecode",
+    color: "var(--good)",
+    tone: "good",
+  },
+  waiting: {
+    labelKey: "overview.phaseWaiting",
+    color: "var(--ink3)",
+    tone: "neutral",
+  },
 };
 
 /// 协议来源色：openai 走 info（蓝）、anthropic/claude 走 warn（琥珀），
@@ -1293,13 +1316,31 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
   const { t } = useTranslation();
   const meta = phaseMeta[row.phase];
   const tint = dialectTint(row.protocol);
-  const rawSpeed = row.phase === "prefill" ? row.prefillTps : row.decodeTps;
+  const rawSpeed =
+    row.phase === "prefill"
+      ? row.prefillTps
+      : row.phase === "decode"
+        ? row.decodeTps
+        : null;
   const animatedSpeed = useAnimatedNumber(rawSpeed, 220);
   const speedText = animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—";
   const elapsedText = duration(row.elapsed);
 
   const progress =
-    row.phase === "prefill"
+    row.phase === "waiting"
+      ? {
+          left:
+            row.promptTokens !== null && row.promptTokens > 0
+              ? t("overview.waitingProgress", {
+                  tokens: tokens(row.promptTokens),
+                })
+              : t("overview.phaseWaiting"),
+          right: t("overview.phaseWaiting"),
+          share: null,
+          color: meta.color,
+          drifting: false,
+        }
+      : row.phase === "prefill"
       ? row.prefillShare !== null &&
         row.promptProcessed !== null &&
         row.promptTokens !== null
@@ -1343,16 +1384,18 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
           drifting: true,
         };
 
-  // 剩余列：预填给剩余时间、解码给首字时长；两者都没有时回落到
-  // 原右列的状态文案（等待首字 / 生成中），预填有份额但无剩余时给已耗时。
+  // 剩余列：预填给剩余时间、解码给首字时长；等待中的请求没有速率估算，
+  // 只显示已耗时；预填有份额但无剩余时也给已耗时。
   const remainingText =
-    row.phase === "prefill" && row.prefillRemaining !== null
-      ? t("overview.remaining", { time: duration(row.prefillRemaining) })
-      : row.phase === "decode" && row.firstTokenSeconds !== null
-        ? t("overview.firstToken", { time: duration(row.firstTokenSeconds) })
-        : progress.share === null
-          ? progress.right
-          : t("overview.elapsed", { time: elapsedText });
+    row.phase === "waiting"
+      ? t("overview.elapsed", { time: elapsedText })
+      : row.phase === "prefill" && row.prefillRemaining !== null
+        ? t("overview.remaining", { time: duration(row.prefillRemaining) })
+        : row.phase === "decode" && row.firstTokenSeconds !== null
+          ? t("overview.firstToken", { time: duration(row.firstTokenSeconds) })
+          : progress.share === null
+            ? progress.right
+            : t("overview.elapsed", { time: elapsedText });
 
   return (
     <div
@@ -1363,7 +1406,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
       <span className="flex items-center gap-1.5">
         <PulseDot color={meta.color} size={5} active />
         <Pill
-          tone={row.phase === "prefill" ? "info" : "good"}
+          tone={meta.tone}
           className="!h-[18px] !px-1.5 !text-[10px]"
         >
           {t(meta.labelKey)}

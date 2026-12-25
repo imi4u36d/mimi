@@ -725,18 +725,37 @@ function contiguousRateSeries(points: RateSample[]): number[] {
 
 function PanelSessionItem({ row }: { row: ActiveRow }) {
   const { t } = useTranslation();
-  const rawSpeed = row.phase === "prefill" ? row.prefillTps : row.decodeTps;
+  const rawSpeed =
+    row.phase === "prefill"
+      ? row.prefillTps
+      : row.phase === "decode"
+        ? row.decodeTps
+        : null;
   const animatedSpeed = useAnimatedNumber(rawSpeed, 220);
+  const phaseLabel =
+    row.phase === "waiting"
+      ? "overview.phaseWaiting"
+      : row.phase === "prefill"
+        ? "overview.phasePrefill"
+        : "overview.phaseDecode";
+  const metaLeft =
+    row.phase === "waiting"
+      ? row.promptTokens !== null && row.promptTokens > 0
+        ? t("overview.waitingProgress", { tokens: tokens(row.promptTokens) })
+        : t("overview.phaseWaiting")
+      : t("overview.generated", { tokens: tokens(row.tokens) });
   return (
     <TraySessionRow
-      phase={t(
-        row.phase === "prefill"
-          ? "overview.phasePrefill"
-          : "overview.phaseDecode",
-      )}
-      phaseTone={row.phase === "prefill" ? "info" : "good"}
+      phase={t(phaseLabel)}
+      phaseTone={
+        row.phase === "waiting"
+          ? "neutral"
+          : row.phase === "prefill"
+            ? "info"
+            : "good"
+      }
       model={displayModel(row.model)}
-      metaLeft={t("overview.generated", { tokens: tokens(row.tokens) })}
+      metaLeft={metaLeft}
       metaRight={animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—"}
       metaRightMuted={!animatedSpeed}
     />
