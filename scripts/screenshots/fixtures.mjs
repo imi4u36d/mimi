@@ -363,6 +363,23 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptEstimated: false,
       promptProcessed: 1024,
     },
+    {
+      // 第四条：面板活跃会话恰好撑满「4 行不滚动」的上限。
+      id: "req-8",
+      model: MODEL,
+      engine: "omlx",
+      protocol: "openai",
+      threadId: null,
+      startedAt: now - 25,
+      enginePhase: "decode",
+      tokens: 512,
+      elapsed: 25,
+      firstTokenSeconds: 0.61,
+      tps: 33.4,
+      promptTokens: 512,
+      promptEstimated: false,
+      promptProcessed: 512,
+    },
   ];
 
   // 最近 14 天的活跃日历数据。

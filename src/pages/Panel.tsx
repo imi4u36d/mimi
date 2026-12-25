@@ -501,7 +501,8 @@ export function PanelPage() {
       active={running}
       radius={16}
       className="flex min-h-0 flex-1 flex-col"
-      innerClassName="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-surface p-3 shadow-[var(--shadow-card)]"
+      // 面板内容高于窗口时整体滚动（极细滚动条），而不是裁掉底部。
+      innerClassName="tray-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-surface p-3 shadow-[var(--shadow-card)]"
     >
         {/* 顶部：引擎徽标 + 状态点 + 滚动模型名 */}
         <header className="flex shrink-0 flex-col gap-2">
@@ -674,10 +675,11 @@ export function PanelPage() {
           />
         </div>
 
-        {/* 活跃会话：填满剩余高度并启用内部细滚动条 */}
+        {/* 活跃会话：高度随会话数自然增长，最多 4 行不滚动
+            （4×56px 行高 + 3×6px 间距），超过才启用内部细滚动条。 */}
         <TraySessionList
-          fill
           maxVisible={Infinity}
+          maxHeight={4 * 56 + 3 * 6}
           title={t("overview.activeSessions")}
           countLabel={
             activeRows.length > 0
