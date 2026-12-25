@@ -37,14 +37,15 @@
 
 ### Overview and logs
 
-- Overview: active sessions and per-request progress, prefill and decode readouts with a 60-second curve, context and memory usage, an activity calendar and the local endpoint.
+- Overview: an active-sessions table (per-request progress, rate and remaining), prefill and decode readouts with a 60-second curve, context / memory / KV usage, system status (CPU and GPU usage and temperatures), seven-day activity and the local endpoint address.
 - Logs: filter by source and level, search, pause follow; engine stdout streams in live.
 
 ### Interaction
 
 - Command palette ⌘K; `⌘1` chat, `⌘2` overview, `⌘N` new chat, `⌘,` settings.
+- The menu bar icon opens an overview panel: rate curve, context / memory / KV tiles, active sessions and engine actions; a menu-bar-only mode and configurable menu-bar content (icon / speed / speed only).
 - Gallery, models, engines and logs are sections inside Settings.
-- Appearance follows system / light / dark; six accent colors plus the system picker.
+- Appearance follows system / light / dark; seven accent colors plus the system picker.
 
 ## Requirements
 
