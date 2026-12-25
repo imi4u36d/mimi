@@ -3,7 +3,7 @@
 
 /// 自定义品牌色的派生算法（WCAG 对比度校准）：与旧版 iconOrange/peach/...
 /// 固定色板共用同一套对比度目标，自定义 seed 的派生结果保持旧版观感。
-/// 预设强调色改由 midou 的 data-accent 预设管理，应用不再持有固定色板。
+/// 预设强调色改由 midou-ui 的 data-accent 预设管理，应用不再持有固定色板。
 
 interface RGB {
   r: number;
@@ -153,20 +153,7 @@ function derive(seedHex: number, dark: boolean) {
   const accent = dark
     ? fit(seed, 4.5, [surface, softBackground, softOnPanel], "lighten")
     : fit(seed, 4.5, [surface, softBackground, softOnPanel], "darken");
-  const fillHsb = rgbToHsb(fill);
-  const fillTopRgb = hsbToRgb({
-    h: fillHsb.h,
-    s: Math.max(0, fillHsb.s - 0.06),
-    b: Math.min(1, fillHsb.b + 0.08),
-  });
-  const fillBottomRgb = hsbToRgb({
-    h: fillHsb.h,
-    s: Math.min(1, fillHsb.s + 0.04),
-    b: Math.max(0, fillHsb.b - 0.07),
-  });
   const fillHex = rgbToHex(fill);
-  const fillTopHex = rgbToHex(fillTopRgb);
-  const fillBottomHex = rgbToHex(fillBottomRgb);
   const accentHex = rgbToHex(accent);
   const white = { r: 1, g: 1, b: 1 };
   const black = { r: 0, g: 0, b: 0 };
@@ -183,8 +170,6 @@ function derive(seedHex: number, dark: boolean) {
   return {
     accent: `#${accentHex.toString(16).padStart(6, "0")}`,
     fill: `#${fillHex.toString(16).padStart(6, "0")}`,
-    fillTop: `#${fillTopHex.toString(16).padStart(6, "0")}`,
-    fillBottom: `#${fillBottomHex.toString(16).padStart(6, "0")}`,
     soft: rgba(fillHex, softAlpha),
     line: rgba(accentHex, dark ? 0.38 : 0.32),
     glow: rgba(fillHex, dark ? 0.36 : 0.30),
@@ -193,16 +178,16 @@ function derive(seedHex: number, dark: boolean) {
   };
 }
 
-// ——— midou 主题接入 ———
+// ——— midou-ui 主题接入 ———
 //
-// midou 用 7 套 data-accent 预设（ember/cobalt/emerald/violet/rose/cyan/
+// midou-ui 用 7 套 data-accent 预设（ember/cobalt/emerald/violet/rose/cyan/
 // graphite）管理强调色；应用旧设置里持久化的是自己的预设 id。这里提供
-// 旧 id → midou AccentTheme 的映射，以及「自定义颜色」的覆盖通道：
-// midou 的派生色（soft/line/ring/glow）全部是 --accent / --accent-fill 的
+// 旧 id → midou-ui AccentTheme 的映射，以及「自定义颜色」的覆盖通道：
+// midou-ui 的派生色（soft/line/ring/glow）全部是 --accent / --accent-fill 的
 // color-mix，只要在根节点内联覆盖这两个变量（及前景色），整条派生链自动
 // 重算，自定义品牌色与预设走同一套机制。
 
-import type { AccentTheme } from "midou";
+import type { AccentTheme } from "midou-ui";
 
 const MIDOU_THEMES: readonly AccentTheme[] = [
   "ember",
@@ -214,7 +199,7 @@ const MIDOU_THEMES: readonly AccentTheme[] = [
   "graphite",
 ];
 
-/// 旧预设 id → midou 预设。iconOrange 与 peach 同属暖橙家族，合并到
+/// 旧预设 id → midou-ui 预设。iconOrange 与 peach 同属暖橙家族，合并到
 /// ember；teal 归冰青，indigo 归钴蓝，rose/violet 同名直映射。
 const LEGACY_ACCENT_MAP: Record<string, AccentTheme> = {
   iconOrange: "ember",
@@ -225,7 +210,7 @@ const LEGACY_ACCENT_MAP: Record<string, AccentTheme> = {
   violet: "violet",
 };
 
-/// 设置里的 accentPreset 解析为 midou AccentTheme；"custom"（自定义色）
+/// 设置里的 accentPreset 解析为 midou-ui AccentTheme；"custom"（自定义色）
 /// 与未知值返回 null，由调用方决定回落。
 export function toAccentTheme(preset: string): AccentTheme | null {
   if (preset === "custom") return null;
@@ -239,8 +224,6 @@ export function toAccentTheme(preset: string): AccentTheme | null {
 const CUSTOM_ACCENT_VARS = [
   "--accent",
   "--accent-fill",
-  "--accent-top",
-  "--accent-bot",
   "--on-accent",
   "--on-accent-fill",
 ] as const;
@@ -252,8 +235,6 @@ export function applyCustomAccent(seed: number, dark: boolean) {
   const style = document.documentElement.style;
   style.setProperty("--accent", palette.accent);
   style.setProperty("--accent-fill", palette.fill);
-  style.setProperty("--accent-top", palette.fillTop);
-  style.setProperty("--accent-bot", palette.fillBottom);
   style.setProperty("--on-accent", palette.onAccent);
   style.setProperty("--on-accent-fill", palette.onFill);
 }

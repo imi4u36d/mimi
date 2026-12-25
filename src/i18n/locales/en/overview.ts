@@ -60,6 +60,12 @@ export default {
   // Recent requests
   recentRequests: "Recent requests",
   recordCount: "{{count}} records",
+  colPhase: "Phase",
+  colProtocol: "Protocol",
+  colSession: "Session",
+  colProgress: "Progress",
+  colRate: "Rate",
+  colRemaining: "Remaining",
   colModel: "Model",
   colTtft: "TTFT",
   colDecode: "Decode",

@@ -2,13 +2,13 @@
 // Copyright (c) 2026 wangzhuo
 
 // 本地图片附件：Tauri asset 协议直读 + data URL 兜底。应用自有逻辑
-// （midou 不提供图片组件），从原 components/ui.tsx 拆出单独存放。
+// （midou-ui 不提供图片组件），从原 components/ui.tsx 拆出单独存放。
 
 import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
-import { cx, Icon } from "midou";
+import { cx, Icon } from "midou-ui";
 
 import { api } from "../lib/api";
 

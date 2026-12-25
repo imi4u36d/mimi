@@ -7,6 +7,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { motion } from "motion/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 
@@ -17,9 +18,10 @@ import {
   Reveal,
   Segmented,
   Spinner,
+  springs,
   toast,
   useTheme,
-} from "midou";
+} from "midou-ui";
 
 import { api, errorMessage } from "../lib/api";
 import { applyCustomAccent, clearCustomAccent } from "../lib/accent";
@@ -76,7 +78,7 @@ export function Topbar() {
     const target = event.target as HTMLElement | null;
     if (
       target?.closest(
-        'button, a, input, select, textarea, [role="button"], [role="tab"], .no-drag',
+        'button, a, input, select, textarea, [role="button"], [role="tab"]',
       )
     ) {
       return;
@@ -167,13 +169,14 @@ export function Topbar() {
       <header
         onMouseDown={handleHeaderMouseDown}
         className={cx(
-          "app-topbar flex h-[52px] shrink-0 items-center gap-3 pr-4",
+          // 库 Toolbar 的玻璃质感口径：canvas 80% + backdrop 模糊，描边 --line。
+          "flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--canvas)_80%,transparent)] pr-4 backdrop-blur-lg",
           // 非全屏时给红绿灯留出左上角；页名由各页自己画，顶栏不再重复。
           fullscreen ? "pl-6" : "pl-[84px]",
         )}
       >
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          <div className="topbar-cluster flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
+          <div className="flex h-[32px] shrink-0 items-center rounded-full p-[3px]">
             {/* 状态不再单独占一枚点：颜色信号并入右侧启停按钮的图标色
                 （见 StatusGlyph），簇里只剩读数与按钮。 */}
             <RateReadout tps={readoutTps} show={showRate} />
@@ -256,16 +259,20 @@ function RateReadout({ tps, show }: { tps: number | null; show: boolean }) {
         className="flex h-[26px] items-center gap-1.5 overflow-hidden whitespace-nowrap"
         title={t("common.decodeRate")}
       >
-        {/* 入场只播一次，不跟着每个数值走：读数每秒都在变，key 绑数值会让
-            它每次变化都从 opacity 0 淡入一遍，整块看起来一直在闪。 */}
-        <span
+        {/* 入场只播一次，不跟着每个数值走：key 绑显隐而不是数值，读数每秒
+            都在变也不会重新淡入，整块看起来不会一直在闪。 */}
+        <motion.span
+          key={show ? "on" : "off"}
+          initial={{ opacity: 0, y: 3, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={springs.snappy}
           className={cx(
             "num w-[39px] shrink-0 text-right text-[12.5px] font-semibold tabular-nums",
-            tps ? "animate-rate-in text-ink" : "text-ink3",
+            tps ? "text-ink" : "text-ink3",
           )}
         >
           {text}
-        </span>
+        </motion.span>
         <span className="text-[10.5px] text-ink3">tok/s</span>
       </div>
     </div>
@@ -440,7 +447,7 @@ export function FullscreenSync() {
 
 /// .dark / data-accent / .reduce-motion 由 MidouProvider 负责；这里只管
 /// 「自定义品牌色」的内联覆盖通道：选中自定义 seed 时按 seed 派生并覆盖
-/// 根节点的 accent 变量（midou 的派生色全部是 --accent / --accent-fill 的
+/// 根节点的 accent 变量（midou-ui 的派生色全部是 --accent / --accent-fill 的
 /// color-mix，整条派生链自动重算）；切回预设色时清掉覆盖。
 export function AccentSync() {
   const accentPreset = useApp(
@@ -462,10 +469,16 @@ export function BootScreen() {
   const { t } = useTranslation();
   const fatal = useApp((state) => state.fatal);
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-ink">
+    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-ink select-none antialiased">
       <Reveal>
         <div className="relative flex h-14 w-14 items-center justify-center">
-          <AppMark size={54} className="animate-float-slow relative" />
+          <motion.span
+            animate={{ y: [0, -4, 0] }}
+            transition={{ duration: 3.8, repeat: Infinity, ease: "easeInOut" }}
+            className="relative inline-flex"
+          >
+            <AppMark size={54} />
+          </motion.span>
         </div>
       </Reveal>
       {fatal ? (

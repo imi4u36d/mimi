@@ -15,7 +15,7 @@ import {
   useClickOutside,
   useOverlayEscape,
   type ReasoningOption,
-} from "midou";
+} from "midou-ui";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import { shortModel } from "../lib/format";
 import {
@@ -63,19 +63,8 @@ export function ModelThinkingPicker({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);
   const wasOpenRef = useRef(false);
-
-  // 关闭后把焦点还给触发按钮：Escape 与选中模型时 restoreFocusRef 为真；
-  // 点外部或跳去设置页交给目标控件接管焦点，不抢回来。
-  useEffect(() => {
-    if (wasOpenRef.current && !open && restoreFocusRef.current) {
-      triggerRef.current?.focus({ preventScroll: true });
-    }
-    if (!open) restoreFocusRef.current = false;
-    wasOpenRef.current = open;
-  }, [open]);
 
   const close = useCallback(
     (restoreFocus = false) => {
@@ -89,6 +78,17 @@ export function ModelThinkingPicker({
 
   const pickerRef = useClickOutside<HTMLDivElement>(closeByOutside);
   useOverlayEscape(open, closeByEscape);
+
+  // 关闭后把焦点还给触发按钮：Escape 与选中模型时 restoreFocusRef 为真；
+  // 点外部或跳去设置页交给目标控件接管焦点，不抢回来。库的 ModelTrigger
+  // 不转发 ref，触发按钮是容器里的第一个 button，直接查询。
+  useEffect(() => {
+    if (wasOpenRef.current && !open && restoreFocusRef.current) {
+      pickerRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    if (!open) restoreFocusRef.current = false;
+    wasOpenRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     if (open) setQuery("");
@@ -155,7 +155,6 @@ export function ModelThinkingPicker({
           badge={quantization ?? undefined}
           status={resolvedStatus}
           open={open}
-          triggerRef={triggerRef}
           maxWidth={200}
           onClick={() => onOpenChange(!open)}
         />

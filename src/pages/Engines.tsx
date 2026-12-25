@@ -21,7 +21,7 @@ import {
   cx,
   toast,
   useClickOutside,
-} from "midou";
+} from "midou-ui";
 import { EngineMark } from "../components/Brand";
 import { FamilyMark } from "../components/FamilyMark";
 import { api, errorMessage, on } from "../lib/api";
@@ -289,7 +289,7 @@ export function EnginesPage() {
       />
 
       <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-10 pt-4">
-        <section className="settings-card rounded-card px-5 py-1">
+        <section className="surface-card rounded-card px-5 py-1">
           <div>
             {engines.map((engine) => (
               <EngineRow

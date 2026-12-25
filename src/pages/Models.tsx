@@ -6,12 +6,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { motion } from "motion/react";
 import i18n from "../i18n";
 import { FamilyMark } from "../components/FamilyMark";
 import { HubSheet } from "../components/HubSheet";
@@ -39,8 +39,9 @@ import {
   Toolbar,
   copyText,
   cx,
+  easings,
   toast,
-} from "midou";
+} from "midou-ui";
 import { api, errorMessage } from "../lib/api";
 import { isSpeechModel } from "../lib/capabilities";
 import { bytes, displayModel, eta, relativeTime, shortModel } from "../lib/format";
@@ -391,7 +392,7 @@ export function ModelsPage() {
 
         {installed.length === 0 ? (
           <Empty
-            className="settings-card rounded-card px-5 py-10"
+            className="surface-card rounded-card px-5 py-10"
             icon="engines"
             title={t("models.noEnginesTitle")}
             detail={t("models.noEnginesDetail")}
@@ -402,7 +403,7 @@ export function ModelsPage() {
             }
           />
         ) : (
-          <section className="settings-card rounded-card px-5 py-4">
+          <section className="surface-card rounded-card px-5 py-4">
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-2">
               <SearchInput
@@ -617,7 +618,7 @@ export function ModelsPage() {
         </p>
         <div className="mt-2 space-y-1 rounded-lg bg-well px-2.5 py-2">
           <div className="font-mono text-[11px] text-ink">{deleteTarget?.model.id}</div>
-          <div className="selectable break-all font-mono text-[9.5px] text-ink3">
+          <div className="select-text break-all font-mono text-[9.5px] text-ink3">
             {deleteTarget?.model.path}
           </div>
         </div>
@@ -681,16 +682,18 @@ function ModelRowView({
   const capabilities = capabilityNames(model).filter((key) => key !== "models.capChat");
   const lastUsed = engine.lastModel === model.id;
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className={cx(
-        "stagger-item group relative flex w-full items-center gap-3 border-b border-line/65 px-2.5 py-2.5 text-left transition-colors duration-150 hover:bg-well/45",
-        open && "bg-well/60",
-        hidden && "opacity-50",
-      )}
-      style={{ "--stagger": Math.min(index, 10) } as CSSProperties}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: hidden ? 0.5 : 1, y: 0 }}
+      transition={{
+        delay: Math.min(index, 10) * 0.034,
+        duration: 0.28,
+        ease: easings.smooth,
+      }}
+      className="group relative flex w-full items-center gap-3 border-b border-line/65 px-2.5 py-2.5 text-left transition-colors duration-150 hover:bg-well/45"
     >
       {open ? (
         <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" />
@@ -751,7 +754,7 @@ function ModelRowView({
           className={cx("text-ink3 transition-transform duration-150", open && "text-ink2")}
         />
       </div>
-    </button>
+    </motion.button>
   );
 }
 
@@ -940,7 +943,7 @@ function ModelDetail({
         <dt className="text-ink3">{t("models.weightsLabel")}</dt>
         <dd className="text-ink2">{model.shared ? t("models.sharedCopy") : t("models.enginePrivate")}</dd>
         <dt className="text-ink3">{t("models.pathLabel")}</dt>
-        <dd className="selectable break-all font-mono text-[10px] leading-4 text-ink3">
+        <dd className="select-text break-all font-mono text-[10px] leading-4 text-ink3">
           {model.path}
         </dd>
       </dl>
@@ -1234,7 +1237,7 @@ function ModelSettingsModal({
     >
       <div className="space-y-3">
         <div className="rounded-[10px] bg-well px-3 py-2">
-          <div className="selectable break-all font-mono text-[11px] text-ink">
+          <div className="select-text break-all font-mono text-[11px] text-ink">
             {model?.id}
           </div>
         </div>
@@ -1829,7 +1832,7 @@ function DraftBindingModal({
       <div className="space-y-3">
         <div className="rounded-lg bg-well px-3 py-2">
           <div className="text-[10px] text-ink3">{t("models.mainModel")}</div>
-          <div className="mt-0.5 selectable break-all font-mono text-[11px] text-ink">
+          <div className="mt-0.5 select-text break-all font-mono text-[11px] text-ink">
             {target?.model.id}
           </div>
         </div>
@@ -1903,7 +1906,7 @@ function DraftBindingModal({
             <div className="rounded-[9px] border border-line px-3 py-3 text-[10.5px] leading-5 text-ink3">
               {options.note ?? t("models.draftNotBindable")}
               {options.automatic ? (
-                <div className="mt-2 selectable break-all rounded-md bg-well px-2 py-1.5 font-mono text-[9.5px] text-ink2">
+                <div className="mt-2 select-text break-all rounded-md bg-well px-2 py-1.5 font-mono text-[9.5px] text-ink2">
                   {t("models.autoPrefix", { path: options.automatic.path })}
                 </div>
               ) : null}
@@ -1947,7 +1950,7 @@ function DraftChoiceRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[11.5px] font-medium text-ink">{title}</span>
-        <span className="mt-0.5 block selectable break-all font-mono text-[9.5px] leading-4 text-ink3">
+        <span className="mt-0.5 block select-text break-all font-mono text-[9.5px] leading-4 text-ink3">
           {detail}
         </span>
       </span>
