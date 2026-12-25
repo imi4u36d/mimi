@@ -4,8 +4,6 @@ export default {
   // Hero / status
   noModelSelected: "No model selected",
   noEngineInstalled: "No engine installed",
-  statusRunning: "Running",
-  statusStopped: "Not started",
   uptime: "Running {{uptime}}",
   since: "Since {{date}}",
   engineStarting: "{{name}} is starting",
@@ -81,25 +79,11 @@ export default {
   summaryCopied: "Request summary copied",
   copySummaryHint: "Click to copy the request summary",
   // Local API / endpoint
-  localApi: "Local API",
-  snippets: "Snippets",
-  testRequest: "Send test request",
-  endpointNote: "One port serves both OpenAI and Anthropic protocols — no API key needed",
   endpointCopied: "Endpoint URL copied",
   copyEndpointHint: "Click to copy the endpoint URL",
-  gatewayOk: "Gateway available · {{count}} models ({{ms}} ms)",
-  gatewayFail: "Gateway test failed: {{error}}",
   // Weekly activity & environment
   weeklyActivity: "Activity, last 7 days",
   dayStats: "{{label}} · {{requests}} requests · {{tokens}} tok",
   weekTotal: "{{requests}} requests · {{tokens}} tok total",
-  runtimeEnv: "Runtime environment",
-  noEngineConfigured: "No engine configured",
-  hardware: "Hardware",
-  cpuMemory: "{{cores}} cores · {{memory}}",
-  // Snippets modal
-  snippetTitle: "Gateway snippets",
-  copy: "Copy",
-  anthropicNote: "Point Anthropic clients' Base URL at `{{base}}` and request `/v1/messages`; no API key needed.",
   // Sparkline hover tooltip
 };
