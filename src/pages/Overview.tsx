@@ -16,6 +16,7 @@ import {
   copyText,
   cx,
   Icon,
+  type IconName,
   IconButton,
   Magnetic,
   MiniRing,
@@ -99,6 +100,7 @@ export function OverviewPage() {
     usedBytes: number;
     totalBytes: number;
   } | null>(null);
+  const [systemMetrics, setSystemMetrics] = useState<SystemReadings | null>(null);
   const [filter, setFilter] = useState<RequestFilter>("all");
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelMenuAnchor, setModelMenuAnchor] = useState<{
@@ -197,6 +199,31 @@ export function OverviewPage() {
       try {
         const next = await api.systemMemory();
         if (alive) setSystemMemory(next);
+      } catch {
+        // 瞬时探测失败无害；保留上一份读数。
+      }
+    };
+    void tick();
+    if (!visible) {
+      return () => {
+        alive = false;
+      };
+    }
+    const timer = window.setInterval(tick, METRICS_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [visible]);
+
+  // 系统状态：CPU/GPU 占用与温度，与米器同一秒一拍；任一通道探测失败
+  // 保留上一份读数，读不到的瓦片显示「—」。
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const next = await api.systemMetrics();
+        if (alive) setSystemMetrics(next);
       } catch {
         // 瞬时探测失败无害；保留上一份读数。
       }
@@ -1079,13 +1106,13 @@ export function OverviewPage() {
             </section>
           </div>
 
-          {/* 右列：近 7 日活跃与运行环境 + 本机接口 */}
+          {/* 右列：系统状态 + 近 7 日活跃与本机接口（合并卡） */}
           <aside className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             <section
-              className="surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
+              className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
             >
-              <ActivityAndEnvCard
-                days={sevenDays}
+              <SystemStatusCard
+                metrics={systemMetrics}
                 engineName={engine?.name ?? null}
                 engineVersion={runtime?.version ?? null}
                 cpuCores={hardware.cpuCores}
@@ -1096,7 +1123,8 @@ export function OverviewPage() {
             <section
               className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-2"
             >
-              <EndpointSection
+              <ActivityAndEndpointsCard
+                days={sevenDays}
                 base={gatewayBase}
                 claude={gatewayClaude}
                 running={gateway.running}
@@ -1575,66 +1603,111 @@ function DoneRequestRow({
   );
 }
 
-/* ——— 本机接口 ——— */
+/* ——— 系统状态：CPU/GPU 占用与温度 ——— */
 
-function EndpointSection({
-  base,
-  claude,
-  running,
-  latencyMs,
-  testing,
-  onTest,
-  onSnippets,
+type SystemReadings = {
+  cpuUsage: number | null;
+  gpuUsage: number | null;
+  cpuTempC: number | null;
+  gpuTempC: number | null;
+};
+
+function SystemStatusCard({
+  metrics,
+  engineName,
+  engineVersion,
+  cpuCores,
+  totalMemory,
 }: {
-  base: string;
-  claude: string;
-  running: boolean;
-  latencyMs: number | null;
-  testing: boolean;
-  onTest?: () => void;
-  onSnippets: () => void;
+  metrics: SystemReadings | null;
+  engineName: string | null;
+  engineVersion: string | null;
+  cpuCores: number;
+  totalMemory: number;
 }) {
   const { t } = useTranslation();
+  const reading = (value: number | null) => (value === null ? "—" : `${Math.round(value)}`);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SectionTitle
-        title={t("overview.localApi")}
-        meta={
-          <span className="inline-flex items-center gap-1.5">
-            {running ? (
-              <PulseDot color="var(--good)" size={5} active />
-            ) : (
-              <span className="h-1.5 w-1.5 rounded-full bg-ink3/45" />
-            )}
-            <span>{running ? t("overview.statusRunning") : t("overview.statusStopped")}</span>
-            {latencyMs !== null ? (
-              <span className="num rounded-full bg-[color-mix(in_oklab,var(--good)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-good">
-                {latencyMs} ms
-              </span>
-            ) : null}
-          </span>
-        }
-        actions={
-          <>
-            <IconButton icon="terminal" label={t("overview.snippets")} onClick={onSnippets} />
-            {onTest ? (
-              <IconButton
-                icon="pulse"
-                label={t("overview.testRequest")}
-                loading={testing}
-                onClick={onTest}
-              />
-            ) : null}
-          </>
-        }
-      />
-      <div className="mt-2 flex flex-col gap-1.5">
-        <EndpointRow name="OpenAI" url={base} />
-        <EndpointRow name="Claude" url={claude} />
+      <SectionTitle title={t("overview.systemStatus")} />
+      <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
+        <StatusTile
+          icon="cpu"
+          label={t("overview.cpuUsage")}
+          value={reading(metrics?.cpuUsage ?? null)}
+          unit="%"
+        />
+        <StatusTile
+          icon="gauge"
+          label={t("overview.gpuUsage")}
+          value={reading(metrics?.gpuUsage ?? null)}
+          unit="%"
+        />
+        <StatusTile
+          icon="thermometer"
+          label={t("overview.cpuTemp")}
+          value={reading(metrics?.cpuTempC ?? null)}
+          unit="°C"
+        />
+        <StatusTile
+          icon="thermometer"
+          label={t("overview.gpuTemp")}
+          value={reading(metrics?.gpuTempC ?? null)}
+          unit="°C"
+        />
       </div>
-      <p className="[@media(max-height:760px)]:hidden mt-auto pt-2 text-[11px] leading-relaxed text-ink3">
-        {t("overview.endpointNote")}
-      </p>
+      <div className="[@media(max-height:760px)]:hidden mt-2.5 shrink-0 border-t border-line/70 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <span className="text-ink3">{t("overview.runtimeEnv")}</span>
+          <span className="num font-medium text-ink2">
+            {engineName
+              ? engineVersion
+                ? `${engineName} v${engineVersion}`
+                : engineName
+              : t("overview.noEngineConfigured")}
+          </span>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <span className="text-ink3">{t("overview.hardware")}</span>
+          <span className="num text-ink2">
+            {t("overview.cpuMemory", { cores: cpuCores, memory: gb(totalMemory) })}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatusTile({
+  icon,
+  label,
+  value,
+  unit,
+}: {
+  icon: IconName;
+  label: string;
+  value: string;
+  unit: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col justify-center gap-2 rounded-[11px] border border-line/60 bg-well/45 px-3 py-2.5 dark:bg-white/[0.025]">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Icon name={icon} size={12} className="shrink-0 text-ink3/80" />
+        <span className="truncate text-[11px] font-medium text-ink3">{label}</span>
+      </div>
+      <div className="flex items-baseline gap-1">
+        <span
+          className={cx(
+            "num text-[20px] leading-none font-semibold tracking-[-0.03em]",
+            value === "—" ? "text-ink3" : "text-ink",
+          )}
+        >
+          {value}
+        </span>
+        {value === "—" ? null : (
+          <span className="num text-[11px] font-medium text-ink3">{unit}</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -1679,20 +1752,26 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
   );
 }
 
-/* ——— 近 7 日活跃与运行环境 ——— */
+/* ——— 近 7 日活跃 + 本机接口（合并卡） ——— */
 
-function ActivityAndEnvCard({
+function ActivityAndEndpointsCard({
   days,
-  engineName,
-  engineVersion,
-  cpuCores,
-  totalMemory,
+  base,
+  claude,
+  running,
+  latencyMs,
+  testing,
+  onTest,
+  onSnippets,
 }: {
   days: DayActivityPoint[];
-  engineName: string | null;
-  engineVersion: string | null;
-  cpuCores: number;
-  totalMemory: number;
+  base: string;
+  claude: string;
+  running: boolean;
+  latencyMs: number | null;
+  testing: boolean;
+  onTest?: () => void;
+  onSnippets: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -1718,50 +1797,69 @@ function ActivityAndEnvCard({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <SectionTitle
-          title={t("overview.weeklyActivity")}
-          meta={
-            <span className="num">
-              {t("overview.weekTotal", {
-                requests: total7dRequests,
-                tokens: tokens(total7dTokens),
-              })}
-            </span>
-          }
-        />
+    <div className="flex h-full min-h-0 flex-col">
+      <SectionTitle
+        title={t("overview.weeklyActivity")}
+        meta={
+          <span className="num">
+            {t("overview.weekTotal", {
+              requests: total7dRequests,
+              tokens: tokens(total7dTokens),
+            })}
+          </span>
+        }
+      />
 
-        <div className="mt-2 flex min-h-[76px] flex-1 flex-col">
-          <BarChart
-            labels={chartLabels}
-            series={chartSeries}
-            showGrid={false}
-            showLegend={false}
-            height="auto"
-            formatValue={(v) => tokens(v)}
-          />
-        </div>
+      <div className="mt-2 flex min-h-[72px] flex-1 flex-col">
+        <BarChart
+          labels={chartLabels}
+          series={chartSeries}
+          showGrid={false}
+          showLegend={false}
+          height="auto"
+          formatValue={(v) => tokens(v)}
+        />
       </div>
 
-      <div className="[@media(max-height:760px)]:hidden shrink-0 border-t border-line/70 pt-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <span className="text-ink3">{t("overview.runtimeEnv")}</span>
-          <span className="num font-medium text-ink2">
-            {engineName
-              ? engineVersion
-                ? `${engineName} v${engineVersion}`
-                : engineName
-              : t("overview.noEngineConfigured")}
-          </span>
+      <div className="mt-2.5 flex shrink-0 flex-col border-t border-line/70 pt-2.5">
+        <SectionTitle
+          title={t("overview.localApi")}
+          meta={
+            <span className="inline-flex items-center gap-1.5">
+              {running ? (
+                <PulseDot color="var(--good)" size={5} active />
+              ) : (
+                <span className="h-1.5 w-1.5 rounded-full bg-ink3/45" />
+              )}
+              <span>{running ? t("overview.statusRunning") : t("overview.statusStopped")}</span>
+              {latencyMs !== null ? (
+                <span className="num rounded-full bg-[color-mix(in_oklab,var(--good)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-good">
+                  {latencyMs} ms
+                </span>
+              ) : null}
+            </span>
+          }
+          actions={
+            <>
+              <IconButton icon="terminal" label={t("overview.snippets")} onClick={onSnippets} />
+              {onTest ? (
+                <IconButton
+                  icon="pulse"
+                  label={t("overview.testRequest")}
+                  loading={testing}
+                  onClick={onTest}
+                />
+              ) : null}
+            </>
+          }
+        />
+        <div className="mt-2 flex flex-col gap-1.5">
+          <EndpointRow name="OpenAI" url={base} />
+          <EndpointRow name="Claude" url={claude} />
         </div>
-
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <span className="text-ink3">{t("overview.hardware")}</span>
-          <span className="num text-ink2">
-            {t("overview.cpuMemory", { cores: cpuCores, memory: gb(totalMemory) })}
-          </span>
-        </div>
+        <p className="[@media(max-height:760px)]:hidden pt-2 text-[11px] leading-relaxed text-ink3">
+          {t("overview.endpointNote")}
+        </p>
       </div>
     </div>
   );

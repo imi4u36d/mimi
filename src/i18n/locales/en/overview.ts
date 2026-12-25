@@ -30,6 +30,12 @@ export default {
   kvRecentAvg: "Last 20 requests avg",
   kvNoData: "No hit data yet",
   live: "Live",
+  // System status
+  systemStatus: "System status",
+  cpuUsage: "CPU usage",
+  gpuUsage: "GPU usage",
+  cpuTemp: "CPU temperature",
+  gpuTemp: "GPU temperature",
   // Active sessions
   activeSessions: "Active sessions",
   inProgress: "{{count}} in progress",

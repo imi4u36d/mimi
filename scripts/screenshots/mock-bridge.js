@@ -30,6 +30,13 @@
       const totalBytes = snapshot.hardware?.memoryBytes ?? 36 * 1024 * 1024 * 1024;
       return { usedBytes: Math.round(totalBytes * 0.62), totalBytes };
     },
+    // 概览「系统状态」卡：数值取自 M 系列真机探量的量级，固定不变保证截图可复现。
+    system_metrics: () => ({
+      cpuUsage: 23.4,
+      gpuUsage: 91.2,
+      cpuTempC: 74.6,
+      gpuTempC: 81.3,
+    }),
     logs: () => snapshot.logs ?? [],
     // 顶栏与窗口。
     fullscreen_mode: () => "none",

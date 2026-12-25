@@ -58,6 +58,15 @@ pub fn system_memory_usage() -> SystemMemoryUsage {
 }
 
 #[tauri::command]
+pub async fn system_metrics() -> crate::sysmon::SystemMetrics {
+    // IOKit / AppleSMC 都是同步阻塞调用，落到 blocking 线程池执行，
+    // 不占用 Tauri 的异步工作线程。
+    tauri::async_runtime::spawn_blocking(crate::sysmon::snapshot)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 pub fn update_settings(state: Shared<'_>, settings: Settings) -> Result<Settings, String> {
     let mut store = state.settings.write();
     let saved = store.update(settings)?;

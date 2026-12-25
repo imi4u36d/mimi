@@ -30,6 +30,12 @@ export default {
   kvRecentAvg: "近 20 次请求均值",
   kvNoData: "暂无命中数据",
   live: "实时",
+  // System status
+  systemStatus: "系统状态",
+  cpuUsage: "CPU 占用",
+  gpuUsage: "GPU 占用",
+  cpuTemp: "CPU 温度",
+  gpuTemp: "GPU 温度",
   // Active sessions
   activeSessions: "活跃会话",
   inProgress: "{{count}} 个进行中",
