@@ -10,7 +10,7 @@
 [![macOS 12+](https://img.shields.io/badge/macOS-12.0%2B-black?style=flat-square)](https://github.com/imi4u36d/mimi/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-![Mimi overview](https://flashxlab.com/assets/overview.webp?v=3.0.1)
+![Mimi overview](docs/assets/overview.webp)
 
 ## Features
 
@@ -37,14 +37,15 @@
 
 ### Overview and logs
 
-- Overview: active sessions and per-request progress, prefill and decode readouts with a 60-second curve, context and memory usage, an activity calendar and the local endpoint.
+- Overview: an active-sessions table (per-request progress, rate and remaining time), prefill and decode readouts with a 60-second curve, context / memory / KV usage, system status (CPU and GPU usage and temperatures), seven-day activity and the local endpoint address.
 - Logs: filter by source and level, search, pause follow; engine stdout streams in live.
 
 ### Interaction
 
 - Command palette ⌘K; `⌘1` chat, `⌘2` overview, `⌘N` new chat, `⌘,` settings.
+- The menu bar icon opens an overview panel: rate curve, context / memory / KV tiles, active sessions and engine actions; a menu-bar-only mode and configurable menu-bar content (icon only / icon + speed / speed only).
 - Gallery, models, engines and logs are sections inside Settings.
-- Appearance follows system / light / dark; six accent colors plus the system picker.
+- Appearance follows system / light / dark; seven accent colors plus the system picker.
 
 ## Requirements
 
