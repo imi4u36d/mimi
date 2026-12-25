@@ -155,7 +155,7 @@ export function GalleryPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-8 pt-4">
+      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-1 pb-8 pt-4">
         {visible.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 6 }}

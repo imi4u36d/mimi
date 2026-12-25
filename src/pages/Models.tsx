@@ -291,7 +291,7 @@ export function ModelsPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full overflow-y-auto overflow-x-hidden">
       <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
         <Toolbar
           left={
@@ -1885,7 +1885,7 @@ function DraftBindingModal({
                   <div className="mb-1.5 text-[10.5px] font-semibold text-ink">
                     {t("models.otherDraftHeads")}
                   </div>
-                  <div className="max-h-[220px] space-y-1 overflow-y-auto pr-1">
+                  <div className="max-h-[220px] space-y-1 overflow-y-auto overflow-x-hidden pr-1">
                     {options.options.map((option) => (
                       <DraftChoiceRow
                         key={option.id}

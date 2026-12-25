@@ -380,7 +380,7 @@ export function CommandPalette() {
           <Kbd>Esc</Kbd>
         </div>
 
-        <div ref={listRef} className="max-h-[410px] overflow-y-auto p-2">
+        <div ref={listRef} className="max-h-[410px] overflow-y-auto overflow-x-hidden p-2">
           {grouped.length === 0 ? (
             <div className="py-12 text-center text-[12.5px] text-ink3">
               {t("palette.noResults")}

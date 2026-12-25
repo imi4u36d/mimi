@@ -224,7 +224,7 @@ export function ChatHistoryPanel({
         </div>
 
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1 [-webkit-mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)] [mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)]"
+          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 pt-1 [-webkit-mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)] [mask-image:linear-gradient(to_bottom,transparent_0,#000_8px,#000_calc(100%_-_10px),transparent_100%)]"
           onScroll={() => {
             if (menu) setMenu(null);
           }}

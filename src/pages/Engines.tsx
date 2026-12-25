@@ -288,7 +288,7 @@ export function EnginesPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-10 pt-4">
+      <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-1 pb-10 pt-4">
         <section className="surface-card rounded-card px-5 py-1">
           <div>
             {engines.map((engine) => (
@@ -1238,7 +1238,7 @@ function PackSheet({
             <span className="text-[11px] font-medium text-ink2">{t("engines.installableVersions")}</span>
             <span className="num rounded-full bg-well px-1.5 py-px font-mono text-[9.5px] text-ink3">{t("engines.releaseCount", { count: releases.length })}</span>
           </div>
-          <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
+          <div className="max-h-[340px] space-y-1.5 overflow-y-auto overflow-x-hidden pr-1">
             {releases.length === 0 ? (
               <div className="rounded-[10px] border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-ink3">
                 {t("engines.noArchives")}

@@ -552,7 +552,7 @@ export function ChatPage() {
         className={cx(
           // 系统悬浮滚动条不占宽度，内容列与下方输入框天然共用同一条中线；
           // 关掉滚动锚定，贴底行为完全由 stickRef 手动管理。
-          "overflow-y-scroll [overflow-anchor:none]",
+          "overflow-y-scroll overflow-x-hidden [overflow-anchor:none]",
           isEmpty
             ? "flex flex-auto min-h-0 flex-col items-center justify-end pb-3"
             : "min-h-0 flex-1",
