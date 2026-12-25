@@ -297,9 +297,10 @@ export function ModelsPage() {
             内容列下约 405px）后 flex-wrap 折成两行，58px 高的分段控件溢出
             48px 定高顶栏——第二行压过分隔线贴到筛选卡上，与右侧动作纵向错开；
             右槽占着半宽却只装得下约 150px 内容，中间留出一大段空白。改用同款
-            视觉规格、按内容取宽的顶栏：左槽随分段取宽，右侧动作固定不缩；
+            视觉规格、按内容取宽的圆角卡片顶栏（surface-card rounded-card，与
+            引擎/画廊/日志三页顶栏同形态）：左槽随分段取宽，右侧动作固定不缩；
             窗口窄到放不下时整栏换行加高，不再溢出裁切。 */}
-        <header className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-surface px-4">
+        <header className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card surface-card px-4">
           <nav className="flex min-w-0 items-center">
             <Segmented
               value={scope}

@@ -141,6 +141,7 @@ export function LogsPage() {
   return (
     <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col px-1 pb-4 pt-0.5">
       <Toolbar
+        className="rounded-card surface-card"
         left={
           <>
             <Segmented

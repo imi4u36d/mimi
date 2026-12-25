@@ -117,6 +117,7 @@ export function GalleryPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar
+        className="mx-1 rounded-card surface-card"
         left={
           <Segmented
             size="sm"
