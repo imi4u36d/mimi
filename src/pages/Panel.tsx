@@ -455,7 +455,7 @@ export function PanelPage() {
 
   if (!snapshot) {
     return (
-      <div className="flex h-screen flex-col overflow-hidden p-[10px] text-ink select-none antialiased">
+      <div className="flex h-screen flex-col overflow-hidden p-2 text-ink select-none antialiased">
         <div className="surface-card flex flex-1 flex-col items-center justify-center gap-2 rounded-card px-4 text-[12px] text-ink3">
           {fatal ? (
             <p className="text-center leading-5 text-bad">{fatal}</p>
@@ -496,13 +496,14 @@ export function PanelPage() {
   const isPulsing = runtime?.state === "starting" || runtime?.state === "loading";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden p-[10px] text-ink select-none antialiased">
+    <div className="flex h-screen flex-col overflow-hidden p-2 text-ink select-none antialiased">
     <GlowFrame
       active={running}
       radius={16}
       className="flex min-h-0 flex-1 flex-col"
-      // 面板内容高于窗口时整体滚动（极细滚动条），而不是裁掉底部。
-      innerClassName="tray-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-surface p-3 shadow-[var(--shadow-card)]"
+      // 卡片固定为窗口高度、不滚动：会话列表之外的区块全部 shrink-0，
+      // 剩余高度全部让给活跃会话列表（列表内部滚动）。
+      innerClassName="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden bg-surface p-2.5 shadow-[var(--shadow-card)]"
     >
         {/* 顶部：引擎徽标 + 状态点 + 滚动模型名 */}
         <header className="flex shrink-0 flex-col gap-2">
@@ -526,7 +527,7 @@ export function PanelPage() {
             subtitle={model ? displayModel(model) : undefined}
           />
 
-          <TrayActionGrid cols={2} className="gap-1.5">
+          <TrayActionGrid cols={2} className="gap-1">
             <TrayActionButton
               icon="external"
               label={t("panel.showMain")}
@@ -569,7 +570,7 @@ export function PanelPage() {
         {/* 解码速率：独占一行，流体面积波 */}
         <TrayTrendCard
           compact
-          height={38}
+          height={28}
           icon="pulse"
           title={t("overview.decodeRate")}
           badge={decode.isLive ? t("overview.live") : undefined}
@@ -582,7 +583,7 @@ export function PanelPage() {
         />
 
         {/* 预填速率 / 上下文 / 内存 / KV 缓存：2×2 紧凑磁贴 */}
-        <div className="grid shrink-0 grid-cols-2 gap-1.5">
+        <div className="grid shrink-0 grid-cols-2 gap-1">
           <TrayMetricTile
             compact
             icon="bolt"
@@ -675,11 +676,11 @@ export function PanelPage() {
           />
         </div>
 
-        {/* 活跃会话：高度随会话数自然增长，最多 4 行不滚动
-            （4×56px 行高 + 3×6px 间距），超过才启用内部细滚动条。 */}
+        {/* 活跃会话：占满卡片剩余高度并内部滚动（卡片本身不滚动），
+            剩余高度保证至少完整一行。 */}
         <TraySessionList
+          fill
           maxVisible={Infinity}
-          maxHeight={4 * 56 + 3 * 6}
           title={t("overview.activeSessions")}
           countLabel={
             activeRows.length > 0
