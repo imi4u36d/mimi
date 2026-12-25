@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-25
+
+修复 3.1.0 的界面回归，并让对话拖入图片在打包应用里真正可用。
+
 ### 修复
 
 - **对话输入区拖入图片在打包应用里生效。** 之前只挂了 HTML5 `onDragEnter/onDragOver/onDrop`，但 Tauri 主窗口默认 `dragDropEnabled: true`，原生层接管 OS 文件拖放、WKWebView 收不到 HTML5 drop，打包后拖图完全不生效。现在主窗口设 `dragDropEnabled: false` 让 webview 自己的 HTML5 拖放生效；`onDrop` 对所有文件先 `preventDefault`（非图片文件拖入不再触发 webview 导航），整窗另加了文件拖放的 `dragover/drop` 拦截兜底。
