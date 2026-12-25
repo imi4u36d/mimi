@@ -246,6 +246,7 @@ mod macos {
                 if !props.is_null() {
                     present = true;
                     CFRelease(props);
+                    IOObjectRelease(service);
                     break;
                 }
                 IOObjectRelease(service);
