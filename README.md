@@ -10,7 +10,7 @@
 [![macOS 12+](https://img.shields.io/badge/macOS-12.0%2B-black?style=flat-square)](https://github.com/imi4u36d/mimi/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-![咪咪 概览](https://flashxlab.com/assets/overview.webp?v=3.0.1)
+![咪咪 概览](docs/assets/overview.webp)
 
 ## 能力
 
@@ -43,7 +43,7 @@
 ### 操作
 
 - 命令面板 ⌘K；`⌘1` 对话、`⌘2` 概览、`⌘N` 新对话、`⌘,` 设置。
-- 菜单栏图标点击展开概览面板：速率曲线、上下文 / 内存 / KV 读数、活跃会话与引擎操作；支持「仅菜单栏」模式，菜单栏内容可改为图标 / 速度 / 仅速度。
+- 菜单栏图标点击展开概览面板：速率曲线、上下文 / 内存 / KV 读数、活跃会话与引擎操作；支持「仅菜单栏」模式，菜单栏内容可改为仅图标 / 图标 + 速度 / 仅速度。
 - 画廊、模型、引擎与日志都是设置页里的分区。
 - 外观跟随系统 / 日间 / 夜间三档；七种主题色加系统取色器。
 
