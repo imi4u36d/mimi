@@ -427,6 +427,7 @@ export function OverviewPage() {
       ),
     [active, chat?.threads, prefill.value, decode.value, elapsedDriftSeconds],
   );
+  const queuedCount = activeRows.filter((row) => row.phase === "queued").length;
   const doneRows = useMemo(() => buildDoneRows(recent), [recent]);
   const filteredDone = useMemo(() => {
     const list =
@@ -997,6 +998,11 @@ export function OverviewPage() {
                     <span className="inline-flex items-center gap-1.5 text-good">
                       <PulseDot color="var(--good)" size={5} active />
                       <span className="num">{t("overview.inProgress", { count: activeRows.length })}</span>
+                      {queuedCount > 0 ? (
+                        <span className="num text-ink3">
+                          · {t("overview.queuedCount", { count: queuedCount })}
+                        </span>
+                      ) : null}
                     </span>
                   ) : (
                     <span>{running ? t("overview.standingBy") : t("overview.idle")}</span>
@@ -1142,9 +1148,33 @@ function LiveBadge(_props: { color: string }) {
 
 /* ——— 活跃会话与最近请求 ——— */
 
+/// Splash names every request it holds with a phase. `queued` / `waiting_prefix`
+/// wait to start, and a `waiting_resources` row with nothing processed waits
+/// for admission too — one with processed tokens is a mid-prefill memory
+/// suspension, which reads as prefill (buildActiveRows checks it first).
+/// Engines that do not name requests report no phase at all and keep the
+/// plain prefill label.
+const QUEUED_PHASES: Record<string, true> = {
+  queued: true,
+  waiting_resources: true,
+  waiting_prefix: true,
+};
+
+/// Splash's `waiting_mask` follows a fully processed prompt: the request
+/// waits for the decode mask its first token needs (constrained decoding),
+/// and upstream counts it with decode (`Engine::completedTokens`), never
+/// with the queue or the prefill. A first token always wins outright.
+function isDecodePhase(row: ActiveProgress): boolean {
+  return (
+    row.firstTokenSeconds !== null ||
+    row.enginePhase === "decode" ||
+    row.enginePhase === "waiting_mask"
+  );
+}
+
 export type ActiveRow = {
   id: string;
-  phase: "prefill" | "decode";
+  phase: "prefill" | "decode" | "queued";
   protocol: string;
   model: string;
   threadTitle: string | null;
@@ -1154,6 +1184,10 @@ export type ActiveRow = {
   promptEstimated: boolean;
   promptTokens: number | null;
   promptProcessed: number | null;
+  /// Prompt tokens still owed (total − processed): what a queued row must
+  /// fill before the engine starts it, what a suspended row has left.
+  /// Null when the total is unknown.
+  owedTokens: number | null;
   decodeTps: number | null;
   prefillTps: number | null;
   /// 预填充剩余秒数：剩余 token ÷ 预填速率，减去距上次上报的漂移时间。
@@ -1168,20 +1202,23 @@ export function buildActiveRows(
   liveDecodeTps: number | null,
   elapsedDriftSeconds: number,
 ): ActiveRow[] {
-  const decodeRows = active.filter(
-    (row) => row.firstTokenSeconds !== null || row.enginePhase === "decode",
-  ).length;
+  const decodeRows = active.filter(isDecodePhase).length;
 
   return active.map((row) => {
     const thread = row.threadId
       ? threads.find((item) => item.id === row.threadId)
       : null;
-    const phase: "prefill" | "decode" =
-      row.firstTokenSeconds !== null || row.enginePhase === "decode"
-        ? "decode"
-        : "prefill";
     const total = row.promptTokens ?? 0;
     const processed = row.promptProcessed ?? null;
+    // A queued row owes its whole prompt; a suspended one owes the remainder.
+    const owedTokens = total > 0 ? Math.max(0, total - (processed ?? 0)) : null;
+    const phase: ActiveRow["phase"] = isDecodePhase(row)
+      ? "decode"
+      : row.enginePhase === "waiting_resources" && (processed ?? 0) > 0
+        ? "prefill"
+        : row.enginePhase !== null && QUEUED_PHASES[row.enginePhase]
+          ? "queued"
+          : "prefill";
     const prefillShare =
       phase === "prefill" &&
       !row.promptEstimated &&
@@ -1225,6 +1262,7 @@ export function buildActiveRows(
       promptEstimated: row.promptEstimated,
       promptTokens: row.promptTokens,
       promptProcessed: processed,
+      owedTokens,
       decodeTps,
       prefillTps:
         phase === "prefill" && livePrefillTps !== null && livePrefillTps > 0
@@ -1268,10 +1306,23 @@ function buildDoneRows(recent: RequestRecord[]): DoneRow[] {
 
 const phaseMeta: Record<
   ActiveRow["phase"],
-  { labelKey: string; color: string }
+  { labelKey: string; color: string; tone: "info" | "good" | "neutral" }
 > = {
-  prefill: { labelKey: "overview.phasePrefill", color: "var(--info)" },
-  decode: { labelKey: "overview.phaseDecode", color: "var(--good)" },
+  prefill: {
+    labelKey: "overview.phasePrefill",
+    color: "var(--info)",
+    tone: "info",
+  },
+  decode: {
+    labelKey: "overview.phaseDecode",
+    color: "var(--good)",
+    tone: "good",
+  },
+  queued: {
+    labelKey: "overview.phaseQueued",
+    color: "var(--ink3)",
+    tone: "neutral",
+  },
 };
 
 /// 协议来源色：openai 走 info（蓝）、anthropic/claude 走 warn（琥珀），
@@ -1298,8 +1349,24 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
   const speedText = animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—";
   const elapsedText = duration(row.elapsed);
 
+  // A queued row is held by the engine but its prompt has not started: show
+  // what it owes and that it waits — never a prefill rate or a fake share.
+  const queuedProgress =
+    row.phase === "queued"
+      ? {
+          left:
+            row.owedTokens !== null && row.owedTokens > 0
+              ? t("overview.queuedOwed", { tokens: tokens(row.owedTokens) })
+              : t("overview.queuedWaiting"),
+          right: t("overview.queuedSlot"),
+          share: null,
+          color: "var(--ink3)",
+          drifting: true,
+        }
+      : null;
   const progress =
-    row.phase === "prefill"
+    queuedProgress ??
+    (row.phase === "prefill"
       ? row.prefillShare !== null &&
         row.promptProcessed !== null &&
         row.promptTokens !== null
@@ -1341,7 +1408,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
           share: null,
           color: "var(--good)",
           drifting: true,
-        };
+        });
 
   // 剩余列：预填给剩余时间、解码给首字时长；两者都没有时回落到
   // 原右列的状态文案（等待首字 / 生成中），预填有份额但无剩余时给已耗时。
@@ -1362,10 +1429,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
     >
       <span className="flex items-center gap-1.5">
         <PulseDot color={meta.color} size={5} active />
-        <Pill
-          tone={row.phase === "prefill" ? "info" : "good"}
-          className="!h-[18px] !px-1.5 !text-[10px]"
-        >
+        <Pill tone={meta.tone} className="!h-[18px] !px-1.5 !text-[10px]">
           {t(meta.labelKey)}
         </Pill>
       </span>

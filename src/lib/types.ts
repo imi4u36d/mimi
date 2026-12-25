@@ -520,6 +520,9 @@ export interface ActiveProgress {
   /// The conversation this request belongs to, when it came from one.
   threadId: string | null;
   startedAt: number;
+  /// Phase the engine reports for this request. Splash names every request it
+  /// holds: `queued`, `waiting_resources`, `waiting_prefix`, `prefill`,
+  /// `decode`, `waiting_mask`. Null when the engine does not list requests.
   enginePhase: string | null;
   tokens: number;
   elapsed: number;

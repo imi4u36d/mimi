@@ -310,9 +310,15 @@ pub fn render(snapshot: &Snapshot, width: usize, height: usize, now: f64) -> Vec
     lines.push(String::new());
 
     // Active requests.
+    let queued = active.iter().filter(|row| is_queued(row)).count();
     lines.push(format!(
-        "{BOLD}进行中{RESET} {DIM}({}){RESET}",
-        active.len()
+        "{BOLD}进行中{RESET} {DIM}({}){RESET}{}",
+        active.len(),
+        if queued > 0 {
+            format!(" {DIM}· {queued} 排队{RESET}")
+        } else {
+            String::new()
+        }
     ));
     if active.is_empty() {
         lines.push(format!("{DIM}  当前没有请求{RESET}"));
@@ -416,27 +422,59 @@ fn pick_engine(status: Option<&Value>) -> Option<&Value> {
         .or_else(|| rows.first())
 }
 
-fn is_prefill(row: &Value) -> bool {
-    if row
-        .get("firstTokenSeconds")
+/// Splash's `waiting_mask` follows a fully processed prompt: the request waits
+/// for the decode mask its first token needs (constrained decoding), and
+/// upstream counts it with decode, never with the queue or the prefill. A
+/// first token always wins outright.
+fn is_decode(row: &Value) -> bool {
+    row.get("firstTokenSeconds")
         .is_some_and(|value| !value.is_null())
-    {
+        || matches!(
+            row.get("enginePhase").and_then(Value::as_str),
+            Some("decode") | Some("waiting_mask")
+        )
+}
+
+/// `queued` / `waiting_prefix` wait to start. `waiting_resources` is only
+/// "not started" while nothing is processed — with a processed prefix it is a
+/// mid-prefill memory suspension, which reads as prefill.
+fn is_queued(row: &Value) -> bool {
+    if is_decode(row) {
         return false;
     }
     match row.get("enginePhase").and_then(Value::as_str) {
-        Some("decode") => false,
-        Some("prefill") => true,
-        _ => row.get("firstTokenSeconds").is_none_or(Value::is_null),
+        Some("queued") | Some("waiting_prefix") => true,
+        Some("waiting_resources") => number(row, "promptProcessed").unwrap_or(0.0) <= 0.0,
+        _ => false,
     }
 }
 
+fn is_prefill(row: &Value) -> bool {
+    !is_decode(row) && !is_queued(row)
+}
+
 fn active_line(row: &Value) -> String {
+    let queued = is_queued(row);
     let prefill = is_prefill(row);
-    let phase = if prefill { "预填充" } else { "解码" };
+    let phase = if queued {
+        "排队"
+    } else if prefill {
+        "预填充"
+    } else {
+        "解码"
+    };
     let model = text(row, "model").map(short_model).unwrap_or_default();
     let tps = number(row, "tps");
     let elapsed = number(row, "elapsed").unwrap_or(0.0);
-    let counts = if prefill {
+    let counts = if queued {
+        let total = number(row, "promptTokens").unwrap_or(0.0);
+        if total > 0.0 {
+            let processed = number(row, "promptProcessed").unwrap_or(0.0);
+            format!("待填 {}", tokens((total - processed).max(0.0)))
+        } else {
+            "等待调度".to_string()
+        }
+    } else if prefill {
         format!(
             "{}/{}",
             tokens(number(row, "promptProcessed").unwrap_or(0.0)),
@@ -447,7 +485,13 @@ fn active_line(row: &Value) -> String {
     };
     format!(
         "  {accent}{phase}{RESET}  {INK}{model}{RESET}  {DIM}{counts}{RESET}  {ACCENT}{rate}{RESET} {DIM}tok/s{RESET}  {DIM}{elapsed}{RESET}",
-        accent = if prefill { WARN } else { GOOD },
+        accent = if queued {
+            DIM
+        } else if prefill {
+            WARN
+        } else {
+            GOOD
+        },
         model = truncate(&model, 30),
         rate = rate(tps),
         elapsed = duration(elapsed),
@@ -705,5 +749,67 @@ mod tests {
         let lines = render(&snapshot, 100, 20, 0.0);
         assert!(lines.join("\n").contains("无法连接 MIMI"));
         assert_eq!(lines.len(), 20);
+    }
+
+    fn phase_row(
+        phase: Option<&str>,
+        first_token: Option<f64>,
+        processed: f64,
+        total: f64,
+    ) -> Value {
+        json!({
+            "model": "Qwen3-4B", "tokens": 0, "elapsed": 5.0, "tps": null,
+            "firstTokenSeconds": first_token, "enginePhase": phase,
+            "promptTokens": total, "promptProcessed": processed,
+        })
+    }
+
+    #[test]
+    fn splash_phases_split_into_queued_prefill_and_decode() {
+        // The not-started family queues: nothing processed, no first token.
+        for phase in ["queued", "waiting_prefix"] {
+            let row = phase_row(Some(phase), None, 0.0, 10_028.0);
+            assert!(is_queued(&row), "{phase} should queue");
+            assert!(!is_prefill(&row), "{phase} should not read as prefill");
+        }
+        // waiting_resources with nothing processed still waits to start...
+        let row = phase_row(Some("waiting_resources"), None, 0.0, 10_028.0);
+        assert!(is_queued(&row));
+        // ...but a suspension partway through prefill reads as prefill.
+        let row = phase_row(Some("waiting_resources"), None, 6_144.0, 10_028.0);
+        assert!(!is_queued(&row));
+        assert!(is_prefill(&row));
+        // waiting_mask is the post-prefill mask wait: decode, never queued.
+        let row = phase_row(Some("waiting_mask"), None, 10_028.0, 10_028.0);
+        assert!(!is_queued(&row));
+        assert!(!is_prefill(&row));
+        // A first token always wins: decode even if the phase lags.
+        let row = phase_row(Some("queued"), Some(0.4), 0.0, 10_028.0);
+        assert!(is_decode(&row));
+        assert!(!is_queued(&row));
+        assert!(!is_prefill(&row));
+        // Engines that report no phase keep the prefill fallback.
+        let row = phase_row(None, None, 0.0, 0.0);
+        assert!(is_prefill(&row));
+    }
+
+    #[test]
+    fn active_lines_name_the_phase_and_the_owed_prompt() {
+        let queued = active_line(&phase_row(Some("queued"), None, 0.0, 10_028.0));
+        assert!(queued.contains("排队"), "{queued}");
+        assert!(queued.contains("待填 10.0K"), "{queued}");
+        // A suspended row reads as prefill with its processed share.
+        let suspended = active_line(&phase_row(
+            Some("waiting_resources"),
+            None,
+            6_144.0,
+            10_028.0,
+        ));
+        assert!(suspended.contains("预填充"), "{suspended}");
+        assert!(suspended.contains("6.1K/10.0K"), "{suspended}");
+        // The post-prefill mask wait reads as decode, never as 待填.
+        let masked = active_line(&phase_row(Some("waiting_mask"), None, 10_028.0, 10_028.0));
+        assert!(masked.contains("解码"), "{masked}");
+        assert!(!masked.contains("待填"), "{masked}");
     }
 }

@@ -684,7 +684,9 @@ export function PanelPage() {
           title={t("overview.activeSessions")}
           countLabel={
             activeRows.length > 0
-              ? t("overview.inProgress", { count: activeRows.length })
+              ? activeRows.some((row) => row.phase === "queued")
+                ? `${t("overview.inProgress", { count: activeRows.length })} · ${t("overview.queuedCount", { count: activeRows.filter((row) => row.phase === "queued").length })}`
+                : t("overview.inProgress", { count: activeRows.length })
               : undefined
           }
           statusRight={
@@ -727,16 +729,30 @@ function PanelSessionItem({ row }: { row: ActiveRow }) {
   const { t } = useTranslation();
   const rawSpeed = row.phase === "prefill" ? row.prefillTps : row.decodeTps;
   const animatedSpeed = useAnimatedNumber(rawSpeed, 220);
+  const phaseKey =
+    row.phase === "prefill"
+      ? "overview.phasePrefill"
+      : row.phase === "decode"
+        ? "overview.phaseDecode"
+        : "overview.phaseQueued";
+  // A queued row has generated nothing yet; its owed prompt is the useful
+  // meta until the engine starts it.
+  const metaLeft =
+    row.phase === "queued" && row.owedTokens !== null && row.owedTokens > 0
+      ? t("overview.queuedOwed", { tokens: tokens(row.owedTokens) })
+      : t("overview.generated", { tokens: tokens(row.tokens) });
   return (
     <TraySessionRow
-      phase={t(
+      phase={t(phaseKey)}
+      phaseTone={
         row.phase === "prefill"
-          ? "overview.phasePrefill"
-          : "overview.phaseDecode",
-      )}
-      phaseTone={row.phase === "prefill" ? "info" : "good"}
+          ? "info"
+          : row.phase === "decode"
+            ? "good"
+            : "neutral"
+      }
       model={displayModel(row.model)}
-      metaLeft={t("overview.generated", { tokens: tokens(row.tokens) })}
+      metaLeft={metaLeft}
       metaRight={animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—"}
       metaRightMuted={!animatedSpeed}
     />
