@@ -12,15 +12,12 @@ import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
   BarChart,
   Button,
-  CopyButton,
   copyText,
   cx,
   Icon,
   type IconName,
-  IconButton,
   Magnetic,
   MiniRing,
-  Modal,
   Pill,
   PulseDot,
   Segmented,
@@ -108,9 +105,6 @@ export function OverviewPage() {
     right: number;
   } | null>(null);
   const [powerBusy, setPowerBusy] = useState(false);
-  const [snippetsOpen, setSnippetsOpen] = useState(false);
-  const [gatewayLatencyMs, setGatewayLatencyMs] = useState<number | null>(null);
-  const [testingGateway, setTestingGateway] = useState(false);
   const modelButtonRef = useRef<HTMLDivElement>(null);
   const modelMenuRef = useRef<HTMLDivElement>(null);
 
@@ -509,25 +503,6 @@ export function OverviewPage() {
       toast.error(errorMessage(error));
     } finally {
       setPowerBusy(false);
-    }
-  };
-
-  const testGateway = async () => {
-    setTestingGateway(true);
-    const started = performance.now();
-    try {
-      const base = gatewayBase.replace(/\/v1\/?$/, "");
-      const response = await fetch(`${base}/v1/models`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = (await response.json()) as { data?: unknown[] };
-      const elapsed = Math.max(1, Math.round(performance.now() - started));
-      setGatewayLatencyMs(elapsed);
-      toast.success(t("overview.gatewayOk", { count: payload.data?.length ?? 0, ms: elapsed }));
-    } catch (error) {
-      setGatewayLatencyMs(null);
-      toast.error(t("overview.gatewayFail", { error: errorMessage(error) }));
-    } finally {
-      setTestingGateway(false);
     }
   };
 
@@ -1106,45 +1081,26 @@ export function OverviewPage() {
             </section>
           </div>
 
-          {/* 右列：系统状态 + 近 7 日活跃与本机接口（合并卡） */}
+          {/* 右列：系统状态 + 近 7 日活跃 */}
           <aside className="flex min-h-0 min-w-0 flex-col gap-3 lg:contents">
             <section
               className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-1"
             >
               <SystemStatusCard
                 metrics={systemMetrics}
-                engineName={engine?.name ?? null}
-                engineVersion={runtime?.version ?? null}
-                cpuCores={hardware.cpuCores}
-                totalMemory={hardware.memoryBytes}
+                base={gatewayBase}
+                claude={gatewayClaude}
               />
             </section>
 
             <section
               className="surface-card flex min-h-0 flex-col overflow-hidden rounded-card px-4 py-3 lg:col-start-2 lg:row-start-2"
             >
-              <ActivityAndEndpointsCard
-                days={sevenDays}
-                base={gatewayBase}
-                claude={gatewayClaude}
-                running={gateway.running}
-                latencyMs={gatewayLatencyMs}
-                testing={testingGateway}
-                onTest={gateway.running ? () => void testGateway() : undefined}
-                onSnippets={() => setSnippetsOpen(true)}
-              />
+              <WeeklyActivityCard days={sevenDays} />
             </section>
           </aside>
         </div>
       </div>
-
-      <SnippetModal
-        open={snippetsOpen}
-        onClose={() => setSnippetsOpen(false)}
-        base={gatewayBase}
-        claude={gatewayClaude}
-        model={model ?? "model"}
-      />
     </div>
   );
 }
@@ -1614,16 +1570,12 @@ type SystemReadings = {
 
 function SystemStatusCard({
   metrics,
-  engineName,
-  engineVersion,
-  cpuCores,
-  totalMemory,
+  base,
+  claude,
 }: {
   metrics: SystemReadings | null;
-  engineName: string | null;
-  engineVersion: string | null;
-  cpuCores: number;
-  totalMemory: number;
+  base: string;
+  claude: string;
 }) {
   const { t } = useTranslation();
   const reading = (value: number | null) => (value === null ? "—" : `${Math.round(value)}`);
@@ -1656,22 +1608,10 @@ function SystemStatusCard({
           unit="°C"
         />
       </div>
-      <div className="[@media(max-height:760px)]:hidden mt-2.5 shrink-0 border-t border-line/70 pt-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <span className="text-ink3">{t("overview.runtimeEnv")}</span>
-          <span className="num font-medium text-ink2">
-            {engineName
-              ? engineVersion
-                ? `${engineName} v${engineVersion}`
-                : engineName
-              : t("overview.noEngineConfigured")}
-          </span>
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <span className="text-ink3">{t("overview.hardware")}</span>
-          <span className="num text-ink2">
-            {t("overview.cpuMemory", { cores: cpuCores, memory: gb(totalMemory) })}
-          </span>
+      <div className="[@media(max-height:760px)]:hidden mt-2.5 shrink-0 border-t border-line/70 pt-2">
+        <div className="flex flex-col gap-0.5">
+          <EndpointRow name="OpenAI" url={base} />
+          <EndpointRow name="Claude" url={claude} />
         </div>
       </div>
     </div>
@@ -1727,24 +1667,20 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
           }
         });
       }}
-      className="group flex w-full items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/45 px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-well/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] tactile"
+      className="group flex w-full items-center justify-between gap-2 rounded-[6px] px-1.5 py-1 text-left transition-colors hover:bg-well/70 dark:hover:bg-white/[0.05]"
       title={t("overview.copyEndpointHint")}
     >
-      <span className="inline-flex h-[20px] min-w-[54px] shrink-0 items-center justify-center rounded-[5px] bg-surface px-1.5 text-[11px] font-semibold text-ink2 shadow-[var(--shadow-control)] dark:bg-raised dark:shadow-none">
-        {name}
-      </span>
-      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink">
-        {url}
-      </span>
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-ink3 transition-colors group-hover:text-ink">
+      <span className="shrink-0 text-[11.5px] text-ink3">{name}</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate font-mono text-[11px] text-ink2">{url}</span>
         <Icon
           name={copied ? "check" : "copy"}
-          size={11.5}
+          size={11}
           className={cx(
-            "transition-opacity",
+            "shrink-0 transition-opacity",
             copied
               ? "text-good opacity-100"
-              : "opacity-60 group-hover:opacity-100",
+              : "text-ink3 opacity-0 group-hover:opacity-100",
           )}
         />
       </span>
@@ -1752,27 +1688,9 @@ function EndpointRow({ name, url }: { name: string; url: string }) {
   );
 }
 
-/* ——— 近 7 日活跃 + 本机接口（合并卡） ——— */
+/* ——— 近 7 日活跃 ——— */
 
-function ActivityAndEndpointsCard({
-  days,
-  base,
-  claude,
-  running,
-  latencyMs,
-  testing,
-  onTest,
-  onSnippets,
-}: {
-  days: DayActivityPoint[];
-  base: string;
-  claude: string;
-  running: boolean;
-  latencyMs: number | null;
-  testing: boolean;
-  onTest?: () => void;
-  onSnippets: () => void;
-}) {
+function WeeklyActivityCard({ days }: { days: DayActivityPoint[] }) {
   const { t } = useTranslation();
 
   const total7dRequests = useMemo(
@@ -1820,126 +1738,6 @@ function ActivityAndEndpointsCard({
           formatValue={(v) => tokens(v)}
         />
       </div>
-
-      <div className="mt-2.5 flex shrink-0 flex-col border-t border-line/70 pt-2.5">
-        <SectionTitle
-          title={t("overview.localApi")}
-          meta={
-            <span className="inline-flex items-center gap-1.5">
-              {running ? (
-                <PulseDot color="var(--good)" size={5} active />
-              ) : (
-                <span className="h-1.5 w-1.5 rounded-full bg-ink3/45" />
-              )}
-              <span>{running ? t("overview.statusRunning") : t("overview.statusStopped")}</span>
-              {latencyMs !== null ? (
-                <span className="num rounded-full bg-[color-mix(in_oklab,var(--good)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-good">
-                  {latencyMs} ms
-                </span>
-              ) : null}
-            </span>
-          }
-          actions={
-            <>
-              <IconButton icon="terminal" label={t("overview.snippets")} onClick={onSnippets} />
-              {onTest ? (
-                <IconButton
-                  icon="pulse"
-                  label={t("overview.testRequest")}
-                  loading={testing}
-                  onClick={onTest}
-                />
-              ) : null}
-            </>
-          }
-        />
-        <div className="mt-2 flex flex-col gap-1.5">
-          <EndpointRow name="OpenAI" url={base} />
-          <EndpointRow name="Claude" url={claude} />
-        </div>
-        <p className="[@media(max-height:760px)]:hidden pt-2 text-[11px] leading-relaxed text-ink3">
-          {t("overview.endpointNote")}
-        </p>
-      </div>
     </div>
-  );
-}
-
-function SnippetModal({
-  open,
-  onClose,
-  base,
-  claude,
-  model,
-}: {
-  open: boolean;
-  onClose: () => void;
-  base: string;
-  claude: string;
-  model: string;
-}) {
-  const { t } = useTranslation();
-  const [tab, setTab] = useState<"curl" | "python" | "claude">("curl");
-  const curl = `curl ${base}/chat/completions \\
-  -H 'Content-Type: application/json' \\
-  -d '{
-    "model": "${model}",
-    "messages": [{"role": "user", "content": "你好"}],
-    "stream": true
-  }'`;
-  const python = `from openai import OpenAI
-
-client = OpenAI(base_url="${base}", api_key="local")
-stream = client.chat.completions.create(
-    model="${model}",
-    messages=[{"role": "user", "content": "你好"}],
-    stream=True,
-)
-for chunk in stream:
-    print(chunk.choices[0].delta.content or "", end="", flush=True)`;
-  const claudeCode = `export ANTHROPIC_BASE_URL="${claude}"
-export ANTHROPIC_API_KEY="local"
-claude --model "${model}"`;
-  const code = tab === "curl" ? curl : tab === "python" ? python : claudeCode;
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t("overview.snippetTitle")}
-      width={640}
-      closeLabel={t("common.close")}
-    >
-      <div className="space-y-3">
-        <Segmented
-          size="sm"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "curl", label: "curl" },
-            { value: "python", label: "Python · OpenAI SDK" },
-            { value: "claude", label: "Claude Code" },
-          ]}
-        />
-        <div className="relative overflow-hidden rounded-[11px] border border-line bg-well">
-          <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
-            <span className="font-mono text-[10px] text-ink3">
-              {tab === "python" ? "python" : "shell"}
-            </span>
-            <CopyButton
-              text={code}
-              label={t("overview.copy")}
-              copiedLabel={t("common.copied")}
-              size="sm"
-            />
-          </div>
-          <pre className="select-text max-h-[320px] overflow-auto p-3 font-mono text-[11px] leading-5 text-ink">
-            {code}
-          </pre>
-        </div>
-        <p className="text-[10.5px] leading-4 text-ink3">
-          {t("overview.anthropicNote", { base: claude })}
-        </p>
-      </div>
-    </Modal>
   );
 }

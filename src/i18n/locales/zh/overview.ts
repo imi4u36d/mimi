@@ -4,8 +4,6 @@ export default {
   // Hero / status
   noModelSelected: "未选择模型",
   noEngineInstalled: "未安装引擎",
-  statusRunning: "运行中",
-  statusStopped: "未启动",
   uptime: "已运行 {{uptime}}",
   since: "自 {{date}} 起",
   engineStarting: "{{name}} 正在启动",
@@ -81,25 +79,11 @@ export default {
   summaryCopied: "请求摘要已复制",
   copySummaryHint: "点击复制请求摘要",
   // Local API / endpoint
-  localApi: "本机接口",
-  snippets: "调用片段",
-  testRequest: "发送测试请求",
-  endpointNote: "同一端口兼容 OpenAI 与 Anthropic 协议，无需 API Key",
   endpointCopied: "接口地址已复制",
   copyEndpointHint: "点击复制接口地址",
-  gatewayOk: "网关可用 · {{count}} 个模型 ({{ms}} ms)",
-  gatewayFail: "网关测试失败：{{error}}",
   // Weekly activity & environment
   weeklyActivity: "近 7 日活跃",
   dayStats: "{{label}} · {{requests}} 次 · {{tokens}} tok",
   weekTotal: "共 {{requests}} 次 · {{tokens}} tok",
-  runtimeEnv: "运行环境",
-  noEngineConfigured: "未配置引擎",
-  hardware: "本机硬件",
-  cpuMemory: "{{cores}} 核 · {{memory}}",
-  // Snippets modal
-  snippetTitle: "网关调用片段",
-  copy: "复制",
-  anthropicNote: "Anthropic 客户端把 Base URL 指向 `{{base}}`，请求 `/v1/messages`；不需要 API Key。",
   // Sparkline hover tooltip
 };
