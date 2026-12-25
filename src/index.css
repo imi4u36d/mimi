@@ -65,11 +65,17 @@
     background-clip: padding-box;
   }
 
+  /* 库的 :hover / :active 带伪类特异性更高，必须连 border 一起重申，
+     否则悬停时描边被库的 1.5px 接管，可见圆头在 4px / 3px 之间抖动。 */
   ::-webkit-scrollbar-thumb:hover {
     background: color-mix(in oklab, var(--ink3) 50%, transparent);
+    border: 1px solid transparent;
+    background-clip: padding-box;
   }
 
   ::-webkit-scrollbar-thumb:active {
     background: color-mix(in oklab, var(--accent-fill) 65%, transparent);
+    border: 1px solid transparent;
+    background-clip: padding-box;
   }
 }
