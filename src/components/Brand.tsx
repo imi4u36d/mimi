@@ -2,9 +2,10 @@
 // Copyright (c) 2026 wangzhuo
 
 // 应用自有品牌资产：咪咪图标、引擎标识与引擎品牌色。这些不是 UI 库组件
-// （midou 不提供品牌资产），从原 components/ui.tsx 拆出单独存放。
+// （midou-ui 不提供品牌资产），色值以常量数据存放（与库的 ACCENT_PRESETS
+// 色板同一机制），组件按当前明暗模式取用。
 
-import { cx } from "midou";
+import { cx, useTheme } from "midou-ui";
 
 import appIcon from "../assets/app-icon.png";
 import splashLogo from "../assets/engine-splash.png";
@@ -41,15 +42,17 @@ const engineLogos: Record<string, string> = {
   "mlx-serve": mlxserveLogo,
 };
 
-const engineAccents: Record<string, string> = {
-  splash: "var(--engine-splash)",
-  omlx: "var(--engine-omlx)",
-  mtplx: "var(--engine-mtplx)",
-  "mlx-serve": "var(--engine-mlx-serve)",
+/// 引擎品牌色（日间 / 夜间）：与 native 引擎标识一致的品牌资产数据，
+/// 日志页的来源色也复用这张表。
+export const ENGINE_BRANDS: Record<string, { light: string; dark: string }> = {
+  splash: { light: "#d26a20", dark: "#e8873f" },
+  omlx: { light: "#177f86", dark: "#2fa8ae" },
+  mtplx: { light: "#5b57c9", dark: "#8f8ae6" },
+  "mlx-serve": { light: "#0a84ff", dark: "#4da3ff" },
 };
 
-export function engineColor(id: string, provided?: string | null): string {
-  return provided || engineAccents[id] || "var(--ink3)";
+export function engineColor(id: string, provided: string | null | undefined, dark: boolean): string {
+  return provided || ENGINE_BRANDS[id]?.[dark ? "dark" : "light"] || "var(--ink3)";
 }
 
 export function EngineMark({
@@ -63,7 +66,8 @@ export function EngineMark({
   size?: number;
   className?: string;
 }) {
-  const color = engineColor(engine, accent);
+  const { resolvedMode } = useTheme();
+  const color = engineColor(engine, accent, resolvedMode === "dark");
   if (engineLogos[engine]) {
     return (
       <img

@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -41,13 +40,6 @@ function latestMergeModule(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), latestMergeModule()],
-  resolve: {
-    alias: {
-      // midou UI 库以源码内嵌（src/midou，见该目录 README）；npm 包名已被
-      // 无关项目占用，alias 让导入写法与上游包名保持一致。
-      midou: fileURLToPath(new URL("./src/midou/index.ts", import.meta.url)),
-    },
-  },
   clearScreen: false,
   server: {
     port: 1420,

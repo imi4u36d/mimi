@@ -10,12 +10,11 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
-  type CSSProperties,
   type KeyboardEvent,
   type RefObject,
 } from "react";
 
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
@@ -25,7 +24,6 @@ import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
 import { LocalImage } from "../components/LocalImage";
 import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
-import { TypedTextarea } from "../components/TypedTextarea";
 import {
   AttachButton,
   AttachmentChip,
@@ -48,9 +46,11 @@ import {
   ThinkingIndicator,
   copyText,
   cx,
+  easings,
+  springs,
   toast,
   usePresence,
-} from "midou";
+} from "midou-ui";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
 import { basicModel, duration, maskToolMarkup, stateLabel } from "../lib/format";
@@ -344,8 +344,13 @@ export function ChatPage() {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    const native = event.nativeEvent as unknown as { isComposing?: boolean };
-    if (native.isComposing) return;
+    const native = event.nativeEvent as unknown as {
+      isComposing?: boolean;
+      keyCode?: number;
+    };
+    // WebKit 里确认输入法候选的那下 Enter，isComposing 可能是 false；
+    // 用 keyCode 229 兜底，否则会把消息直接发出去。
+    if (native.isComposing || native.keyCode === 229) return;
     // ⌘V 后没有 paste 事件 = 剪贴板里只有位图（微信截图），走原生兜底。
     if (
       event.metaKey &&
@@ -475,7 +480,7 @@ export function ChatPage() {
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
       />
-      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas chat-stage-bg">
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
         {/* 页内页头：标题居中；新建与历史合成左侧一组悬浮按钮组：与顶栏页面
             切换同款分段样式（凹槽底座、圆角胶囊、选中格一枚弹簧小药丸），只是
             纵向排列；整组绝对定位，滚动消息时仍留在页头。 */}
@@ -485,17 +490,17 @@ export function ChatPage() {
         />
         {threadTitle ? (
           <h2
-            className="chat-title-pill pointer-events-none absolute left-1/2 top-2.5 z-20 flex h-[30px] w-max -translate-x-1/2 items-center truncate rounded-full px-3.5 text-center text-[13px] font-semibold tracking-[-0.01em] text-ink"
+            className="glass-panel pointer-events-none absolute left-1/2 top-2.5 z-20 flex h-[30px] w-max -translate-x-1/2 items-center truncate rounded-full px-3.5 text-center text-[13px] font-semibold tracking-[-0.01em] text-ink"
             style={{ maxWidth: "min(520px, calc(100% - 160px))" }}
           >
             {threadTitle}
           </h2>
         ) : null}
-        <div className="chat-toolbar-group absolute left-3 top-2.5 z-30 flex w-[32px] flex-col rounded-[11px] p-[3px]">
+        <div className="tactile-trough absolute left-3 top-2.5 z-30 flex w-[32px] flex-col rounded-[11px] p-[3px]">
           {historyOpen ? (
             <span
               aria-hidden="true"
-              className="chat-toolbar-thumb absolute left-[3px] top-[29px] h-[26px] w-[26px] rounded-[8px]"
+              className="tactile-keycap animate-pop-in absolute left-[3px] top-[29px] h-[26px] w-[26px] rounded-[8px]"
             />
           ) : null}
           <button
@@ -531,15 +536,23 @@ export function ChatPage() {
             />
           </button>
         </div>
-        {isEmpty ? <div className="welcome-glow" aria-hidden="true" /> : null}
+        {isEmpty ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(900px,88%)] w-[min(1400px,96%)] -translate-x-1/2 -translate-y-1/2 blur-[44px]"
+            style={{
+              background:
+                "radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in oklab, var(--accent) 20%, transparent) 0%, color-mix(in oklab, var(--accent) 8%, transparent) 48%, transparent 75%)",
+            }}
+          />
+        ) : null}
       <div
         ref={scrollRef}
         onScroll={onScroll}
         className={cx(
-          // 始终预留滚动条轨道：思考展开等导致内容变高时，滚动条只是出现，
-          // 不会把整列内容往左挤。左侧补回轨道宽度，内容列才会和下方输入框
-          // 共用同一条中线（否则会被轨道挤偏半个滚动条）。
-          "chat-scroll overflow-y-scroll",
+          // 系统悬浮滚动条不占宽度，内容列与下方输入框天然共用同一条中线；
+          // 关掉滚动锚定，贴底行为完全由 stickRef 手动管理。
+          "overflow-y-scroll [overflow-anchor:none]",
           isEmpty
             ? "flex flex-auto min-h-0 flex-col items-center justify-end pb-3"
             : "min-h-0 flex-1",
@@ -547,11 +560,11 @@ export function ChatPage() {
       >
         {isEmpty ? (
           // 与空态输入框同宽，左右边缘对齐。
-          <div className="composer-column composer-column-compact">
+          <div className="mx-auto w-full max-w-[720px] px-6">
             <Welcome threadId={activeThreadId} />
           </div>
         ) : (
-          <div className="chat-column pb-6 pt-14">
+          <div className="mx-auto w-full max-w-[clamp(820px,calc(75%+12px),1248px)] px-6 pb-6 pt-14 transition-[max-width] duration-[420ms] ease-[var(--ease-spring)]">
             {workspaceName ? (
               <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
                 <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-line/70 bg-well/80 px-2.5 text-[11px] font-medium text-ink3">
@@ -600,7 +613,12 @@ export function ChatPage() {
           />
         ) : null}
 
-        <div className={cx("composer-column", isEmpty && "composer-column-compact")}>
+        <div
+          className={cx(
+            "mx-auto w-full px-6 transition-[max-width] duration-[420ms] ease-[var(--ease-spring)]",
+            isEmpty ? "max-w-[720px]" : "max-w-[clamp(820px,75%,1248px)]",
+          )}
+        >
           <div className="relative">
             <ChatComposer
               value={draft}
@@ -652,7 +670,10 @@ export function ChatPage() {
 
       <div
         aria-hidden="true"
-        className={cx("chat-stage-spacer", isEmpty && "chat-stage-spacer-active")}
+        className={cx(
+          "min-h-0 transition-[flex-grow] duration-[420ms] ease-[var(--ease-spring)]",
+          isEmpty ? "flex-[1_1_0%]" : "flex-[0_1_0%]",
+        )}
       />
 
       <Modal
@@ -798,22 +819,27 @@ function Welcome({ threadId }: { threadId: string | null }) {
 
   return (
     <div className="relative z-[1] flex flex-col items-center py-4">
-      <div className="welcome-phrase-wrap">
+      <div className="overflow-hidden pt-[0.08em] pb-[0.14em]">
         <h2
           key={welcome.replay}
-          className="welcome-phrase"
-          style={{ "--stagger": `${stagger}ms` } as CSSProperties}
           aria-label={phrase}
+          className="m-0 text-center text-[clamp(24px,3vw,30px)] font-semibold leading-[1.32] tracking-[-0.02em] text-ink whitespace-nowrap max-[720px]:whitespace-normal"
         >
           {chars.map((char, index) => (
-            <span
+            <motion.span
               key={index}
-              className="welcome-char"
-              style={{ "--i": index } as CSSProperties}
               aria-hidden="true"
+              initial={{ opacity: 0, y: "0.5em", filter: "blur(4px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              transition={{
+                delay: 0.04 + (index * stagger) / 1000,
+                duration: 0.24,
+                ease: easings.out,
+              }}
+              className="inline-block whitespace-pre"
             >
               {char}
-            </span>
+            </motion.span>
           ))}
         </h2>
       </div>
@@ -824,7 +850,14 @@ function Welcome({ threadId }: { threadId: string | null }) {
 const UserMessage = memo(function UserMessage({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   return (
-    <div className="group flex flex-col items-end py-3 animate-message-in">
+    // 消息只用位移入场（不动 opacity）：WKWebView 在窗口不可见时会把带
+    // fill-mode 的透明度动画停在首帧，切回对话时消息会渲染却一片空白。
+    <motion.div
+      initial={{ y: 6 }}
+      animate={{ y: 0 }}
+      transition={springs.gentle}
+      className="group flex flex-col items-end py-3"
+    >
       {message.userImagePaths.length ? (
         <div className="mb-2 flex max-w-[80%] flex-wrap justify-end gap-1.5">
           {message.userImagePaths.map((path) => (
@@ -837,8 +870,8 @@ const UserMessage = memo(function UserMessage({ message }: { message: ChatMessag
         </div>
       ) : null}
       {message.content ? (
-        <div className="user-bubble min-w-0 max-w-[84%] rounded-[20px] rounded-tr-[6px] px-4 py-2.5">
-          <div className="selectable whitespace-pre-wrap [overflow-wrap:anywhere] text-[14.5px] leading-[1.62] text-[var(--user-bubble-ink)]">
+        <div className="min-w-0 max-w-[84%] rounded-[20px] rounded-tr-[6px] border border-line bg-well px-4 py-2.5">
+          <div className="select-text whitespace-pre-wrap [overflow-wrap:anywhere] text-[14.5px] leading-[1.62] text-ink">
             {message.content}
           </div>
         </div>
@@ -854,7 +887,7 @@ const UserMessage = memo(function UserMessage({ message }: { message: ChatMessag
         </span>
         <CopyButtonIcon text={message.content} label={t("chat.copyMessage")} />
       </div>
-    </div>
+    </motion.div>
   );
 });
 
@@ -960,7 +993,12 @@ const AssistantMessage = memo(function AssistantMessage({
 
   const anchorModel = message.model ?? engine?.runtime.model ?? null;
   return (
-    <div className="group py-4 animate-message-in">
+    <motion.div
+      initial={{ y: 6 }}
+      animate={{ y: 0 }}
+      transition={springs.gentle}
+      className="group py-4"
+    >
       <div className="mb-2 flex items-center gap-2" title={anchorModel ?? undefined}>
         {anchorModel ? (
           <FamilyMark id={anchorModel} size={20} className="!rounded-[6px] ring-1 ring-line/65" />
@@ -1052,7 +1090,7 @@ const AssistantMessage = memo(function AssistantMessage({
           <span className="num truncate">{details}</span>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 });
 
@@ -1132,7 +1170,7 @@ function ReasoningRow({
           )}
         />
         {live && !open ? (
-          <span className="shimmer-label shrink-0 text-[12.5px] font-medium">{t("chat.thinkingNow")}</span>
+          <span className="ai-text-shimmer shrink-0 text-[12.5px] font-medium">{t("chat.thinkingNow")}</span>
         ) : (
           <span className="shrink-0 text-[12.5px] font-medium text-ink2">{t("chat.reasoningProcess")}</span>
         )}
@@ -1149,7 +1187,7 @@ function ReasoningRow({
       </button>
       <Collapsible open={open}>
         <div className="mt-1.5 max-h-[240px] overflow-y-auto rounded-r-[10px] border-l-2 border-accent-line/65 bg-well/45 py-2 pl-3 pr-3 dark:bg-white/[0.025]">
-          <div className="selectable whitespace-pre-wrap [overflow-wrap:anywhere] text-[12.5px] leading-[1.7] text-ink2">
+          <div className="select-text whitespace-pre-wrap [overflow-wrap:anywhere] text-[12.5px] leading-[1.7] text-ink2">
             {live && text.length > 2400 ? `…${text.slice(-2400)}` : text}
           </div>
         </div>
@@ -1312,14 +1350,16 @@ function AudioBubble({ path, note }: { path: string; note?: string | null }) {
           {[0, 1, 2].map((index) => (
             <span
               key={index}
+              // 库的 wave-bar 关键帧走类而非内联简写：非当前页的
+              // animation-play-state:paused !important 才能压住它。
               className={cx(
                 "w-[2px] rounded-full bg-current",
-                playing && "voice-bar-live",
+                playing && "animate-[wave-bar_0.9s_ease-in-out_infinite]",
               )}
               style={{
                 height: 12,
                 transform: playing ? undefined : `scaleY(${[0.35, 0.7, 0.5][index]})`,
-                animationDelay: `${index * 130}ms`,
+                animationDelay: playing ? `${index * 130}ms` : undefined,
               }}
             />
           ))}
@@ -1373,7 +1413,7 @@ function StreamingToolList({
         />
         <Icon name="tool" size={11.5} className="shrink-0 text-ink3" />
         {active ? (
-          <span className="shimmer-label shrink-0 text-[12.5px] font-medium">{t("chat.callingTool")}</span>
+          <span className="ai-text-shimmer shrink-0 text-[12.5px] font-medium">{t("chat.callingTool")}</span>
         ) : (
           <span className="shrink-0 text-[12.5px] font-medium text-ink2">{t("chat.toolCalls")}</span>
         )}
@@ -1389,7 +1429,13 @@ function StreamingToolList({
       <Collapsible open={open}>
         <div className="mt-1.5 space-y-2 rounded-r-[10px] border-l-2 border-accent-line/65 bg-well/45 py-2 pl-3 pr-3 dark:bg-white/[0.025]">
           {tools.map((tool) => (
-            <div key={tool.callId} className="py-0.5 animate-fade-in">
+            <motion.div
+              key={tool.callId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.18 }}
+              className="py-0.5"
+            >
               <div className="flex items-center gap-2">
                 {tool.status === "running" ? (
                   <Spinner size={11} />
@@ -1406,11 +1452,11 @@ function StreamingToolList({
                 </span>
               </div>
               {tool.result ? (
-                <pre className="selectable mt-1.5 max-h-[120px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-[1.55] text-ink3">
+                <pre className="select-text mt-1.5 max-h-[120px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-[1.55] text-ink3">
                   {tool.result.slice(0, 1200)}
                 </pre>
               ) : null}
-            </div>
+            </motion.div>
           ))}
         </div>
       </Collapsible>
@@ -1466,11 +1512,11 @@ function ToolCalls({
                 </span>
                 <span className="truncate font-mono text-[11px] text-ink3">{call.id}</span>
               </div>
-              <pre className="selectable mt-1.5 max-h-[120px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-[1.55] text-ink2">
+              <pre className="select-text mt-1.5 max-h-[120px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-[1.55] text-ink2">
                 {call.arguments || "{}"}
               </pre>
               {results.find((result) => result.callId === call.id) ? (
-                <pre className="selectable mt-1.5 max-h-[160px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[7px] bg-well px-2.5 py-2 font-mono text-[11px] leading-[1.55] text-ink3">
+                <pre className="select-text mt-1.5 max-h-[160px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[7px] bg-well px-2.5 py-2 font-mono text-[11px] leading-[1.55] text-ink3">
                   {results.find((result) => result.callId === call.id)?.content}
                 </pre>
               ) : null}
@@ -1637,6 +1683,26 @@ function ChatComposer({
   const { t } = useTranslation();
   const dragDepthRef = useRef(0);
   const [dragging, setDragging] = useState(false);
+
+  // 输入框自适应高度 44–220px；宽度变化（空态→对话列宽过渡）时重测。
+  useLayoutEffect(() => {
+    const area = textareaRef.current;
+    if (!area) return;
+    area.style.height = "0px";
+    area.style.height = `${Math.min(220, Math.max(44, area.scrollHeight))}px`;
+  }, [value, textareaRef]);
+
+  useEffect(() => {
+    const area = textareaRef.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      area.style.height = "0px";
+      area.style.height = `${Math.min(220, Math.max(44, area.scrollHeight))}px`;
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [textareaRef]);
+
   const canSend = (value.trim().length > 0 || images.length > 0) && !sending;
   const startingEngine =
     !streaming &&
@@ -1752,7 +1818,6 @@ function ChatComposer({
                         className="h-7 w-7 rounded-[7px] border border-line object-cover"
                       />
                     }
-                    removeLabel={t("chat.removeImage")}
                     onRemove={() => onRemoveImage(index)}
                   />
                 );
@@ -1822,9 +1887,10 @@ function ChatComposer({
           </>
         }
       >
-        <TypedTextarea
+        <textarea
+          ref={textareaRef}
           value={value}
-          onChange={onChange}
+          onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           placeholder={
@@ -1834,7 +1900,8 @@ function ChatComposer({
                 ? t("chat.voicePlaceholder")
                 : t("chat.inputPlaceholder")
           }
-          textareaRef={textareaRef}
+          rows={1}
+          className="w-full resize-none bg-transparent text-[14.5px] leading-[1.62] text-ink caret-ink placeholder:text-ink3 focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         />
       </Composer>
     </div>

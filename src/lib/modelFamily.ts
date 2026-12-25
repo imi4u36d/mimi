@@ -29,29 +29,32 @@ export type ModelFamilyId =
 export interface ModelFamily {
   id: ModelFamilyId;
   name: string;
-  /// index.css 里按浅色 / 夜间分别定义的家族色。
-  colorVar: string;
+  /// 家族品牌色（日间 / 夜间）：家族徽标与日志来源点按此着色。它们不是
+  /// 主题令牌，而是品牌资产数据——与 midou-ui 的 ACCENT_PRESETS 色板
+  /// 同一机制：色值以常量形式存在，组件按当前明暗模式取用。
+  light: string;
+  dark: string;
 }
 
 const families: Record<ModelFamilyId, ModelFamily> = {
-  qwen: { id: "qwen", name: "Qwen", colorVar: "--family-qwen" },
-  mimo: { id: "mimo", name: "Xiaomi MiMo", colorVar: "--family-mimo" },
-  deepseek: { id: "deepseek", name: "DeepSeek", colorVar: "--family-deepseek" },
-  llama: { id: "llama", name: "Llama", colorVar: "--family-llama" },
-  mistral: { id: "mistral", name: "Mistral", colorVar: "--family-mistral" },
-  gemma: { id: "gemma", name: "Gemma", colorVar: "--family-gemma" },
-  phi: { id: "phi", name: "Phi", colorVar: "--family-phi" },
-  gpt: { id: "gpt", name: "GPT", colorVar: "--family-gpt" },
-  nemotron: { id: "nemotron", name: "Nemotron", colorVar: "--family-nemotron" },
-  granite: { id: "granite", name: "Granite", colorVar: "--family-granite" },
-  glm: { id: "glm", name: "GLM", colorVar: "--family-glm" },
-  kimi: { id: "kimi", name: "Kimi", colorVar: "--family-kimi" },
-  flux: { id: "flux", name: "FLUX", colorVar: "--family-flux" },
-  liquid: { id: "liquid", name: "Liquid", colorVar: "--family-liquid" },
-  minimax: { id: "minimax", name: "MiniMax", colorVar: "--family-minimax" },
-  krea: { id: "krea", name: "Krea", colorVar: "--family-krea" },
-  inkling: { id: "inkling", name: "Inkling", colorVar: "--family-inkling" },
-  other: { id: "other", get name() { return i18n.t("app.familyOther"); }, colorVar: "--family-other" },
+  qwen: { id: "qwen", name: "Qwen", light: "#1736e0", dark: "#6f8cff" },
+  mimo: { id: "mimo", name: "Xiaomi MiMo", light: "#1b1b1e", dark: "#d7d7dd" },
+  deepseek: { id: "deepseek", name: "DeepSeek", light: "#0a72d6", dark: "#67aaff" },
+  llama: { id: "llama", name: "Llama", light: "#2563eb", dark: "#7fa3ff" },
+  mistral: { id: "mistral", name: "Mistral", light: "#ea580c", dark: "#fb923c" },
+  gemma: { id: "gemma", name: "Gemma", light: "#0d9488", dark: "#2dd4bf" },
+  phi: { id: "phi", name: "Phi", light: "#4f46e5", dark: "#9b87f5" },
+  gpt: { id: "gpt", name: "GPT", light: "#059669", dark: "#34d399" },
+  nemotron: { id: "nemotron", name: "Nemotron", light: "#2f8f5b", dark: "#57c98a" },
+  granite: { id: "granite", name: "Granite", light: "#6366f1", dark: "#a5b4fc" },
+  glm: { id: "glm", name: "GLM", light: "#7c3aed", dark: "#c4b5fd" },
+  kimi: { id: "kimi", name: "Kimi", light: "#3730a3", dark: "#8b9cff" },
+  flux: { id: "flux", name: "FLUX", light: "#db2777", dark: "#f472b6" },
+  liquid: { id: "liquid", name: "Liquid", light: "#0e7490", dark: "#38bdf8" },
+  minimax: { id: "minimax", name: "MiniMax", light: "#dc2626", dark: "#f87171" },
+  krea: { id: "krea", name: "Krea", light: "#d97706", dark: "#fbbf24" },
+  inkling: { id: "inkling", name: "Inkling", light: "#1e3a8a", dark: "#60a5fa" },
+  other: { id: "other", get name() { return i18n.t("app.familyOther"); }, light: "#64748b", dark: "#94a3b8" },
 };
 
 /// 精确品牌词先于泛化词：`MiMo-V2.6-Qwen-9B` 属于小米，不应落到 Qwen。

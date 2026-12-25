@@ -19,7 +19,9 @@ import {
   copyText,
   toast,
   usePresence,
-} from "midou";
+  useTheme,
+} from "midou-ui";
+import { ENGINE_BRANDS } from "../components/Brand";
 import { api, errorMessage } from "../lib/api";
 import { clock } from "../lib/format";
 import type { LogLine } from "../lib/types";
@@ -38,14 +40,13 @@ const sources: LogSource[] = [
   { value: "app", labelKey: "logs.sourceApp" },
 ];
 
-const sourceColors: Record<string, string> = {
-  splash: "var(--engine-splash)",
-  omlx: "var(--engine-omlx)",
-  mtplx: "var(--engine-mtplx)",
-  "mlx-serve": "var(--engine-mlx-serve)",
-  gateway: "var(--source-gateway)",
-  control: "var(--source-control)",
-  app: "var(--accent)",
+/// 日志来源色：引擎来源复用引擎品牌色数据（Brand.tsx 同一张表），网关与
+/// 控制面是应用自有来源色；应用自身用主题强调色令牌。品牌色是资产数据，
+/// 与 midou-ui 的 ACCENT_PRESETS 色板同一机制。
+const sourceBrands: Record<string, { light: string; dark: string }> = {
+  ...ENGINE_BRANDS,
+  gateway: { light: "#8b5cf6", dark: "#a78bfa" },
+  control: { light: "#64748b", dark: "#94a3b8" },
 };
 
 export function LogsPage() {
@@ -200,7 +201,7 @@ export function LogsPage() {
         }
       />
 
-      <div className="settings-card relative mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
+      <div className="surface-card relative mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
         <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">
           <div className="flex items-center gap-2">
             <PulseDot
@@ -226,7 +227,7 @@ export function LogsPage() {
             if (distance > 80 && autoScroll) setAutoScroll(false);
             if (distance < 40 && !autoScroll) setAutoScroll(true);
           }}
-          className="settings-log-viewport min-h-0 flex-1 overflow-auto px-4 py-2.5"
+          className="bg-well min-h-0 flex-1 overflow-auto px-4 py-2.5"
         >
           {filtered.length === 0 ? (
             <Empty
@@ -319,7 +320,16 @@ function observeWidth(target: Element, measure: WidthMeasure) {
 
 function LogRowView({ line, query }: { line: LogLine; query: string }) {
   const { t } = useTranslation();
-  const color = sourceColors[line.source] ?? "var(--ink3)";
+  const { resolvedMode } = useTheme();
+  const brand = sourceBrands[line.source];
+  const color =
+    line.source === "app"
+      ? "var(--accent)"
+      : brand
+        ? resolvedMode === "dark"
+          ? brand.dark
+          : brand.light
+        : "var(--ink3)";
   const [expanded, setExpanded] = useState(false);
   const [wrapped, setWrapped] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -357,7 +367,8 @@ function LogRowView({ line, query }: { line: LogLine; query: string }) {
     <div
       ref={rowRef}
       className={cx(
-        "log-row group flex items-start gap-2.5 rounded-[5px] px-2 py-px hover:bg-well/70",
+        // 滚动区外的行跳过布局与绘制：日志逐批更新时不为看不见的内容付排版成本。
+        "[content-visibility:auto] [contain-intrinsic-size:auto_20px] group flex items-start gap-2.5 rounded-[5px] px-2 py-px hover:bg-well/70",
         overflowing && "cursor-pointer",
       )}
       onClick={overflowing ? toggle : undefined}
