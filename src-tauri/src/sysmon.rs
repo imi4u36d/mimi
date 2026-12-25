@@ -258,6 +258,73 @@ mod macos {
         }
     }
 
+    /// 是否存在「占用键可读」的 IOAccelerator：供测试做回归保护。键名在此
+    /// 独立硬编码、不复用 gpu_usage_percent 取值路径里的常量，取值路径的
+    /// 键名或方式再写错时，占用可读的机器上本函数仍返回 true、测试变红；
+    /// 字典在而占用键缺失或非数字的机器（无 GPU 虚拟化、CI VM 等）返回
+    /// false，测试跳过。判定口径与 gpu_usage_percent 一致：键存在且能按
+    /// double 读出。
+    #[cfg(test)]
+    pub fn gpu_utilization_keys_readable() -> bool {
+        unsafe {
+            let name = match CString::new("IOAccelerator") {
+                Ok(name) => name,
+                Err(_) => return false,
+            };
+            let matching = IOServiceMatching(name.as_ptr());
+            if matching.is_null() {
+                return false;
+            }
+            let mut iterator: IoObject = 0;
+            if IOServiceGetMatchingServices(0, matching, &mut iterator) != KERN_SUCCESS {
+                return false;
+            }
+            let key_stats = cf_string("PerformanceStatistics");
+            let key_device = cf_string("Device Utilization %");
+            let key_renderer = cf_string("Renderer Utilization %");
+            if key_stats.is_null() || key_device.is_null() || key_renderer.is_null() {
+                for key in [key_stats, key_device, key_renderer] {
+                    if !key.is_null() {
+                        CFRelease(key);
+                    }
+                }
+                IOObjectRelease(iterator);
+                return false;
+            }
+            let mut readable = false;
+            let mut service = IOIteratorNext(iterator);
+            while service != 0 && !readable {
+                let props =
+                    IORegistryEntryCreateCFProperty(service, key_stats, std::ptr::null(), 0);
+                if !props.is_null() {
+                    for key in [key_device, key_renderer] {
+                        let value = CFDictionaryGetValue(props, key);
+                        if !value.is_null() {
+                            let mut out: f64 = 0.0;
+                            if CFNumberGetValue(
+                                value,
+                                K_CF_NUMBER_DOUBLE,
+                                &mut out as *mut f64 as *mut c_void,
+                            ) != 0
+                            {
+                                readable = true;
+                                break;
+                            }
+                        }
+                    }
+                    CFRelease(props);
+                }
+                IOObjectRelease(service);
+                service = IOIteratorNext(iterator);
+            }
+            IOObjectRelease(iterator);
+            CFRelease(key_stats);
+            CFRelease(key_device);
+            CFRelease(key_renderer);
+            readable
+        }
+    }
+
     /// AppleSMC 温度传感器。协议与 HWSensors `smc.h` / Stats `smc.swift`
     /// 一致：selector 2 + `data8` 命令字，80 字节 `SMCKeyData_t`。字段
     /// 偏移按 clang arm64 布局（已对照头文件与实机核实）：
@@ -546,9 +613,10 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn gpu_usage_resolves_when_statistics_property_exists() {
-        // 回归保护：属性名或取值路径再写错时，真机上 PerformanceStatistics
-        // 在而读数没有，本测试变红；没有该属性的机器直接跳过。
-        if macos::performance_statistics_present() {
+        // 回归保护：属性名或取值路径再写错时，占用键可读的机器上
+        // PerformanceStatistics 在、键在而读数没有，本测试变红；属性或
+        // 占用键缺失/非数字的机器（无 GPU 虚拟化、CI VM 等）直接跳过。
+        if macos::performance_statistics_present() && macos::gpu_utilization_keys_readable() {
             let value = macos::gpu_usage_percent()
                 .expect("PerformanceStatistics present but utilization unreadable");
             assert!(
