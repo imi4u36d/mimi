@@ -36,3 +36,46 @@
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
   --radius-card: 14px;
 }
+
+/* ——— 全应用滚动条：最细一档 ———
+   midou-ui 基础层的全局细滚动条外轨 8px，滚动条区域观感偏粗；应用层
+   在同层后写覆盖为 6px 外轨、1px 透明描边的 4px 可见圆头胶囊（无轨道），
+   颜色仍随日/夜模式与强调色联动。设置页与对话输入框的「隐藏滚动条」
+   工具类位于 utilities 层，优先级更高，行为不变。 */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink3) 34%, transparent) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--ink3) 32%, transparent);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  /* 库的 :hover / :active 带伪类特异性更高，必须连 border 一起重申，
+     否则悬停时描边被库的 1.5px 接管，可见圆头在 4px / 3px 之间抖动。 */
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--ink3) 50%, transparent);
+    border: 1px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background: color-mix(in oklab, var(--accent-fill) 65%, transparent);
+    border: 1px solid transparent;
+    background-clip: padding-box;
+  }
+}
