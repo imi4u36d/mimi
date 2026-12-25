@@ -36,7 +36,6 @@ import {
   Spinner,
   Switch,
   Tag,
-  Toolbar,
   copyText,
   cx,
   easings,
@@ -293,102 +292,100 @@ export function ModelsPage() {
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden">
       <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
-        <Toolbar
-          left={
-            <nav>
-              <Segmented
-                value={scope}
-                size="sm"
-                className="min-w-0 flex-wrap"
-                onChange={setScope}
-                options={[
-                  {
-                    value: "all",
+        {/* 库 Toolbar 的左右槽各占一半宽（flex-1）：模型页顶栏的五枚引擎分段
+            （全部 + 四引擎，带模型数）单行要约 560px，被压进左槽半宽（1120px
+            内容列下约 405px）后 flex-wrap 折成两行，58px 高的分段控件溢出
+            48px 定高顶栏——第二行压过分隔线贴到筛选卡上，与右侧动作纵向错开；
+            右槽占着半宽却只装得下约 150px 内容，中间留出一大段空白。改用同款
+            视觉规格、按内容取宽的顶栏：左槽随分段取宽，右侧动作固定不缩；
+            窗口窄到放不下时整栏换行加高，不再溢出裁切。 */}
+        <header className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-surface px-4">
+          <nav className="flex min-w-0 items-center">
+            <Segmented
+              value={scope}
+              size="sm"
+              className="min-w-0 flex-wrap"
+              onChange={setScope}
+              options={[
+                {
+                  value: "all",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="models" size={13} />
+                      <span>{t("models.all")}</span>
+                      <span
+                        className={cx(
+                          "num font-mono text-[10.5px]",
+                          scope === "all" ? "text-accent" : "text-ink3",
+                        )}
+                      >
+                        {totalModels}
+                      </span>
+                    </span>
+                  ),
+                },
+                ...engines.map((engine) => {
+                  const active = scope === engine.id;
+                  const running =
+                    engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
+                  return {
+                    value: engine.id,
+                    disabled: !engine.installed,
                     label: (
                       <span className="inline-flex items-center gap-1.5">
-                        <Icon name="models" size={13} />
-                        <span>{t("models.all")}</span>
-                        <span
-                          className={cx(
-                            "num font-mono text-[10.5px]",
-                            scope === "all" ? "text-accent" : "text-ink3",
-                          )}
-                        >
-                          {totalModels}
-                        </span>
+                        <EngineMark engine={engine.id} accent={engine.accent} size={14} />
+                        <span>{engine.name}</span>
+                        {engine.installed ? (
+                          <span
+                            className={cx(
+                              "num font-mono text-[10.5px]",
+                              active ? "text-accent" : "text-ink3",
+                            )}
+                          >
+                            {engine.models.length}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-ink3">{t("models.notInstalled")}</span>
+                        )}
+                        {running ? (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--good)" }}
+                            title={t("models.engineRunning")}
+                          />
+                        ) : null}
                       </span>
                     ),
-                  },
-                  ...engines.map((engine) => {
-                    const active = scope === engine.id;
-                    const running =
-                      engine.runtime.state !== "stopped" && engine.runtime.state !== "failed";
-                    return {
-                      value: engine.id,
-                      disabled: !engine.installed,
-                      label: (
-                        <span className="inline-flex items-center gap-1.5">
-                          <EngineMark engine={engine.id} accent={engine.accent} size={14} />
-                          <span>{engine.name}</span>
-                          {engine.installed ? (
-                            <span
-                              className={cx(
-                                "num font-mono text-[10.5px]",
-                                active ? "text-accent" : "text-ink3",
-                              )}
-                            >
-                              {engine.models.length}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-ink3">{t("models.notInstalled")}</span>
-                          )}
-                          {running ? (
-                            <span
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: "var(--good)" }}
-                              title={t("models.engineRunning")}
-                            />
-                          ) : null}
-                        </span>
-                      ),
-                    };
-                  }),
-                ]}
-              />
-            </nav>
-          }
-          right={
-            <>
-              {downloads.length ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={wholeDownloading ? undefined : "download"}
-                  onClick={() => setDownloadsOpen(true)}
-                >
-                  {wholeDownloading ? <Spinner size={11} /> : null}
-                  {t("models.downloadCenter")}
-                  {activeTasks.length ? ` ${activeTasks.length}` : ""}
-                </Button>
-              ) : null}
+                  };
+                }),
+              ]}
+            />
+          </nav>
+          <div className="flex shrink-0 items-center gap-2">
+            {downloads.length ? (
               <Button
                 size="sm"
-                variant="primary"
-                icon="download"
-                onClick={() => setHubOpen(true)}
+                variant="secondary"
+                icon={wholeDownloading ? undefined : "download"}
+                onClick={() => setDownloadsOpen(true)}
               >
-                {t("models.modelHub")}
+                {wholeDownloading ? <Spinner size={11} /> : null}
+                {t("models.downloadCenter")}
+                {activeTasks.length ? ` ${activeTasks.length}` : ""}
               </Button>
-              <IconButton
-                size="iconMd"
-                variant="ghost"
-                icon="refresh"
-                label={t("models.refresh")}
-                onClick={() => void refresh()}
-              />
-            </>
-          }
-        />
+            ) : null}
+            <Button size="sm" variant="primary" icon="download" onClick={() => setHubOpen(true)}>
+              {t("models.modelHub")}
+            </Button>
+            <IconButton
+              size="iconMd"
+              variant="ghost"
+              icon="refresh"
+              label={t("models.refresh")}
+              onClick={() => void refresh()}
+            />
+          </div>
+        </header>
 
         {installed.length === 0 ? (
           <Empty
