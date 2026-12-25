@@ -995,11 +995,7 @@ export function OverviewPage() {
                 value={(cacheHitInfo.rate ?? 0) * 100}
                 size={46}
                 thickness={4}
-                tone={
-                  cacheHitInfo.rate !== null && cacheHitInfo.rate >= 0.7
-                    ? "good"
-                    : "accent"
-                }
+                tone="accent"
                 label={
                   cacheHitInfo.rate !== null
                     ? `${Math.round(cacheHitInfo.rate * 100)}%`
