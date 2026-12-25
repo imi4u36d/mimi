@@ -1664,7 +1664,9 @@ function StatusTile({
         >
           {value}
         </span>
-        <span className="num text-[11px] font-medium text-ink3">{unit}</span>
+        {value === "—" ? null : (
+          <span className="num text-[11px] font-medium text-ink3">{unit}</span>
+        )}
       </div>
     </div>
   );
