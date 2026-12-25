@@ -20,6 +20,7 @@
 - **全应用滚动条收细到最细一档。** 库基础层的全局细滚动条外轨 8px，观感仍偏粗；应用层在同层后写把自定义 `::-webkit-scrollbar` 覆盖为 6px 外轨、1px 透明描边的 4px 可见圆头胶囊（无轨道），悬停加深、按下染 accent 保留，作为不认标准属性的内核的兜底；认 `scrollbar-width` 的现代内核（含 WKWebView）走标准细滚动条，日/夜模式与强调色联动不变；设置页与对话输入框原有的「隐藏滚动条」工具类位于 utilities 层，行为不变。
 - **KV 缓存圆环改用主题色。** 命中率圆环此前在 ≥70% 时切换为语义绿，与其余读数统一跟随 accent 的口径不一致；概览大卡与菜单栏浮窗磁贴的 KV 圆环现在始终使用主题色，不再随命中率变色。
 - **界面组件库同步 midou-ui v0.4.0。** 纯增量升级，无破坏性变更：库的 theme.css 基础层新增全局细滚动条样式（Firefox `scrollbar-width: thin` + 主题色 `scrollbar-color`，WebKit 8px `::-webkit-scrollbar` 细条、悬停加深、按下染 accent），全应用滚动区域的原生滚动条统一换成随日/夜模式与强调色联动的细滚动条；设置页与对话输入框原有的「隐藏滚动条」工具类位于 utilities 层、优先级不变，行为保持。新增 `ScrollArea` 悬浮滚动容器组件（保留原生滚动手感、拖拽式胶囊滚动条、边缘渐隐）应用暂未接入，需要零布局抖动滚动条的容器可后续按需替换。菜单栏浮窗 `MenuBarPanel` 内部改为常驻挂载 `GlowFrame`（仅过渡光束透明度，消除启停形变），应用托盘面板由 Tray* 组件自行组装，不受影响。
+- **界面组件库同步 midou-ui v0.4.3，对话输入框工具栏换装 Ghost-first 新样式。** 纯增量升级，无破坏性变更，应用源码零改动：库的 Composer 工具栏族（`AttachButton` / `ComposerToggle` / `ModelTrigger` / `ReasoningPicker` / `SendButton`）整体由描边胶囊改 Ghost-first 无框幽灵样式，激活态用克制着墨底替代描边加软底，档位高度从 30/34px 收紧到 28/30px 且同档严格等高，图标按钮改圆角方形；思考深度指示器由信号强度柱改为星芒图标，随档位 0–4 从轮廓渐进点亮、极高档自动切多星芒；库新增 `ComposerAction` / `PermissionPicker` 工具栏原子与共享的 listbox 键盘焦点模型（弹层打开聚焦选中项、↑/↓/Home/End 漫游、选中或 Esc 关闭还焦触发器、焦点移出弹层自动关闭），`ReasoningPicker` 已接入，应用侧模型切换弹层自管的还焦逻辑不受影响。对话输入框、模型触发器、思考档位与发送停止按钮随库自动换装；`ComposerAction` / `PermissionPicker` 两枚新原子应用暂无对应场景，未接入。
 
 ## [3.1.1] - 2026-12-25
 
