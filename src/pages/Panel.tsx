@@ -669,7 +669,7 @@ export function PanelPage() {
             }
             ring={{
               value: (kvRate ?? 0) * 100,
-              tone: kvRate !== null && kvRate >= 0.7 ? "good" : "accent",
+              tone: "accent",
               label: kvPercent,
               muted: kvRate === null,
             }}
