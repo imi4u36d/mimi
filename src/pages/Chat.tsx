@@ -1350,13 +1350,16 @@ function AudioBubble({ path, note }: { path: string; note?: string | null }) {
           {[0, 1, 2].map((index) => (
             <span
               key={index}
-              className="w-[2px] rounded-full bg-current"
+              // 库的 wave-bar 关键帧走类而非内联简写：非当前页的
+              // animation-play-state:paused !important 才能压住它。
+              className={cx(
+                "w-[2px] rounded-full bg-current",
+                playing && "animate-[wave-bar_0.9s_ease-in-out_infinite]",
+              )}
               style={{
                 height: 12,
                 transform: playing ? undefined : `scaleY(${[0.35, 0.7, 0.5][index]})`,
-                // 库的 wave-bar 关键帧：播放时三根短竖线错峰起伏。
-                animation: playing ? "wave-bar 0.9s ease-in-out infinite" : undefined,
-                animationDelay: `${index * 130}ms`,
+                animationDelay: playing ? `${index * 130}ms` : undefined,
               }}
             />
           ))}

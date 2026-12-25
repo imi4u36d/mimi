@@ -3,7 +3,6 @@
 
 import {
   Children,
-  cloneElement,
   isValidElement,
   memo,
   useEffect,
@@ -11,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactElement,
   type ReactNode,
 } from "react";
 import { motion } from "motion/react";
@@ -47,11 +45,10 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           size="iconXs"
         />
       </div>
-      {/* 去掉行内 code 的排版类：代码块内的 code 只继承 pre 的字体与尺寸。 */}
+      {/* 代码块直接渲染纯 <code>：不走 components.code，避免行内胶囊描边与
+          缩小字号嵌套进 <pre>。 */}
       <pre className="max-h-[520px] overflow-auto p-3.5 font-mono text-[12.5px] leading-[1.62] text-ink">
-        {cloneElement(child as ReactElement<{ className?: string }>, {
-          className: undefined,
-        })}
+        <code>{text}</code>
       </pre>
     </div>
   );
@@ -76,7 +73,10 @@ const MD_WRAPPER =
   "select-text text-[14.5px] leading-[1.72] text-ink [overflow-wrap:anywhere] " +
   "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ul_ul]:list-[circle]";
 
-function mdComponents(caret: boolean): Components {
+/// caret 为真时光标只落在块的最后一个段落后：引用块 / 松散列表的中间段落
+/// 不闪光标（用 hast 段落的结束偏移与块文本长度比对）。
+function mdComponents(caret: boolean, text = ""): Components {
+  const caretEnd = text.trimEnd().length;
   return {
     pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
     // 行内代码；className 透传保留 language-* 供 CodeBlock 识别语言，
@@ -112,10 +112,12 @@ function mdComponents(caret: boolean): Components {
         {children}
       </a>
     ),
-    p: ({ children }) => (
+    p: ({ children, node }) => (
       <p className="m-0 mb-[0.8em]">
         {children}
-        {caret ? <StreamCaret /> : null}
+        {caret && (node?.position?.end.offset ?? 0) >= caretEnd ? (
+          <StreamCaret />
+        ) : null}
       </p>
     ),
     h1: ({ children }) => (
@@ -190,7 +192,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   caret?: boolean;
 }) {
   return (
-    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={mdComponents(Boolean(caret))}>
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={mdComponents(Boolean(caret), text)}>
       {text}
     </ReactMarkdown>
   );

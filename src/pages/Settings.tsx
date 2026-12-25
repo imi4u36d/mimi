@@ -19,6 +19,7 @@ import {
   Input,
   Modal,
   Pill,
+  PulseDot,
   Reveal,
   Row,
   Segmented,
@@ -606,12 +607,11 @@ export function SettingsPage() {
               <SectionTitle title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
               <Card>
                 <div className="mb-2 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
-                  <span
-                    className={cx(
-                      "h-2 w-2 shrink-0 rounded-full",
-                      gateway.running ? "bg-good breathing-dot" : "bg-bad",
-                    )}
-                  />
+                  {gateway.running ? (
+                    <PulseDot color="var(--good)" size={8} active />
+                  ) : (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-bad" />
+                  )}
                   <span className="text-[12px] font-medium text-ink">
                     {gateway.running ? t("settings.running") : t("settings.notRunning")}
                   </span>

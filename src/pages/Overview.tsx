@@ -1024,7 +1024,7 @@ export function OverviewPage() {
                 <div className="mt-2 flex max-h-[190px] min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden lg:max-h-none">
                   {/* 表头与行共用列模板；滚动时表头吸顶。 */}
                   <div
-                    className="sticky top-0 grid h-[24px] shrink-0 items-center gap-2.5 border-b border-line/60 bg-surface text-[10.5px] font-medium text-ink3/85"
+                    className="sticky top-0 grid h-[24px] shrink-0 items-center gap-2.5 border-b border-line/60 bg-surface px-1 text-[10.5px] font-medium text-ink3/85"
                     style={{ gridTemplateColumns: ACTIVE_GRID }}
                   >
                     <span>{t("overview.colPhase")}</span>

@@ -208,9 +208,11 @@ function pageLayer(active: boolean): string {
     "absolute inset-0",
     active
       ? "z-[1] opacity-100"
+      // !important 才能压过组件内联的 animation 简写（简写会把
+      // animation-play-state 重置为 running）。
       : "pointer-events-none z-0 opacity-[0.001] " +
-          "[&[data-active=false]_*]:[animation-play-state:paused] " +
-          "[&[data-active=false]_*::before]:[animation-play-state:paused] " +
-          "[&[data-active=false]_*::after]:[animation-play-state:paused]",
+          "[&[data-active=false]_*]:[animation-play-state:paused]! " +
+          "[&[data-active=false]_*::before]:[animation-play-state:paused]! " +
+          "[&[data-active=false]_*::after]:[animation-play-state:paused]!",
   );
 }
