@@ -645,6 +645,7 @@ export function ChatPage() {
               onRemoveImage={(index) => setImages((current) => current.filter((_, at) => at !== index))}
               onOpenParams={() => setParamsOpen(true)}
               textareaRef={textareaRef}
+              scrollRef={scrollRef}
               onKeyDown={onKeyDown}
               thinkingMode={settings.thinkingMode}
               reasoningEffort={settings.reasoningEffort}
@@ -1630,6 +1631,7 @@ function ChatComposer({
   onRemoveImage,
   onOpenParams,
   textareaRef,
+  scrollRef,
   onKeyDown,
   thinkingMode,
   reasoningEffort,
@@ -1666,6 +1668,7 @@ function ChatComposer({
   onRemoveImage: (index: number) => void;
   onOpenParams: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  scrollRef: RefObject<HTMLDivElement | null>;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   thinkingMode: Settings["thinkingMode"];
   reasoningEffort: Settings["reasoningEffort"];
@@ -1685,21 +1688,26 @@ function ChatComposer({
   const [dragging, setDragging] = useState(false);
 
   // 输入框自适应高度 44–220px；宽度变化（空态→对话列宽过渡）时重测。
-  useLayoutEffect(() => {
+  // 重测先压 0 高度再读 scrollHeight：这次瞬时布局会让 WebKit 把贴在底部
+  // 的滚动位置钳制掉（对话内容视觉上往下沉且不再回贴），量完要恢复回去。
+  const remeasure = () => {
     const area = textareaRef.current;
     if (!area) return;
+    const scroller = scrollRef.current;
+    const prevTop = scroller ? scroller.scrollTop : 0;
     area.style.height = "0px";
     area.style.height = `${Math.min(220, Math.max(44, area.scrollHeight))}px`;
+    if (scroller) scroller.scrollTop = prevTop;
+  };
+
+  useLayoutEffect(() => {
+    remeasure();
   }, [value, textareaRef]);
 
   useEffect(() => {
-    const area = textareaRef.current;
-    if (!area || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      area.style.height = "0px";
-      area.style.height = `${Math.min(220, Math.max(44, area.scrollHeight))}px`;
-    });
-    observer.observe(area);
+    if (!textareaRef.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(remeasure);
+    observer.observe(textareaRef.current);
     return () => observer.disconnect();
   }, [textareaRef]);
 
