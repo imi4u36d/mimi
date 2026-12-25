@@ -174,14 +174,16 @@ mod macos {
             if IOServiceGetMatchingServices(0, matching, &mut iterator) != KERN_SUCCESS {
                 return None;
             }
+            // 顶层 registry 属性只有 PerformanceStatistics，占用值嵌套在
+            // 该 CFDictionary 里：先按属性名取字典，再在字典内按占用键取值。
+            let key_stats = cf_string("PerformanceStatistics");
             let key_device = cf_string("Device Utilization %");
             let key_renderer = cf_string("Renderer Utilization %");
-            if key_device.is_null() || key_renderer.is_null() {
-                if !key_device.is_null() {
-                    CFRelease(key_device);
-                }
-                if !key_renderer.is_null() {
-                    CFRelease(key_renderer);
+            if key_stats.is_null() || key_device.is_null() || key_renderer.is_null() {
+                for key in [key_stats, key_device, key_renderer] {
+                    if !key.is_null() {
+                        CFRelease(key);
+                    }
                 }
                 IOObjectRelease(iterator);
                 return None;
@@ -191,7 +193,7 @@ mod macos {
             while service != 0 {
                 if best.is_none() {
                     let props =
-                        IORegistryEntryCreateCFProperty(service, key_device, std::ptr::null(), 0);
+                        IORegistryEntryCreateCFProperty(service, key_stats, std::ptr::null(), 0);
                     if !props.is_null() {
                         // props 是 +1 的 CFDictionary，用完即释放。
                         for key in [key_device, key_renderer] {
@@ -207,9 +209,51 @@ mod macos {
                 service = IOIteratorNext(iterator);
             }
             IOObjectRelease(iterator);
+            CFRelease(key_stats);
             CFRelease(key_device);
             CFRelease(key_renderer);
             best
+        }
+    }
+
+    /// 是否存在提供 PerformanceStatistics 属性的 IOAccelerator：供测试做
+    /// 回归保护——属性名或取值路径再写错时，真机上属性在而读数没有；没有
+    /// 该属性的机器（无 GPU 的虚拟化）返回 false，测试跳过。
+    #[cfg(test)]
+    pub fn performance_statistics_present() -> bool {
+        unsafe {
+            let name = match CString::new("IOAccelerator") {
+                Ok(name) => name,
+                Err(_) => return false,
+            };
+            let matching = IOServiceMatching(name.as_ptr());
+            if matching.is_null() {
+                return false;
+            }
+            let mut iterator: IoObject = 0;
+            if IOServiceGetMatchingServices(0, matching, &mut iterator) != KERN_SUCCESS {
+                return false;
+            }
+            let key = cf_string("PerformanceStatistics");
+            if key.is_null() {
+                IOObjectRelease(iterator);
+                return false;
+            }
+            let mut present = false;
+            let mut service = IOIteratorNext(iterator);
+            while service != 0 {
+                let props = IORegistryEntryCreateCFProperty(service, key, std::ptr::null(), 0);
+                if !props.is_null() {
+                    present = true;
+                    CFRelease(props);
+                    break;
+                }
+                IOObjectRelease(service);
+                service = IOIteratorNext(iterator);
+            }
+            IOObjectRelease(iterator);
+            CFRelease(key);
+            present
         }
     }
 
@@ -389,7 +433,7 @@ mod macos {
                 return Vec::new();
             }
             let mut out = Vec::new();
-            for index in 0..=count {
+            for index in 0..count {
                 let Some(key) = read_index(connect, index) else {
                     continue;
                 };
@@ -491,6 +535,21 @@ mod tests {
     #[test]
     fn gpu_usage_stays_in_range() {
         if let Some(value) = macos::gpu_usage_percent() {
+            assert!(
+                (0.0..=100.0).contains(&value),
+                "gpu usage out of range: {value}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn gpu_usage_resolves_when_statistics_property_exists() {
+        // 回归保护：属性名或取值路径再写错时，真机上 PerformanceStatistics
+        // 在而读数没有，本测试变红；没有该属性的机器直接跳过。
+        if macos::performance_statistics_present() {
+            let value = macos::gpu_usage_percent()
+                .expect("PerformanceStatistics present but utilization unreadable");
             assert!(
                 (0.0..=100.0).contains(&value),
                 "gpu usage out of range: {value}"
