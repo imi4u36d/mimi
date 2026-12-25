@@ -10,6 +10,8 @@
 [![macOS 12+](https://img.shields.io/badge/macOS-12.0%2B-black?style=flat-square)](https://github.com/imi4u36d/mimi/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
+> If mimi saves you the hassle of wrangling local engines, give it a ⭐ Star so more Mac users find it. Also by the author: [JianDou](https://github.com/imi4u36d/JianDou) — an open-source AI video workflow platform.
+
 ![Mimi overview](docs/assets/overview.webp)
 
 ## Features

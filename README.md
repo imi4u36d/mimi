@@ -10,6 +10,8 @@
 [![macOS 12+](https://img.shields.io/badge/macOS-12.0%2B-black?style=flat-square)](https://github.com/imi4u36d/mimi/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
+> 如果 mimi 帮你省了折腾本地引擎的时间，点个 ⭐ Star，让更多 Mac 用户看到它。同作者项目：[JianDou](https://github.com/imi4u36d/JianDou)——开源 AI 视频工作流平台。
+
 ![咪咪 概览](docs/assets/overview.webp)
 
 ## 能力
