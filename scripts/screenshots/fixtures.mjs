@@ -329,6 +329,40 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptEstimated: false,
       promptProcessed: 2048,
     },
+    {
+      // 预填中：有已处理份额（进度条 + 百分比），剩余按处理速率估算。
+      id: "req-6",
+      model: MODEL,
+      engine: "omlx",
+      protocol: "openai",
+      threadId: null,
+      startedAt: now - 9,
+      enginePhase: "prefill",
+      tokens: 0,
+      elapsed: 9,
+      firstTokenSeconds: null,
+      tps: 0,
+      promptTokens: 26800,
+      promptEstimated: false,
+      promptProcessed: 12300,
+    },
+    {
+      // 解码中但首字时长未知：进度文案 + 扫光条，剩余列回落到「生成中」。
+      id: "req-7",
+      model: MODEL,
+      engine: "omlx",
+      protocol: "claude",
+      threadId: null,
+      startedAt: now - 63,
+      enginePhase: "decode",
+      tokens: 820,
+      elapsed: 63,
+      firstTokenSeconds: null,
+      tps: 42.1,
+      promptTokens: 1024,
+      promptEstimated: false,
+      promptProcessed: 1024,
+    },
   ];
 
   // 最近 14 天的活跃日历数据。

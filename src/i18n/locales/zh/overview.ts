@@ -54,6 +54,12 @@ export default {
   // Recent requests
   recentRequests: "最近请求",
   recordCount: "{{count}} 条记录",
+  colPhase: "阶段",
+  colProtocol: "协议",
+  colSession: "会话",
+  colProgress: "进度",
+  colRate: "速率",
+  colRemaining: "剩余",
   colModel: "模型",
   colTtft: "首字",
   colDecode: "解码",
