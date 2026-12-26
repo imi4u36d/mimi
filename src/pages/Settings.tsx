@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppMark } from "../components/Brand";
+import { UpdateCard } from "../components/UpdateCard";
 import {
   AccentPicker,
   Button,
@@ -849,6 +850,7 @@ export function SettingsPage() {
                   </Pill>
                 </div>
               </Card>
+              <UpdateCard />
               <SettingsGroup>
                 <Row
                   title={t("settings.supportDir")}

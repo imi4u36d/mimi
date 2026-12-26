@@ -15,6 +15,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { StarPromptCard } from "./components/StarPromptCard";
 import { cx, MidouProvider, Toaster } from "midou-ui";
 import { toAccentTheme } from "./lib/accent";
+import { startupUpdateCheck } from "./lib/updater";
 import type { PageId } from "./lib/types";
 import { useApp } from "./store";
 import { ChatPage } from "./pages/Chat";
@@ -96,6 +97,12 @@ function MainApp() {
   // 滤镜）；挂载后常驻，切走只是隐藏，回来时不再重建整棵 DOM。
   const chatMountedRef = useRef(false);
   if (page === "chat") chatMountedRef.current = true;
+
+  // 启动静默检查更新：只在发现新版本时提示；失败不打扰，状态落在设置页
+  // 「关于」。面板窗口不检查（能力里没有 updater 权限）。
+  useEffect(() => {
+    void startupUpdateCheck();
+  }, []);
 
   // 隐藏层里的输入框不能继续持有键盘焦点，否则快捷键切走后键入仍会落进
   // 看不见的页面。

@@ -4,10 +4,14 @@
 
 ## [Unreleased]
 
+本次引入应用内更新：应用检查 GitHub Releases 的新版本并可一键安装；发版产物相应带上签名更新包与 manifest。
+
 ### 新增
 
 - **对话历史侧边栏换装 midou-ui v0.4.4 的 ChatSidebar 组件族，交互升级为沉浸推开式。** 原手写历史面板（固定 280px、弹窗式重命名/删除）下线，侧边栏改由库的 `ChatSidebarLayout` 承载：默认收起保持画布沉浸，左上角悬浮双键触发器（新建对话 + 展开侧边栏）聚合后台生成中的会话并以状态徽点与文案提示；展开时平滑推开对话区，右缘可拖拽在 220–340px 间调宽（双击分隔条重置），窄窗口自动降级为带遮罩的抽屉。会话行由 `ChatSessionItem` 承载：流式中的会话显示旋转轨道状态环，双击 / F2 / 菜单原地重命名（IME 安全），置顶/取消置顶保留，删除改为菜单内二次点击确认防误删，替代原重命名与删除两个弹窗；时间分组由 `ChatSessionGroup` 承载并支持折叠，折叠态透出最高优先级状态微点。搜索、空态与分组规则（置顶 + 今天/昨天/最近 7 天/最近 30 天/更早）保持不变；收起态按 Esc 关闭侧边栏的行为保留，行内菜单与原地重命名在按键栈顶时优先消费。
 - **右上角「点个 Star」支持弹窗。** 用户使用一段时间后（累计发出 20 条消息，或首次启动满 7 天且至少发过 1 条消息），主窗口顶栏下方右上角弹出轻量卡片：「点个 Star」在系统浏览器打开 GitHub 仓库并永久关闭；「以后再说」静默 30 天后按条件重新评估；卡片右上角 × 只关闭本次会话，不写台账、不消耗静默。位置避开对话输入框右端（模型选择器与发送/停止按钮所在），只可能叠到可滚动的消息/内容区；卡片 z-index 低于模态、抽屉、命令面板与 toast。使用台账（首启时间、消息数、静默、完成）记在 localStorage 的 `mimi.starPrompt`，主窗口与面板窗口共享计数，面板窗口本身不弹窗；localStorage 不可用时弹窗永不出现。台账逻辑自带可复现自检脚本 `scripts/star-prompt-selftest.mjs`（`node scripts/star-prompt-selftest.mjs`）。
+
+- **应用内检查并安装更新。** 设置页「关于」新增「应用更新」卡：启动时静默检查 GitHub Releases，发现新版本才提示；也可随时手动检查。发现新版本时内嵌 release notes，一键下载 minisign 签名的更新包（`MIMI-<version>-<arch>.app.tar.gz`），原地替换正在运行的 `.app` 后重启生效，全程不经过 DMG。更新包由更新器直接下载、不落 quarantine 隔离标记，包内 app 沿用构建期 ad-hoc 签名，替换后不会触发 Gatekeeper「已损坏」。发版产物新增更新包、`.sig` 签名与 `update.json` manifest（endpoint 为 GitHub Releases 的 latest-download 路径，无需额外托管）；发版脚本要求签名私钥（默认 `~/.config/mimi-updater/minisign.key`，生成与备份见 `docs/release.md`）。
 
 ## [3.1.3] - 2026-12-26
 

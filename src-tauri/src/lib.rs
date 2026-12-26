@@ -79,6 +79,10 @@ pub fn run() {
     std::env::set_var("NO_PROXY", &no_proxy);
     std::env::set_var("no_proxy", &no_proxy);
     let app = tauri::Builder::default()
+        // 应用内更新：检查 GitHub Releases、下载并验签更新包、原地替换 .app；
+        // process 提供更新完成后的重启。
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let paths = Paths::discover();
             let _ = paths.ensure();

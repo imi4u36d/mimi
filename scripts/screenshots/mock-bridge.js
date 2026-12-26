@@ -74,6 +74,10 @@
     // 事件订阅：返回自增 id 即可；mock 里事件永远不会来。
     "plugin:event|listen": () => eventId++,
     "plugin:event|unlisten": () => null,
+    // 应用内更新：mock 默认「无新版本」，截图保持干净；验证设置页更新卡时，
+    // 把 check 的返回值临时换成 UpdateMetadata（rid/currentVersion/version/body）。
+    "plugin:updater|check": () => null,
+    "plugin:process|restart": () => null,
   };
 
   window.__TAURI_INTERNALS__ = {

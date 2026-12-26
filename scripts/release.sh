@@ -14,6 +14,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# 应用内更新包按发版机架构发布：manifest 的 platforms 键必须与产物架构一致，
+# 否则其它架构的用户检查更新会得到 TargetNotFound。
+case "$(uname -m)" in
+    arm64)  UPDATER_ARCH="aarch64" ;;
+    x86_64) UPDATER_ARCH="x86_64" ;;
+    *) echo "error: 不支持的发版机架构：$(uname -m)" >&2; exit 1 ;;
+esac
+
 VERSION="${1:?usage: scripts/release.sh <version> --summary \"...\"}"
 shift
 SUMMARY=""
@@ -42,11 +50,74 @@ collect_assets() {
     # 产物按发布命名约定收进 .build/release/。
     # 先清掉旧版本产物：残留的 dmg 会混进 --sha 列表，多行值会被 macOS awk 拒绝。
     mkdir -p "$STAGE"
-    rm -f "$STAGE"/MIMI-*.dmg "$STAGE"/MIMI-*.pkg
+    rm -f "$STAGE"/MIMI-*.dmg "$STAGE"/MIMI-*.pkg \
+        "$STAGE"/MIMI-*.app.tar.gz "$STAGE"/MIMI-*.app.tar.gz.sig "$STAGE"/update.json
     local dmg
     dmg="$(ls src-tauri/target/release/bundle/dmg/MIMI_*"$VERSION"*.dmg 2>/dev/null | head -1 || true)"
     [ -n "$dmg" ] || { echo "error: no dmg for $VERSION under bundle/dmg" >&2; exit 1; }
     cp "$dmg" "$STAGE/MIMI-$VERSION.dmg"
+
+    # 应用内更新产物：配置了 plugins.updater 且提供签名私钥时，tauri build 会
+    # 额外产出 *.app.tar.gz 与 .sig（minisign）。按版本与架构改名，与 dmg 的
+    # 发布命名一致。
+    local tgz sig
+    tgz="$(ls src-tauri/target/release/bundle/macos/*.app.tar.gz 2>/dev/null | head -1 || true)"
+    sig="${tgz:+${tgz}.sig}"
+    if [ -z "$tgz" ] || [ ! -f "$sig" ]; then
+        echo "error: no updater artifact (*.app.tar.gz + .sig) under bundle/macos — 构建时缺少签名私钥？" >&2
+        exit 1
+    fi
+    cp "$tgz" "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz"
+    cp "$sig" "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz.sig"
+
+    # 产物名不带版本：陈旧包（构建失败残留或 --skip-build）会带着有效签名
+    # 被当作新版本发货。解包校验包内 Info.plist 的版本与发版版本一致。
+    local plist_version
+    tar -xzOf "$tgz" MIMI.app/Contents/Info.plist > "$STAGE/.bundle-info.plist"
+    plist_version="$(plutil -extract CFBundleShortVersionString raw "$STAGE/.bundle-info.plist" 2>/dev/null || true)"
+    rm -f "$STAGE/.bundle-info.plist"
+    if [ "$plist_version" != "$VERSION" ]; then
+        echo "error: 更新包版本 ${plist_version:-<读不出>} != 发版版本 $VERSION（陈旧产物？清理 target/ 重新构建）" >&2
+        exit 1
+    fi
+}
+
+make_update_manifest() {
+    # update.json 是应用内更新器（tauri-plugin-updater）的 manifest。endpoint 在
+    # tauri.conf.json 里配置为 GitHub Releases 的 latest-download 路径，它始终
+    # 指向最新 release 的同名资产，因此不需要额外托管。notes 取 CHANGELOG 版本
+    # 段的 intro 段落，与 release 正文同一约定。
+    local tgz sig url notes
+    tgz="$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz"
+    sig="$(tr -d '[:space:]' < "$tgz.sig")"
+    url="https://github.com/imi4u36d/mimi/releases/download/$TAG/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz"
+    notes="$(awk -v ver="$VERSION" '
+        $0 ~ "^## \\[" ver "\\]" { found = 1; next }
+        found && ($0 ~ /^## / || $0 ~ /^### /) { exit }
+        found { print }
+    ' CHANGELOG.md)"
+    if [ -z "$notes" ]; then
+        echo "warning: CHANGELOG [$VERSION] 段没有 intro 段落，update.json 的 notes 将为空" >&2
+    fi
+    /usr/bin/python3 - "$VERSION" "$notes" "$url" "$sig" "$UPDATER_ARCH" > "$STAGE/update.json" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+
+version, notes, url, signature, arch = sys.argv[1:6]
+json.dump(
+    {
+        "version": version,
+        "notes": notes,
+        "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "platforms": {f"darwin-{arch}": {"url": url, "signature": signature}},
+    },
+    sys.stdout,
+    ensure_ascii=False,
+    indent=2,
+)
+sys.stdout.write("\n")
+PY
+    echo "update.json: darwin-$UPDATER_ARCH -> $url"
 }
 
 notes_args() {
@@ -65,7 +136,7 @@ if [ "$DRY" = 1 ]; then
     echo "CHANGELOG: [Unreleased] -> [$VERSION] - $DATE"
     echo "commit: chore(release): ${VERSION}（只含 VERSION / CHANGELOG / 五个清单）"
     echo "check: scripts/check-version.sh"
-    if [ "$BUILD" = 1 ]; then echo "build: npm run build + cargo test + tauri build (app,dmg)"; fi
+    if [ "$BUILD" = 1 ]; then echo "build: npm run build + cargo test + tauri build (app,dmg + updater 产物，需签名私钥)"; fi
     echo "tag: $TAG"
     echo "release: gh release create $TAG --title \"MIMI $VERSION: $SUMMARY\""
     if [ "$PUSH" = 1 ]; then echo "push: origin HEAD + $TAG"; fi
@@ -116,6 +187,26 @@ fi
 
 step "5/6 构建与测试"
 if [ "$BUILD" = 1 ]; then
+    # 应用内更新包必须 minisign 签名：没有私钥 tauri build 不产出 .app.tar.gz/
+    # .sig，老用户就收不到应用内更新。私钥默认放在仓库外，生成与备份见
+    # docs/release.md「应用内更新」。
+    KEY="${TAURI_SIGNING_PRIVATE_KEY:-$HOME/.config/mimi-updater/minisign.key}"
+    # Rust 侧不展开 ~：先展开再检查与导出，否则 CLI 把字面 ~ 当密钥内容报解码错误。
+    case "$KEY" in
+        "~"*) KEY="$HOME/${KEY#\~}" ;;
+    esac
+    # 路径样的值才做存在性检查；密钥内容（单行 base64 或多行 secret key）
+    # CLI 直接接受，跳过检查。
+    if [[ "$KEY" == *$'\n'* ]] || [[ "$KEY" =~ ^[A-Za-z0-9+/=]{64,}$ ]]; then
+        :
+    else
+        [ -f "$KEY" ] || {
+            echo "error: updater 签名私钥不存在：$KEY" >&2
+            echo "       生成：npx tauri signer generate -w ~/.config/mimi-updater/minisign.key" >&2
+            exit 1
+        }
+    fi
+    export TAURI_SIGNING_PRIVATE_KEY="$KEY"
     npm run build
     (cd src-tauri && cargo test)
     npm run tauri build -- --bundles app,dmg
@@ -131,9 +222,13 @@ collect_assets
 PREV="$(git tag --list 'v*' --sort=-v:refname | grep -v "^$TAG$" | head -1 || true)"
 notes_args
 scripts/release-notes.sh "$VERSION" "${NOTES_ARGS[@]}" > "$STAGE/notes.md"
+make_update_manifest
 
 git rev-parse --verify "$TAG" >/dev/null 2>&1 || git tag "$TAG"
-ASSETS=("$STAGE/MIMI-$VERSION.dmg")
+ASSETS=("$STAGE/MIMI-$VERSION.dmg" \
+    "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz" \
+    "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz.sig" \
+    "$STAGE/update.json")
 if [ "$PUSH" = 1 ]; then
     git push origin "$TAG"
     gh release create "$TAG" --title "MIMI $VERSION: $SUMMARY" --notes-file "$STAGE/notes.md" "${ASSETS[@]}"
