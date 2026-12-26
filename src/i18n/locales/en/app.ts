@@ -28,6 +28,10 @@ export default {
   needEngine: "Select an engine first",
   needModel: "Download or select a model first",
   needVideoModel: "Select a video model first",
+  // StarPromptCard.tsx
+  starPromptText: "Enjoying Mimi? A star on GitHub keeps the project going.",
+  starPromptStar: "Star it",
+  starPromptLater: "Later",
   // lib data labels (accent presets, thinking levels, model family)
   thinkOff: "Off",
   thinkOffDetail: "Answer directly without thinking",

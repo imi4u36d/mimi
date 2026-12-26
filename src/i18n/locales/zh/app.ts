@@ -28,6 +28,10 @@ export default {
   needEngine: "先选择一个引擎",
   needModel: "先下载或选择一个模型",
   needVideoModel: "先选择一个视频模型",
+  // StarPromptCard.tsx
+  starPromptText: "觉得还不错的话点个 star 支持一下",
+  starPromptStar: "点个 Star",
+  starPromptLater: "以后再说",
   // lib data labels (accent presets, thinking levels, model family)
   thinkOff: "关闭",
   thinkOffDetail: "关闭思考，直接作答",

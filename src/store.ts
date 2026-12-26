@@ -10,6 +10,7 @@ import { IMAGE_SLOT_SUFFIX, isImageModel } from "./lib/capabilities";
 import { shortModel } from "./lib/format";
 import i18n from "./i18n";
 import { emaStep, type StabilizedRate } from "./lib/overviewMetrics";
+import { ensureStarPrompt, noteMessageSent, shouldShowStarPrompt } from "./lib/starPrompt";
 import type {
   AppSnapshot,
   ChatMessage,
@@ -138,6 +139,8 @@ interface AppStore {
   modelSquareOpen: boolean;
   settingsSection: string;
   commandPaletteOpen: boolean;
+  /// 右下角「点个 Star」支持卡当前是否显示；触发条件与本地台账见 lib/starPrompt.ts。
+  starPromptOpen: boolean;
   init: () => Promise<void>;
   refresh: () => Promise<void>;
   setPage: (page: PageId) => void;
@@ -157,6 +160,7 @@ interface AppStore {
   setLogsPaused: (paused: boolean) => void;
   setModelSquareOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
+  setStarPromptOpen: (open: boolean) => void;
   applyChat: (chat: ChatSnapshot) => void;
   startNewChat: (workspaceId?: string | null) => Promise<void>;
   selectPageForThread: (threadId: string) => Promise<void>;
@@ -582,6 +586,15 @@ function resolveWorkspaceForChat(
   return validWorkspaceId(workspaces, fallback);
 }
 
+/// 记一次成功发出的消息（对话或视频），并检查是否该弹「点个 Star」支持卡。
+/// localStorage 不可用时 noteMessageSent 返回 null，卡片永不出现。
+function noteStarUsage() {
+  const usage = noteMessageSent();
+  if (!usage) return;
+  if (useApp.getState().starPromptOpen) return;
+  if (shouldShowStarPrompt(usage)) useApp.setState({ starPromptOpen: true });
+}
+
 export const useApp = create<AppStore>((set, get) => ({
   snapshot: null,
   logs: [],
@@ -604,6 +617,7 @@ export const useApp = create<AppStore>((set, get) => ({
   modelSquareOpen: false,
   settingsSection: "general",
   commandPaletteOpen: false,
+  starPromptOpen: false,
 
   init: async () => {
     if (initialized) return;
@@ -1030,6 +1044,9 @@ export const useApp = create<AppStore>((set, get) => ({
           null,
         ),
       });
+      // 首次启动在这里记下 firstSeenAt；时间条件已满足（首启满 7 天且至少
+      // 发过 1 条消息）时直接弹窗，消息数条件则在 send / generateVideo 里判。
+      if (shouldShowStarPrompt(ensureStarPrompt())) set({ starPromptOpen: true });
     } catch (error) {
       set({ loading: false, fatal: errorMessage(error) });
     }
@@ -1292,6 +1309,7 @@ export const useApp = create<AppStore>((set, get) => ({
           },
         });
       }
+      noteStarUsage();
       return true;
     } catch (error) {
       toast.error(errorMessage(error));
@@ -1377,6 +1395,7 @@ export const useApp = create<AppStore>((set, get) => ({
           },
         });
       }
+      noteStarUsage();
       return true;
     } catch (error) {
       toast.error(errorMessage(error));
@@ -1399,6 +1418,7 @@ export const useApp = create<AppStore>((set, get) => ({
   setModelSquareOpen: (open) => set({ modelSquareOpen: open }),
 
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setStarPromptOpen: (open) => set({ starPromptOpen: open }),
 
   setSettingsSection: (settingsSection) => set({ settingsSection }),
 
