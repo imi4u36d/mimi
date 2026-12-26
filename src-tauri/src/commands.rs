@@ -1298,6 +1298,33 @@ pub fn paste_image_from_clipboard(state: Shared<'_>) -> Result<Option<String>, S
     Ok(Some(path.display().to_string()))
 }
 
+/// 右键菜单「另存为…」：WebKit 自带的图片菜单（下载 / 新窗口打开）在 Tauri
+/// webview 里点击无人应答，对话框与落盘走原生命令。用户取消时返回 None。
+#[tauri::command]
+pub async fn save_image_as(path: String) -> Result<Option<String>, String> {
+    let source = std::path::PathBuf::from(&path);
+    if !source.exists() {
+        return Err("路径不存在".into());
+    }
+    let file_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".into());
+    let Some(save) = rfd::AsyncFileDialog::new()
+        .set_title("保存图片")
+        .set_file_name(file_name)
+        .add_filter("图片", &["png", "jpg", "jpeg", "webp", "gif"])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    tokio::fs::copy(&source, save.path())
+        .await
+        .map_err(|error| format!("保存图片失败：{error}"))?;
+    Ok(Some(save.path().display().to_string()))
+}
+
 fn write_pasted_image(
     directory: &std::path::Path,
     data_url: &str,
