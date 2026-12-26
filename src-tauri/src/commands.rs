@@ -1298,6 +1298,50 @@ pub fn paste_image_from_clipboard(state: Shared<'_>) -> Result<Option<String>, S
     Ok(Some(path.display().to_string()))
 }
 
+/// 右键菜单「另存为…」：WebKit 自带的图片菜单（下载 / 新窗口打开）在 Tauri
+/// webview 里点击无人应答，对话框与落盘走原生命令。用户取消时返回 None。
+#[tauri::command]
+pub async fn save_image_as(path: String) -> Result<Option<String>, String> {
+    let source = std::path::PathBuf::from(&path);
+    if !source.exists() {
+        return Err("路径不存在".into());
+    }
+    let file_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".into());
+    let Some(save) = rfd::AsyncFileDialog::new()
+        .set_title("保存图片")
+        .set_file_name(file_name)
+        .add_filter("图片", &["png", "jpg", "jpeg", "webp", "gif"])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    // 保存面板选回原附件路径并确认替换时，fs::copy 对同一文件会先截断目标再拷贝，
+    // 原图会变成 0 字节。同文件视为「已存到该路径」，直接返回不拷贝。
+    if same_file(source.canonicalize(), save.path().canonicalize()) {
+        return Ok(Some(save.path().display().to_string()));
+    }
+    tokio::fs::copy(&source, save.path())
+        .await
+        .map_err(|error| format!("保存图片失败：{error}"))?;
+    Ok(Some(save.path().display().to_string()))
+}
+
+/// 纯判断：源与目标都能解析到现存路径且相等 ⇒ 同一文件。任一侧解析失败
+/// （目标还是不存在的新文件）按不同处理，走拷贝流程。
+fn same_file(
+    source: std::io::Result<std::path::PathBuf>,
+    target: std::io::Result<std::path::PathBuf>,
+) -> bool {
+    match (source, target) {
+        (Ok(source), Ok(target)) => source == target,
+        _ => false,
+    }
+}
+
 fn write_pasted_image(
     directory: &std::path::Path,
     data_url: &str,
@@ -1797,6 +1841,36 @@ mod tests {
         let directory = temp_dir();
         assert!(write_pasted_image(&directory, "not-a-data-url").is_err());
         assert!(write_pasted_image(&directory, "data:image/png;base64,").is_err());
+    }
+
+    #[test]
+    fn save_as_same_file_decision() {
+        let directory = temp_dir();
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("image.png");
+        std::fs::write(&source, b"original").unwrap();
+        let canon = source.canonicalize().unwrap();
+        let not_found = || std::io::Error::new(std::io::ErrorKind::NotFound, "missing");
+
+        assert!(same_file(Ok(canon.clone()), Ok(canon.clone())));
+        assert!(same_file(
+            Ok(canon.clone()),
+            Ok(directory
+                .join(".")
+                .join("image.png")
+                .canonicalize()
+                .unwrap()),
+        ));
+        let other = directory.join("other.png");
+        std::fs::write(&other, b"other").unwrap();
+        assert!(!same_file(
+            Ok(canon.clone()),
+            Ok(other.canonicalize().unwrap()),
+        ));
+        // 目标还是不存在的新文件、或任一侧解析失败，都走拷贝流程。
+        assert!(!same_file(Ok(canon.clone()), Err(not_found())));
+        assert!(!same_file(Err(not_found()), Ok(canon.clone())));
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

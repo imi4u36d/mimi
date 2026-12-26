@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import { AnimatePresence, motion } from "motion/react";
+import { createPortal } from "react-dom";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
@@ -36,6 +37,8 @@ import {
   ComposerToggle,
   Icon,
   Input,
+  MenuDivider,
+  MenuItem,
   Modal,
   Pill,
   PulseDot,
@@ -1204,6 +1207,9 @@ function ReasoningRow({
 
 function MessageMedia({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
+  const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(
+    null,
+  );
   const paths = message.imagePaths.length
     ? message.imagePaths
     : message.imagePath
@@ -1215,6 +1221,16 @@ function MessageMedia({ message }: { message: ChatMessage }) {
   if (!paths.length && !message.videoPath) return null;
   const open = (path: string) => {
     void api.openPath(path).catch((error) => toast.error(errorMessage(error)));
+  };
+  const reveal = (path: string) => {
+    void api.revealPath(path).catch((error) => toast.error(errorMessage(error)));
+  };
+  const saveAs = async (path: string) => {
+    try {
+      if (await api.saveImageAs(path)) toast.success(t("chat.imageSaved"));
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
   };
   return (
     <div className="mb-2">
@@ -1231,27 +1247,27 @@ function MessageMedia({ message }: { message: ChatMessage }) {
           {paths.map((path, index) => (
             <div
               key={path}
-              className="group relative overflow-hidden rounded-[12px] border border-line bg-well"
-              style={
-                paths.length === 1
-                  ? { width: "100%" }
-                  : { width: 164, height: 164 }
-              }
+              className={cx(
+                "group relative overflow-hidden rounded-[12px] border border-line bg-well",
+                paths.length === 1 && "w-fit",
+              )}
+              style={paths.length === 1 ? undefined : { width: 164, height: 164 }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ path, x: event.clientX, y: event.clientY });
+              }}
             >
-              <button
-                type="button"
-                onClick={() => open(path)}
-                className="block h-full w-full"
-              >
+              <button type="button" onClick={() => open(path)} className="block">
                 <LocalImage
                   path={path}
                   className={
                     paths.length === 1
                       ? sticker
-                        ? "max-h-[180px] w-full object-contain"
-                        : "max-h-[440px] w-full object-contain"
+                        ? "block max-h-[180px] max-w-[180px] w-auto"
+                        : "block max-h-[440px] max-w-[440px] w-auto"
                       : "h-full w-full object-cover"
                   }
+                  placeholderClassName={paths.length === 1 ? "h-32 w-32" : "h-full w-full"}
                 />
               </button>
               {paths.length > 1 ? (
@@ -1291,6 +1307,51 @@ function MessageMedia({ message }: { message: ChatMessage }) {
           {message.imageNote ?? message.videoNote}
         </div>
       ) : null}
+      {menu
+        ? createPortal(
+            <>
+              <div
+                className="fixed inset-0 z-[70]"
+                onMouseDown={() => setMenu(null)}
+                onContextMenu={(event) => event.preventDefault()}
+              />
+              <div
+                className="glass-panel animate-popover-in fixed z-[71] w-[190px] overflow-hidden rounded-[12px] p-1"
+                style={{
+                  left: Math.min(menu.x, window.innerWidth - 200),
+                  top: Math.min(menu.y, window.innerHeight - 150),
+                }}
+              >
+                <MenuItem
+                  icon="external"
+                  label={t("chat.openWithDefaultApp")}
+                  onClick={() => {
+                    setMenu(null);
+                    open(menu.path);
+                  }}
+                />
+                <MenuItem
+                  icon="folder"
+                  label={t("chat.revealInFinder")}
+                  onClick={() => {
+                    setMenu(null);
+                    reveal(menu.path);
+                  }}
+                />
+                <MenuDivider />
+                <MenuItem
+                  icon="download"
+                  label={t("chat.saveImageAs")}
+                  onClick={() => {
+                    setMenu(null);
+                    void saveAs(menu.path);
+                  }}
+                />
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

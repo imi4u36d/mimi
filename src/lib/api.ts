@@ -291,6 +291,7 @@ export const api = {
     call<string>("save_pasted_image", { dataUrl }),
   pasteImageFromClipboard: () =>
     call<string | null>("paste_image_from_clipboard"),
+  saveImageAs: (path: string) => call<string | null>("save_image_as", { path }),
   setLaunchAtLogin: (enabled: boolean) =>
     call<void>("set_launch_at_login", { enabled }),
   setTrayIcon: (mode: TrayIconMode) => call<void>("set_tray_icon", { mode }),
