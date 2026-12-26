@@ -1319,10 +1319,27 @@ pub async fn save_image_as(path: String) -> Result<Option<String>, String> {
     else {
         return Ok(None);
     };
+    // 保存面板选回原附件路径并确认替换时，fs::copy 对同一文件会先截断目标再拷贝，
+    // 原图会变成 0 字节。同文件视为「已存到该路径」，直接返回不拷贝。
+    if same_file(source.canonicalize(), save.path().canonicalize()) {
+        return Ok(Some(save.path().display().to_string()));
+    }
     tokio::fs::copy(&source, save.path())
         .await
         .map_err(|error| format!("保存图片失败：{error}"))?;
     Ok(Some(save.path().display().to_string()))
+}
+
+/// 纯判断：源与目标都能解析到现存路径且相等 ⇒ 同一文件。任一侧解析失败
+/// （目标还是不存在的新文件）按不同处理，走拷贝流程。
+fn same_file(
+    source: std::io::Result<std::path::PathBuf>,
+    target: std::io::Result<std::path::PathBuf>,
+) -> bool {
+    match (source, target) {
+        (Ok(source), Ok(target)) => source == target,
+        _ => false,
+    }
 }
 
 fn write_pasted_image(
