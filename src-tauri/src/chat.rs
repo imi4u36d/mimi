@@ -1907,10 +1907,8 @@ pub(crate) fn build_request(
 }
 
 fn image_data_url(path: &str) -> Option<String> {
-    let data = std::fs::read(path).ok()?;
-    if data.len() > 24 * 1024 * 1024 {
-        return None;
-    }
+    // 超限或读不了的文件照旧跳过，但先查 metadata 再读，数 GB 的误选不会整文件进内存。
+    let data = crate::paths::read_capped(std::path::Path::new(path), 24 * 1024 * 1024).ok()?;
     let mime = match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
