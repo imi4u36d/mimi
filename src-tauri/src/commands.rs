@@ -1229,6 +1229,13 @@ pub async fn pick_images() -> Vec<String> {
 #[tauri::command]
 pub async fn image_data_url(path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        // 与聊天附件同为 24 MB 上限：pick_images 可选中任意文件，把几个 GB 读成 data URL 会让阻塞池内存尖峰。
+        let size = std::fs::metadata(&path)
+            .map_err(|error| error.to_string())?
+            .len();
+        if size > 24 * 1024 * 1024 {
+            return Err(format!("文件超过 24 MB 上限（{size} 字节）"));
+        }
         let data = std::fs::read(&path).map_err(|error| error.to_string())?;
         let mime = match path
             .rsplit('.')
