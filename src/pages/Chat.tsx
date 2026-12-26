@@ -138,7 +138,6 @@ export function ChatPage() {
   );
   const livePhase = phase && phase.threadId === activeThreadId ? phase.phase : null;
 
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   // 历史侧边栏是页内状态：切走页面不保留，回到对话页从收起开始。
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -185,7 +184,6 @@ export function ChatPage() {
       prev = state.page;
       if (!leftChat) return;
       setHistoryOpen(false);
-      setPickerOpen(false);
       setParamsOpen(false);
       setSwitchPrompt(null);
     });
@@ -641,8 +639,6 @@ export function ChatPage() {
               runtime={runtime}
               switchingModel={Boolean(switchingModel)}
               engines={engines}
-              modelPickerOpen={pickerOpen}
-              onModelPickerOpenChange={setPickerOpen}
               onPickModel={(pickedEngine, row) =>
                 void switchModel(pickedEngine.id, row.id)
               }
@@ -665,7 +661,6 @@ export function ChatPage() {
               voiceCapable={voiceCapable}
               voiceMode={voiceMode}
               onToggleVoiceMode={() => void toggleVoiceMode()}
-              selectedQuantization={selectedRow?.quantization ?? null}
               onThinkingChange={(mode, effort) => {
                 void useApp.getState().updateSettings({
                   thinkingMode: mode,
@@ -1687,8 +1682,6 @@ function ChatComposer({
   runtime,
   switchingModel,
   engines,
-  modelPickerOpen,
-  onModelPickerOpenChange,
   onPickModel,
   onGoModels,
   images,
@@ -1709,7 +1702,6 @@ function ChatComposer({
   voiceCapable,
   voiceMode,
   onToggleVoiceMode,
-  selectedQuantization,
   onThinkingChange,
 }: {
   value: string;
@@ -1724,8 +1716,6 @@ function ChatComposer({
   runtime: EngineView["runtime"] | undefined;
   switchingModel: boolean;
   engines: EngineView[];
-  modelPickerOpen: boolean;
-  onModelPickerOpenChange: (open: boolean) => void;
   onPickModel: (engine: EngineView, model: ModelRow) => void;
   onGoModels: () => void;
   images: string[];
@@ -1746,7 +1736,6 @@ function ChatComposer({
   voiceCapable: boolean;
   voiceMode: boolean;
   onToggleVoiceMode: () => void;
-  selectedQuantization: string | null;
   onThinkingChange: (mode: Settings["thinkingMode"], effort?: Settings["reasoningEffort"]) => void;
 }) {
   const { t } = useTranslation();
@@ -1783,12 +1772,6 @@ function ChatComposer({
     (switchingModel ||
       (runtime && (runtime.state === "starting" || runtime.state === "loading")));
   const showBanner = !streaming && (videoMode || voiceMode || startingEngine);
-  const modelStatus: "ready" | "loading" | "offline" =
-    switchingModel || runtime?.state === "starting" || runtime?.state === "loading"
-      ? "loading"
-      : runtime?.state === "ready"
-        ? "ready"
-        : "offline";
 
   return (
     <div
@@ -1935,20 +1918,15 @@ function ChatComposer({
         right={
           <>
             <ModelThinkingPicker
-              open={modelPickerOpen}
-              onOpenChange={onModelPickerOpenChange}
               engines={engines}
               engineId={engine?.id ?? null}
               value={model}
-              status={modelStatus}
-              quantization={selectedQuantization}
               onPick={onPickModel}
               onGoModels={onGoModels}
               onOpenParams={onOpenParams}
               thinkingMode={thinkingMode}
               reasoningEffort={reasoningEffort}
               onThinkingChange={onThinkingChange}
-              switchingModel={switchingModel}
             />
             <SendButton
               state={streaming ? "streaming" : sending ? "loading" : canSend ? "ready" : "idle"}

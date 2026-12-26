@@ -188,12 +188,8 @@ export default {
   noteEngine: "Weights land in the selected engine's own model directory. Splash's repositories are downloaded by MIMI itself and resume across interruptions; the family's DFlash2 draft head downloads beside the weights and the local profile assembles everything at launch, vision projection and draft together.",
 
   // Model picker
-  searchLocalWeights: "Search local weights…",
-  pickerNoMatches: "No matching models",
   pickerNoWeights: "No weights on this device yet",
-  pickerNoMatchesHint: "Try another keyword, or download one on the Models page first.",
   pickerNoWeightsHint: "Download a weight in Settings → Models first; it will be listed here once the download completes.",
-  goDownloadModels: "Download models",
   resident: "Resident",
 
   // Hub sheet
