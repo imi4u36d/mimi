@@ -63,7 +63,7 @@ export default {
   notSelected: "Not selected",
   defaultEngineUpdated: "Default engine updated",
   onboarding: "First-launch guide",
-  onboardingDetail: "Reopen the engine install page",
+  onboardingDetail: "Reopen the three-step guide",
   open: "Open",
   resetDetail: "Appearance, theme, launch, and default chat parameters",
   restore: "Restore",

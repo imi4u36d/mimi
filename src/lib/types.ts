@@ -42,6 +42,8 @@ export interface Settings {
   lastPage: PageId;
   reduceMotion: boolean;
   settingsVersion: number;
+  /// First-run guide state; kept in sync with src-tauri/src/settings.rs.
+  onboarding: "pending" | "done" | "dismissed";
   activeVoiceId: string | null;
   speechStyle: string;
 }

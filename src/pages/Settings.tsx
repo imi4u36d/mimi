@@ -115,6 +115,7 @@ export function SettingsPage() {
   const defaultEngine = useApp((state) => state.snapshot?.defaultEngine ?? null);
   const hardware = useApp((state) => state.snapshot?.hardware);
   const updateSettings = useApp((state) => state.updateSettings);
+  const setPage = useApp((state) => state.setPage);
   const refresh = useApp((state) => state.refresh);
   const rawSection = useApp((state) => state.settingsSection);
   const setSection = useApp((state) => state.setSettingsSection);
@@ -517,7 +518,15 @@ export function SettingsPage() {
                   title={t("settings.onboarding")}
                   detail={t("settings.onboardingDetail")}
                 >
-                  <Button size="xs" variant="secondary" pill onClick={() => setSection("engines")}>
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    pill
+                    onClick={() => {
+                      void updateSettings({ onboarding: "pending" });
+                      setPage("overview");
+                    }}
+                  >
                     {t("settings.open")}
                   </Button>
                 </Row>

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
 import { EngineMark } from "../components/Brand";
+import { OnboardingCard } from "../components/OnboardingCard";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
   BarChart,
@@ -90,6 +91,7 @@ export function OverviewPage() {
   const openSettingsSection = useApp((state) => state.openSettingsSection);
   const switchModel = useApp((state) => state.switchModel);
   const switchingModel = useApp((state) => state.switchingModel);
+  const updateSettings = useApp((state) => state.updateSettings);
 
   const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
   const [metricsAtMs, setMetricsAtMs] = useState<number>(() => Date.now());
@@ -124,6 +126,34 @@ export function OverviewPage() {
     selectedModel ??
     null;
   const selectedRow = engine?.models.find((row) => row.id === model) ?? null;
+  // 首启引导：onboarding 为 pending 时概览只渲染三步引导卡（替换 hero 与遥测）；
+  // 三步全勾即落盘 done 并在本会话显示成功态；跳过落盘 dismissed。重置 effect
+  // 保证设置页重触发（done/dismissed → pending）后卡片能重新打开。
+  const onboarding = settings?.onboarding;
+  const [onboardingCelebrate, setOnboardingCelebrate] = useState(false);
+  const [onboardingClosed, setOnboardingClosed] = useState(false);
+  const onboardAllDone =
+    engines.some((row) => row.installed) &&
+    Boolean(engine?.installed && engine.models.length > 0) &&
+    engine?.runtime.state === "ready";
+
+  useEffect(() => {
+    if (onboarding === "pending") {
+      setOnboardingCelebrate(false);
+      setOnboardingClosed(false);
+    }
+  }, [onboarding]);
+
+  useEffect(() => {
+    if (onboarding === "pending" && onboardAllDone) {
+      setOnboardingCelebrate(true);
+      void updateSettings({ onboarding: "done" });
+    }
+  }, [onboarding, onboardAllDone, updateSettings]);
+
+  const onboardingVisible =
+    onboarding === "pending" || (onboardingCelebrate && !onboardingClosed);
+
   // The switcher spans every engine, not just the selected one: each engine is
   // a group, and picking a model from another group hands the switch to that
   // engine the same way the chat page's picker does.
@@ -513,6 +543,20 @@ export function OverviewPage() {
     systemMemory && totalMem > 0
       ? Math.min(1, systemMemory.usedBytes / totalMem)
       : 0;
+
+  if (onboardingVisible) {
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)]">
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] items-center justify-center px-5 pb-4 pt-4">
+          <OnboardingCard
+            engine={engine}
+            phase={onboardAllDone ? "ready" : "steps"}
+            onFinish={() => setOnboardingClosed(true)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     // 舞台底色：画布令牌 + 顶部一抹强调色环境光（color-mix 派生自库令牌），

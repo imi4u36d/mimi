@@ -63,7 +63,7 @@ export default {
   notSelected: "未选择",
   defaultEngineUpdated: "默认引擎已更新",
   onboarding: "首次启动引导",
-  onboardingDetail: "重新打开引擎安装页",
+  onboardingDetail: "重新打开三步引导",
   open: "打开",
   resetDetail: "外观、主题、启动与默认对话参数",
   restore: "恢复",
