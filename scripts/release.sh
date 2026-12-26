@@ -48,7 +48,7 @@ step() { printf '\n== %s\n' "$1"; }
 
 collect_assets() {
     # 产物按发布命名约定收进 .build/release/。
-    # 先清掉旧版本产物：残留的 dmg 会混进 --sha 列表，多行值会被 macOS awk 拒绝。
+    # 先清掉旧版本产物：残留的旧版本 dmg/更新包会混进校验表与上传资产列表。
     mkdir -p "$STAGE"
     rm -f "$STAGE"/MIMI-*.dmg "$STAGE"/MIMI-*.pkg \
         "$STAGE"/MIMI-*.app.tar.gz "$STAGE"/MIMI-*.app.tar.gz.sig "$STAGE"/update.json

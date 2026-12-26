@@ -101,7 +101,8 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 - **半发布恢复**：`gh release create` 一次上传四个资产；网络中断留下缺资产的公开
   release 时客户端会 fail closed（缺 update.json 报检查更新失败），但重跑脚本会在
   "release already exists" 中止。清理：`gh release view <tag>` 看缺什么，
-  `gh asset upload <tag> <文件>` 补传，或 `gh release delete <tag>` 后重跑发版。
+  `gh release upload <tag> <文件>` 补传（同名覆盖加 `--clobber`），或
+  `gh release delete <tag>` 后重跑发版。
 - **架构**：目前只发布发版机架构的更新包（Apple Silicon → `darwin-aarch64`）。
   增加 x86_64 产物时，manifest 的 `platforms` 要同步加 `darwin-x86_64` 键。
 - **不会出现「已损坏」**：更新包由更新器用 reqwest 下载，不落 `com.apple.quarantine`
