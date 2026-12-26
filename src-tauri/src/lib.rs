@@ -239,18 +239,11 @@ pub fn run() {
                     let _ = window.hide();
                 }
             } else if window.label() == "panel" {
-                // 面板失焦自动隐藏；延迟判定避免点击托盘时先隐藏再被托盘点击
-                // 当成“再次显示”而闪烁。期间托盘点击已隐藏面板时直接返回。
+                // 面板失焦即收起，点其他位置不再延迟。唯一例外是点菜单栏
+                // 图标本身：托盘按下事件先于失焦事件到达，由托盘松手时的
+                // toggle 收起面板，避免先隐藏再被当成“未显示”而重新打开。
                 if let tauri::WindowEvent::Focused(false) = event {
-                    let window = window.clone();
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                        if window.is_visible().unwrap_or(false)
-                            && !window.is_focused().unwrap_or(false)
-                        {
-                            let _ = window.hide();
-                        }
-                    });
+                    tray::hide_panel_on_focus_loss(window.app_handle());
                 }
             }
         })
