@@ -170,6 +170,9 @@ pub fn is_safe_repository(model: &str) -> bool {
     };
     !owner.is_empty()
         && !name.is_empty()
+        // "." 组件会让 model_path join 到 owner 目录本身，remove_dir_all 将删掉整个 owner。
+        && owner != "."
+        && name != "."
         && owner
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
@@ -227,5 +230,7 @@ mod tests {
         assert!(!is_safe_repository("owner"));
         assert!(!is_safe_repository("owner/name/extra"));
         assert!(!is_safe_repository("owner/na me"));
+        assert!(!is_safe_repository("owner/."));
+        assert!(!is_safe_repository("./name"));
     }
 }
