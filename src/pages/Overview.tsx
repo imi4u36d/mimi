@@ -3,7 +3,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
@@ -22,9 +21,10 @@ import {
   Pill,
   PulseDot,
   Segmented,
+  Select,
+  type SelectGroup,
   SpotlightCard,
   springs,
-  SwitcherList,
   toast,
 } from "midou-ui";
 import { api, errorMessage } from "../lib/api";
@@ -53,7 +53,9 @@ import {
 import type {
   ActiveProgress,
   ChatThread,
+  EngineView,
   MetricsSnapshot,
+  ModelRow,
   RequestRecord,
 } from "../lib/types";
 import { useApp } from "../store";
@@ -101,14 +103,7 @@ export function OverviewPage() {
   } | null>(null);
   const [systemMetrics, setSystemMetrics] = useState<SystemReadings | null>(null);
   const [filter, setFilter] = useState<RequestFilter>("all");
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [modelMenuAnchor, setModelMenuAnchor] = useState<{
-    top: number;
-    right: number;
-  } | null>(null);
   const [powerBusy, setPowerBusy] = useState(false);
-  const modelButtonRef = useRef<HTMLDivElement>(null);
-  const modelMenuRef = useRef<HTMLDivElement>(null);
 
   const engine =
     engines.find((row) => row.id === selectedEngineId) ??
@@ -156,38 +151,59 @@ export function OverviewPage() {
 
   // The switcher spans every engine, not just the selected one: each engine is
   // a group, and picking a model from another group hands the switch to that
-  // engine the same way the chat page's picker does.
-  const modelGroups = useMemo(
-    () =>
-      engines
-        .map((row) => ({
-          engine: row,
-          models: row.models.filter(
-            (model) => !isImageModel(model) && !isSpeechModel(model),
-          ),
-        }))
-        .filter((group) => group.models.length > 0),
-    [engines],
-  );
+  // engine the same way the chat page's picker does. Model id 仅引擎内唯一，
+  // 选项值以「引擎\u0000模型」复合键建立索引，选中变化时还原回 (engine, model)。
+  const { selectGroups, pickMap } = useMemo(() => {
+    const pickMap = new Map<string, { engine: EngineView; model: ModelRow }>();
+    const groups: SelectGroup[] = engines
+      .map((row) => ({
+        key: row.id,
+        label: (
+          <span className="inline-flex items-center gap-1.5">
+            <EngineMark engine={row.id} accent={row.accent} size={12} />
+            {row.name}
+            {row.id === engine?.id ? (
+              <span className="rounded-[5px] bg-well px-1.5 py-px text-[9.5px] font-normal">
+                {t("overview.current")}
+              </span>
+            ) : null}
+          </span>
+        ),
+        options: row.models
+          .filter((m) => !isImageModel(m) && !isSpeechModel(m))
+          .map((m) => {
+            const key = `${row.id}\u0000${m.id}`;
+            pickMap.set(key, { engine: row, model: m });
+            return {
+              value: key,
+              label: displayModel(m.id),
+              meta:
+                switchingModel?.engineId === row.id && switchingModel.model === m.id
+                  ? t("overview.switching")
+                  : (m.quantization ?? undefined),
+              disabled: Boolean(switchingModel),
+            };
+          }),
+      }))
+      .filter((group) => group.options.length > 0);
+    return { selectGroups: groups, pickMap };
+  }, [engines, engine?.id, switchingModel, t]);
 
-  useEffect(() => {
-    if (!modelMenuOpen) return;
-    const close = () => setModelMenuOpen(false);
-    // Capture-phase scroll follows the whole document so the menu closes when
-    // its anchor moves. The menu's own list scrolls too, though, and its scroll
-    // events land in the same capture phase — only outside scrolls should
-    // dismiss it.
-    const closeOnScroll = (event: Event) => {
-      if (modelMenuRef.current?.contains(event.target as Node)) return;
-      close();
-    };
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", closeOnScroll, true);
-    return () => {
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", closeOnScroll, true);
-    };
-  }, [modelMenuOpen]);
+  // 当前选中只认当前引擎下的模型（与旧菜单 active 口径一致）；当前模型不在
+  // 可选列表里（如权重被移走）时返回空串，触发器退回 placeholder 显示短名。
+  const selectedModelKey = useMemo(() => {
+    if (!engine || !model) return "";
+    const key = `${engine.id}\u0000${model}`;
+    return pickMap.has(key) ? key : "";
+  }, [pickMap, engine, model]);
+
+  const handlePickModel = (key: string) => {
+    const entry = pickMap.get(key);
+    if (!entry || switchingModel) return;
+    // 点中当前已选项不重复触发切换（Select 自行收起弹层）。
+    if (entry.engine.id === engine?.id && entry.model.id === model) return;
+    void switchModel(entry.engine.id, entry.model.id);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -574,30 +590,38 @@ export function OverviewPage() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)]">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
+        {/* overflow-visible! 让模型下拉弹层能伸出 hero 卡；库的 spotlight 层是
+            方角 inset-0 元素，改用 [&>span] 按卡片圆角收边（border-glow 层同值
+            收边无副作用）；环境光晕由内层裁剪容器收边，观感与整卡裁剪一致。 */}
         <SpotlightCard
-          className="shrink-0 px-5 py-3.5"
+          className="shrink-0 overflow-visible! px-5 py-3.5 [&>span]:rounded-[var(--radius-card)]"
           padding="none"
         >
           {/* 相位响应式环境光晕 */}
-          <motion.div
+          <div
             aria-hidden="true"
-            animate={
-              phaseLive !== "idle" || isReady
-                ? { opacity: [0.72, 1, 0.72], scale: [1, 1.03, 1] }
-                : { opacity: 0.35, scale: 1 }
-            }
-            transition={
-              phaseLive !== "idle" || isReady
-                ? { duration: 3.8, repeat: Infinity, ease: "easeInOut" }
-                : { duration: 0.7 }
-            }
-            className="pointer-events-none absolute -top-24 -left-16 h-[240px] w-[420px] rounded-full blur-3xl"
-            style={{
-              background: `radial-gradient(closest-side, color-mix(in oklab, ${accent} ${
-                phaseLive !== "idle" ? "18%" : isReady ? "12%" : "6%"
-              }, transparent), transparent 72%)`,
-            }}
-          />
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[var(--radius-card)]"
+          >
+            <motion.div
+              aria-hidden="true"
+              animate={
+                phaseLive !== "idle" || isReady
+                  ? { opacity: [0.72, 1, 0.72], scale: [1, 1.03, 1] }
+                  : { opacity: 0.35, scale: 1 }
+              }
+              transition={
+                phaseLive !== "idle" || isReady
+                  ? { duration: 3.8, repeat: Infinity, ease: "easeInOut" }
+                  : { duration: 0.7 }
+              }
+              className="pointer-events-none absolute -top-24 -left-16 h-[240px] w-[420px] rounded-full blur-3xl"
+              style={{
+                background: `radial-gradient(closest-side, color-mix(in oklab, ${accent} ${
+                  phaseLive !== "idle" ? "18%" : isReady ? "12%" : "6%"
+                }, transparent), transparent 72%)`,
+              }}
+            />
+          </div>
 
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">
@@ -689,99 +713,33 @@ export function OverviewPage() {
                 </Magnetic>
               )}
               {engine ? (
-                <div ref={modelButtonRef}>
+                selectGroups.length > 0 ? (
+                  <Select
+                    value={selectedModelKey}
+                    groups={selectGroups}
+                    onChange={handlePickModel}
+                    icon="models"
+                    size="sm"
+                    align="right"
+                    menuWidth={280}
+                    className="w-[200px]"
+                    placeholder={
+                      model ? displayModel(model) : t("overview.switchModel")
+                    }
+                  />
+                ) : (
+                  // 所有引擎都还没有可对话模型：下拉无处可列，退化为直达
+                  // 「设置 → 模型」的引导按钮。
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="ghost"
                     icon="models"
-                    onClick={() => {
-                      if (!modelMenuOpen) {
-                        const rect = modelButtonRef.current?.getBoundingClientRect();
-                        if (rect) {
-                          setModelMenuAnchor({
-                            top: rect.bottom + 6,
-                            right: Math.max(8, window.innerWidth - rect.right),
-                          });
-                        }
-                      }
-                      setModelMenuOpen((value) => !value);
-                    }}
+                    onClick={() => openSettingsSection("models")}
                   >
-                    {t("overview.switchModel")}
+                    {t("overview.noChatModels")}
                   </Button>
-                </div>
+                )
               ) : null}
-              {engine && modelMenuOpen && modelMenuAnchor
-                ? createPortal(
-                    <>
-                      <div
-                        className="fixed inset-0 z-[70]"
-                        onMouseDown={() => setModelMenuOpen(false)}
-                      />
-                      <div
-                        ref={modelMenuRef}
-                        className="glass-panel animate-popover-in fixed z-[71] w-[300px] overflow-hidden rounded-[12px] p-1"
-                        style={{
-                          top: modelMenuAnchor.top,
-                          right: modelMenuAnchor.right,
-                        }}
-                      >
-                        <SwitcherList
-                          label={t("overview.switchTo")}
-                          groups={modelGroups.map((group) => {
-                            const isCurrentEngine = group.engine.id === engine?.id;
-                            return {
-                              key: group.engine.id,
-                              icon: (
-                                <EngineMark
-                                  engine={group.engine.id}
-                                  accent={group.engine.accent}
-                                  size={12}
-                                />
-                              ),
-                              name: group.engine.name,
-                              badge: isCurrentEngine
-                                ? t("overview.current")
-                                : undefined,
-                              rows: group.models.map((row) => {
-                                const active = isCurrentEngine && row.id === model;
-                                const switching =
-                                  switchingModel?.engineId === group.engine.id &&
-                                  switchingModel.model === row.id;
-                                return {
-                                  key: row.id,
-                                  label: displayModel(row.id),
-                                  meta: row.quantization ? (
-                                    <span className="num shrink-0 text-[10px] text-ink3">
-                                      {row.quantization}
-                                    </span>
-                                  ) : undefined,
-                                  selected: active,
-                                  note: switching ? (
-                                    <span className="shrink-0 text-[10px] text-ink3">
-                                      {t("overview.switching")}
-                                    </span>
-                                  ) : undefined,
-                                  disabled: Boolean(switchingModel),
-                                  onSelect: () => {
-                                    setModelMenuOpen(false);
-                                    void switchModel(group.engine.id, row.id);
-                                  },
-                                };
-                              }),
-                            };
-                          })}
-                          empty={
-                            <div className="px-2 py-2 text-[11.5px] text-ink3">
-                              {t("overview.noChatModels")}
-                            </div>
-                          }
-                        />
-                      </div>
-                    </>,
-                    document.body,
-                  )
-                : null}
             </div>
           </div>
 

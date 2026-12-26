@@ -11,7 +11,6 @@ export default {
   startEngine: "Start engine",
   configureEngine: "Configure engine",
   switchModel: "Switch model",
-  switchTo: "Switch to",
   current: "Current",
   switching: "Switching…",
   noChatModels: "No engine has a chat-capable model yet",
