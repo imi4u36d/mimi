@@ -4,9 +4,26 @@
 
 ## [Unreleased]
 
+## [3.1.3] - 2026-12-26
+
+首启三步引导回归，并带来一轮后端与安全加固：安装包改为对整个 app bundle 做 ad-hoc 签名，修复 Gatekeeper 报「已损坏」；设置与引擎配置以私有权限落盘、损坏文件隔离留底；附件读取先查大小上限；控制 API 与桌面端在续传、错误码和阻塞调度上对齐；前端操作失败不再静默或误报成功。
+
 ### 新增
 
 - **首启三步引导回来了。** 新装首次启动时，概览页只显示一张引导卡：装引擎 → 下模型 → 启动。三步判定全部从引擎实时状态派生，完成一步划掉一步；三步全勾自动落盘并显示「一切就绪」与「开始对话」入口，「跳过引导」后不再打扰。设置页「首次启动引导」可随时重开引导卡。旧设置文件（settingsVersion < 2）升级时静默标记完成，老用户不受影响。
+
+### 修复
+
+- **macOS 安装包正确 ad-hoc 签名，修复 Gatekeeper 报「已损坏」。** 未配置 `signingIdentity` 时 Tauri 不给 `.app` 签名，只有链接器给二进制打的 ad-hoc 标记，app bundle 的 `codesign` 校验失败，下载后的 dmg 一打开就提示「已损坏」。现在 `bundle.macOS.signingIdentity` 设为 `-`，由 Tauri 在打 dmg 前对 sidecar 与 app bundle 做 ad-hoc 签名；发版脚本构建后执行 `codesign --verify --deep --strict`，拦住未签名产物。
+- **设置与引擎配置以 0600 落盘，损坏或读取失败的配置隔离留底。** `settings.json` 含 HF token 等敏感字段，改为以 `0600` 创建；加载时把已有设置文件与旧版本遗留的 temp 也收紧到 `0600`，持久化先删除遗留 temp 再新建，避免 `truncate` 沿用旧权限。`engines.json` 改用 temp+rename 原子写；解析失败或读取失败（含非法 UTF-8）都隔离为 `.corrupt` 留底，启动时不再静默当作无配置覆盖原文件。
+- **附件与参考图读取先查大小上限。** 新增公共 `paths::read_capped`：先以 metadata 预检拒绝超大文件（零分配），读取本身用 `Read::take` 封顶（竞态安全）。`chat::image_data_url`、`images::reference_base64` 与 `commands::image_data_url` 的 24 MB 上限统一走该 helper，超大附件不再整文件读入内存。
+- **控制 API 续传、错误返回与阻塞调度与桌面端对齐。** 下载续传按 `resume_target` 分派 Draft/Shared/Engine，草稿任务恢复不会再落到普通下载目录；恢复失败如实返回 400 并带原因，不再吞错返回 `ok: true`；`pack_remove` 移入 `spawn_blocking`，不再阻塞 tokio worker。
+- **模型仓库名校验拒绝 `.` 组件，Hub 分页防溢出。** `is_safe_repository` 拒绝 `.` 路径组件，避免 `remove_dir_all` 误删整个 owner 目录；Hub 分页的 `page * 20` 与 `page + 1` 改饱和算术，越界输入不再在 debug 构建 panic、release 回绕。
+- **操作失败不再静默或误报成功。** `updateSettings` 返回是否落盘成功，设置页与命令面板只在成功时提示「已保存」，失败由 store 统一弹错误 toast；下载中心暂停/恢复/取消/移除与引擎包安装取消此前为裸 `invoke`，失败统一 toast 报错。
+
+### 清理
+
+- **移除仓库内的第三方 Cargo 镜像配置，CI 令牌收敛为只读。** 两份 `.cargo/config.toml` 把全部 crates.io 依赖重定向到 rsproxy.cn 第三方镜像，随仓库分发会让所有贡献者与 CI 的依赖解析经过第三方；现已移除，需要镜像的机器改放 `~/.cargo/config.toml`（`Cargo.lock` 源 ID 仍为 crates.io，lockfile 不变）。`.github/workflows/ci.yml` 显式声明 `permissions: contents: read`，CI 不再继承仓库默认令牌权限。
 
 ## [3.1.2] - 2026-12-25
 
