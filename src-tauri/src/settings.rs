@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -281,7 +282,18 @@ impl SettingsStore {
         }
         let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
         let temp = self.path.with_extension("tmp");
-        std::fs::write(&temp, text).map_err(|error| error.to_string())?;
+        // settings.json 含 HF token 等敏感字段：与 control.json 同样按 0600 落盘。
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temp)
+            .map_err(|error| error.to_string())?;
+        use std::io::Write;
+        file.write_all(text.as_bytes())
+            .map_err(|error| error.to_string())?;
+        drop(file);
         std::fs::rename(&temp, &self.path).map_err(|error| {
             let _ = std::fs::remove_file(&temp);
             error.to_string()
@@ -588,6 +600,28 @@ mod tests {
         };
         assert!(store.update(next).is_err());
         assert_eq!(store.value.temperature, before);
+
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn settings_file_is_written_with_private_permissions() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let mut store = SettingsStore::load(&paths);
+        let next = Settings {
+            temperature: store.value.temperature + 0.5,
+            ..store.value.clone()
+        };
+        store.update(next).unwrap();
+
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(paths.settings_file())
+            .unwrap()
+            .permissions()
+            .mode();
+        // settings.json 含 HF token 等敏感字段：落盘权限必须与 control.json 的 0600 一致。
+        assert_eq!(mode & 0o777, 0o600);
 
         let _ = std::fs::remove_dir_all(paths.home);
     }
