@@ -172,12 +172,8 @@ export function SettingsPage() {
     gateway.baseUrl || `http://127.0.0.1:${settings.gatewayPort}/v1`;
 
   const save = async (patch: Partial<Settings>, label = t("settings.saved")) => {
-    try {
-      await updateSettings(patch);
-      toast.success(label);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
+    // updateSettings 失败时自行 toast 并回滚，并返回是否落盘成功；成功才提示「已保存」。
+    if (await updateSettings(patch)) toast.success(label);
   };
 
   const restartGateway = async () => {
@@ -221,8 +217,9 @@ export function SettingsPage() {
   const toggleLaunch = async (enabled: boolean) => {
     try {
       await api.setLaunchAtLogin(enabled);
-      await updateSettings({ launchAtLogin: enabled });
-      toast.success(enabled ? t("settings.launchAdded") : t("settings.launchRemoved"));
+      if (await updateSettings({ launchAtLogin: enabled })) {
+        toast.success(enabled ? t("settings.launchAdded") : t("settings.launchRemoved"));
+      }
     } catch (error) {
       toast.error(errorMessage(error));
     }
