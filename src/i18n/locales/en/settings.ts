@@ -137,12 +137,8 @@ export default {
   supportDir: "Support directory",
   copySupportDir: "Copy support directory",
   revealInFinder: "Show in Finder",
-  logDir: "Log directory",
-  revealLogDir: "Show log directory",
   runtime: "Runtime",
   cpuCores: "{{count}} cores",
-  techStack: "Tech stack",
-  rebuildBranch: "Rebuild branch",
   // reset modal
   resetTitle: "Restore default settings",
   cancel: "Cancel",
