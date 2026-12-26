@@ -590,10 +590,11 @@ export function OverviewPage() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)]">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col gap-3 px-5 pb-4 pt-4">
         {/* 1. 顶部动态 Hero 舞台 */}
-        {/* overflow-visible! 让模型下拉弹层能伸出 hero 卡；光晕改由内层裁剪
-            容器收边，观感与原来整卡裁剪一致。 */}
+        {/* overflow-visible! 让模型下拉弹层能伸出 hero 卡；库的 spotlight 层是
+            方角 inset-0 元素，改用 [&>span] 按卡片圆角收边（border-glow 层同值
+            收边无副作用）；环境光晕由内层裁剪容器收边，观感与整卡裁剪一致。 */}
         <SpotlightCard
-          className="shrink-0 overflow-visible! px-5 py-3.5"
+          className="shrink-0 overflow-visible! px-5 py-3.5 [&>span]:rounded-[var(--radius-card)]"
           padding="none"
         >
           {/* 相位响应式环境光晕 */}
