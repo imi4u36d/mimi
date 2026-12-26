@@ -76,11 +76,11 @@ export function UpdateCard() {
               <MarkdownView text={body} />
             </div>
           ) : null}
-          {status === "downloading" ? (
+          {status === "downloading" && progress !== null ? (
             <div className="h-1.5 overflow-hidden rounded-full bg-well">
               <div
                 className="h-full rounded-full bg-accent-fill transition-[width] duration-200"
-                style={{ width: `${progress ?? 0}%` }}
+                style={{ width: `${progress}%` }}
               />
             </div>
           ) : null}

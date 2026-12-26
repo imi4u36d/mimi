@@ -80,21 +80,29 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 - **签名私钥**：更新包由 `tauri build` 用 minisign 签名。私钥默认在
   `~/.config/mimi-updater/minisign.key`（`TAURI_SIGNING_PRIVATE_KEY` 可覆盖，值可以是
   私钥文件路径或私钥字符串），公钥在 `src-tauri/tauri.conf.json` 的
-  `plugins.updater.pubkey`。**务必离线备份私钥**：丢了私钥，老用户就收不到应用内
+  `plugins.updater.pubkey`。生成时设过密码的话，`tauri build` 还需导出
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，否则报密钥解码错误。**务必离线备份私钥**：丢了私钥，老用户就收不到应用内
   更新，只能手动重装。生成新密钥对：`npx tauri signer generate -w <path>`；换钥后
   要把新公钥同步进 tauri.conf.json，并考虑旧版本用户无法再收到更新。
 - **manifest**：`update.json` 由 `scripts/release.sh` 生成并作为 release 资产上传。
   endpoint 是 `https://github.com/imi4u36d/mimi/releases/latest/download/update.json`
-  ——GitHub 的 `/releases/latest/download/` 路径永远指向最新 release 的同名资产，
+  ——GitHub 的 `/releases/latest/download/` 路径永远指向最新**正式** release 的同名
+  资产（draft 与 prerelease 不算——误打 prerelease tag 的更新对所有已装更新器不可见），
   不需要额外托管，也不占 GitHub API 限额。`notes` 取 CHANGELOG 版本段的 intro 段。
 - **产物开关**：`tauri.conf.json` 的 `bundle.createUpdaterArtifacts: true` 开启更新包
   生成（默认 false）。开启后 `tauri build` 产出 `*.app.tar.gz`，CLI 用私钥签出 `.sig`；
   私钥缺失时构建会直接报错，不会静默跳过。
 - **版本校验**：更新包产物名不带版本，`collect_assets` 解包校验包内 Info.plist 的版本与
   发版版本一致，避免陈旧包带着有效签名被当作新版本发货。
-- **requireSignedVersion 未开启**：实测当前 tauri CLI（2.13.0）不在签名 trusted comment
-  里写 version（只有 "signature from tauri secret key"），开启会让所有安装报
-  MissingSignedVersion；等 CLI 开始写 version 后可开启作为加固。
+- **requireSignedVersion 已开启**：实测当前 tauri CLI（2.13.0）在签名 trusted comment
+  （`.sig` 第 3 行）里写 `timestamp/file/version`；插件在 version 存在时无条件比较
+  签名版本与 manifest 公告版本，`requireSignedVersion: true` 再额外拒绝无 version 的
+  签名。功能全新、没有历史无 version 产物，故直接开启作为加固。
+- **半发布恢复**：`gh release create` 一次上传四个资产；网络中断留下缺资产的公开
+  release 时客户端会 fail closed（缺 update.json 报检查更新失败），但重跑脚本会在
+  "release already exists" 中止。清理：`gh release view <tag>` 看缺什么，
+  `gh release upload <tag> <文件>` 补传（同名覆盖加 `--clobber`），或
+  `gh release delete <tag>` 后重跑发版。
 - **架构**：目前只发布发版机架构的更新包（Apple Silicon → `darwin-aarch64`）。
   增加 x86_64 产物时，manifest 的 `platforms` 要同步加 `darwin-x86_64` 键。
 - **不会出现「已损坏」**：更新包由更新器用 reqwest 下载，不落 `com.apple.quarantine`
