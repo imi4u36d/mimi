@@ -5,6 +5,7 @@
 //! title carries the active engine's speed when the content setting asks for
 //! it, and clicking it toggles the overview panel beneath the status item.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -56,6 +57,11 @@ const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.
 const PANEL_TOP_GAP: f64 = 4.0;
 
+/// Whether the left mouse button is down on the status item: set by the tray's
+/// press event and cleared by the release event that toggles the panel. The
+/// focus-loss dismissal checks it so it leaves that toggle alone.
+static TRAY_LEFT_PRESSED: AtomicBool = AtomicBool::new(false);
+
 /// What the status item currently shows. The engine poller refreshes once a
 /// second; this cache keeps a no-change refresh from dispatching to the main
 /// thread for a menu bar that already says exactly this.
@@ -80,11 +86,19 @@ pub fn install(app: &mut tauri::App) -> Option<tauri::tray::TrayIcon> {
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button_state,
                 ..
             } = event
             {
-                toggle_panel(tray);
+                match button_state {
+                    MouseButtonState::Down => {
+                        TRAY_LEFT_PRESSED.store(true, Ordering::Relaxed);
+                    }
+                    MouseButtonState::Up => {
+                        TRAY_LEFT_PRESSED.store(false, Ordering::Relaxed);
+                        toggle_panel(tray);
+                    }
+                }
             }
         })
         .build(app)
@@ -307,6 +321,29 @@ fn show_panel_macos<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
     let window = unsafe { &*(raw as *const NSWindow) };
     window.orderFrontRegardless();
     window.makeKeyAndOrderFront(None);
+}
+
+/// Whether a panel that lost focus should hide now: visible and unfocused,
+/// and not yielding to a left press on the status item. During that press the
+/// release's tray toggle owns the hide; hiding here first would make the
+/// toggle read the panel as hidden and reopen it, flickering.
+fn hides_on_focus_loss(panel_visible: bool, panel_focused: bool, tray_left_pressed: bool) -> bool {
+    panel_visible && !panel_focused && !tray_left_pressed
+}
+
+/// Dismiss the panel when it loses focus, immediately: clicking anywhere else
+/// hides it without a grace period. A left press on the status item is the one
+/// exception: its press event is dispatched ahead of the window's focus-loss
+/// event, so the flag is already set and the release's toggle hides the panel.
+pub fn hide_panel_on_focus_loss<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(panel) = app.get_webview_window("panel") else {
+        return;
+    };
+    let visible = panel.is_visible().unwrap_or(false);
+    let focused = panel.is_focused().unwrap_or(false);
+    if hides_on_focus_loss(visible, focused, TRAY_LEFT_PRESSED.load(Ordering::Relaxed)) {
+        let _ = panel.hide();
+    }
 }
 
 /// Toggle the panel window under the status item: a click while it is visible
@@ -585,6 +622,18 @@ mod tests {
         ] {
             assert_eq!(fmt_title_rate(value).chars().count(), 4, "value {value}");
         }
+    }
+
+    #[test]
+    fn focus_loss_hides_now_except_while_the_status_item_is_pressed() {
+        // Clicking anywhere else hides the panel immediately.
+        assert!(hides_on_focus_loss(true, false, false));
+        // A left press on the status item takes key first; its release toggle
+        // owns the hide, so the focus-loss handler must leave the panel alone.
+        assert!(!hides_on_focus_loss(true, false, true));
+        // Already hidden or still focused: nothing to hide.
+        assert!(!hides_on_focus_loss(false, false, false));
+        assert!(!hides_on_focus_loss(true, true, false));
     }
 
     #[test]
