@@ -957,29 +957,29 @@ async fn download_action(
                 .into_iter()
                 .find(|task| task.id == id);
             if let Some(task) = task {
-                match task.shared.as_ref() {
-                    Some(engines) => {
-                        let _ = state.app.downloads.start_shared_with_source(
-                            &state.app,
-                            engines,
-                            &task.repo,
-                            task.variant.clone(),
-                            task.companion.clone(),
-                            task.source.as_deref().unwrap_or("huggingFace"),
-                            task.updating,
-                        );
-                    }
-                    None => {
-                        let _ = state.app.downloads.start_with_source(
-                            &state.app,
-                            &task.engine,
-                            &task.repo,
-                            task.variant.clone(),
-                            task.companion.clone(),
-                            task.source.as_deref().unwrap_or("huggingFace"),
-                            task.updating,
-                        );
-                    }
+                let started = match task.shared.as_ref() {
+                    Some(engines) => state.app.downloads.start_shared_with_source(
+                        &state.app,
+                        engines,
+                        &task.repo,
+                        task.variant.clone(),
+                        task.companion.clone(),
+                        task.source.as_deref().unwrap_or("huggingFace"),
+                        task.updating,
+                    ),
+                    None => state.app.downloads.start_with_source(
+                        &state.app,
+                        &task.engine,
+                        &task.repo,
+                        task.variant.clone(),
+                        task.companion.clone(),
+                        task.source.as_deref().unwrap_or("huggingFace"),
+                        task.updating,
+                    ),
+                };
+                // 失败如实返回：Tauri 侧 resume_download 同样传播错误；静默 ok 会让 CLI/MCP 以为下载已恢复。
+                if let Err(message) = started {
+                    return error(StatusCode::BAD_REQUEST, "bad_request", &message);
                 }
             }
         }
