@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 
 import { AppMark, EngineMark } from "../components/Brand";
 import { FamilyMark } from "../components/FamilyMark";
-import { ChatHistoryPanel } from "../components/ChatHistoryPanel";
+import { ChatHistorySidebar } from "../components/ChatHistorySidebar";
 import { LocalImage } from "../components/LocalImage";
 import { MarkdownView } from "../components/Markdown";
 import { ModelThinkingPicker } from "../components/ModelThinkingPicker";
@@ -29,6 +29,8 @@ import {
   AttachmentChip,
   Button,
   Callout,
+  ChatSidebarFloatingTrigger,
+  ChatSidebarLayout,
   Collapsible,
   Composer,
   ComposerToggle,
@@ -49,6 +51,7 @@ import {
   easings,
   springs,
   toast,
+  useOverlayEscape,
   usePresence,
 } from "midou-ui";
 import i18n from "../i18n";
@@ -120,12 +123,25 @@ export function ChatPage() {
     return found?.turnId ?? null;
   });
   const streaming = Boolean(activeTurnId);
+  // 只订阅原始值：流式分片不再逐帧带动侧边栏与悬浮触发器重渲染。
+  const streamingKey = useApp((state) =>
+    Object.values(state.streaming)
+      .map((stream) => stream.threadId)
+      .sort()
+      .join("\0"),
+  );
+  const streamingThreadIds = useMemo(
+    () => new Set(streamingKey ? streamingKey.split("\0") : []),
+    [streamingKey],
+  );
   const livePhase = phase && phase.threadId === activeThreadId ? phase.phase : null;
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
-  // 历史面板是页内状态：切走页面不保留，回到对话页从收起开始。
+  // 历史侧边栏是页内状态：切走页面不保留，回到对话页从收起开始。
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Escape 收起侧边栏；行内菜单或原地重命名在栈顶时先由它们消费按键。
+  useOverlayEscape(historyOpen, () => setHistoryOpen(false));
   const [switchPrompt, setSwitchPrompt] = useState<{
     text: string;
     images: string[];
@@ -473,17 +489,48 @@ export function ChatPage() {
   const threadTitle = activeThread?.title?.trim() || "";
 
   return (
-    // 历史面板贴着对话区左缘展开，和对话内容并排而不是盖在上面：
-    // 面板是页内控件，不是侧边栏，也不占全局布局。
-    <div className="relative flex h-full min-h-0">
-      <ChatHistoryPanel
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-      />
+    // 对话历史侧边栏由库的 ChatSidebarLayout 承载：收起时左上角留一枚悬浮
+    // 双键触发器（新建 + 展开，聚合后台生成状态徽点），展开时推开对话区，
+    // 右缘可拖拽调宽，窄窗口自动降级为遮罩抽屉。
+    <ChatSidebarLayout
+      open={historyOpen}
+      onOpenChange={setHistoryOpen}
+      defaultWidth={280}
+      sidebarAriaLabel={t("chat.history")}
+      resizeLabel={t("chat.resizeSidebar")}
+      floatingTrigger={
+        <ChatSidebarFloatingTrigger
+          onOpen={() => setHistoryOpen(true)}
+          onNewChat={() => void startNewChat()}
+          statusSummary={
+            streamingThreadIds.size > 0
+              ? { running: streamingThreadIds.size }
+              : undefined
+          }
+          statusTextFormatter={(summary) =>
+            summary.running
+              ? t("chat.backgroundRunning", { count: summary.running })
+              : undefined
+          }
+          openLabel={t("chat.history")}
+          newChatLabel={t("chat.newChatAction")}
+          newChatShortcut="⌘N"
+        />
+      }
+      sidebar={
+        <ChatHistorySidebar
+          onClose={() => setHistoryOpen(false)}
+          onNewChat={() => {
+            setHistoryOpen(false);
+            void startNewChat();
+          }}
+          streamingThreadIds={streamingThreadIds}
+        />
+      }
+    >
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-        {/* 页内页头：标题居中；新建与历史合成左侧一组悬浮按钮组：与顶栏页面
-            切换同款分段样式（凹槽底座、圆角胶囊、选中格一枚弹簧小药丸），只是
-            纵向排列；整组绝对定位，滚动消息时仍留在页头。 */}
+        {/* 页内页头：标题居中；左侧悬浮双键触发器由 ChatSidebarLayout 在收起
+            态渲染，展开侧边栏后让位给侧栏页头的收起与新建按钮。 */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 bg-gradient-to-b from-canvas via-canvas/90 to-transparent"
@@ -496,46 +543,6 @@ export function ChatPage() {
             {threadTitle}
           </h2>
         ) : null}
-        <div className="tactile-trough absolute left-3 top-2.5 z-30 flex w-[32px] flex-col rounded-[11px] p-[3px]">
-          {historyOpen ? (
-            <span
-              aria-hidden="true"
-              className="tactile-keycap animate-pop-in absolute left-[3px] top-[29px] h-[26px] w-[26px] rounded-[8px]"
-            />
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              setHistoryOpen(false);
-              void startNewChat();
-            }}
-            title={t("chat.newChatTooltip")}
-            aria-label={t("chat.newChatAction")}
-            className="relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-ink3 transition-colors duration-[250ms] hover:text-ink2 tactile"
-          >
-            <Icon name="compose" size={13} className="shrink-0 opacity-75" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setHistoryOpen((value) => !value)}
-            title={historyOpen ? t("chat.collapseHistory") : t("chat.history")}
-            aria-label={historyOpen ? t("chat.collapseHistory") : t("chat.history")}
-            aria-pressed={historyOpen}
-            className={cx(
-              "relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-[7px] transition-colors duration-[250ms] tactile",
-              historyOpen ? "text-ink" : "text-ink3 hover:text-ink2",
-            )}
-          >
-            <Icon
-              name="clock"
-              size={13}
-              className={cx(
-                "shrink-0 transition-colors duration-[250ms]",
-                historyOpen ? "text-accent" : "opacity-75",
-              )}
-            />
-          </button>
-        </div>
         {isEmpty ? (
           <div
             aria-hidden="true"
@@ -718,7 +725,7 @@ export function ChatPage() {
         onSave={(patch) => void useApp.getState().updateSettings(patch)}
       />
       </div>
-    </div>
+    </ChatSidebarLayout>
   );
 }
 
