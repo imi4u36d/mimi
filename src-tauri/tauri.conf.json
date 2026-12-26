@@ -55,12 +55,21 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBDNzQ5QzA2QjQ1RDAzNTcKUldSWEExMjBCcHgwREUyVm5qT01HcEJNODhBWEYrTVhRU2NSQXp2bVo4djJjK3dCOHNVT1FCNVgK",
+      "endpoints": [
+        "https://github.com/imi4u36d/mimi/releases/latest/download/update.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [
       "app",
       "dmg"
     ],
+    "createUpdaterArtifacts": true,
     "category": "DeveloperTool",
     "shortDescription": "Local inference engines, chat and an OpenAI/Anthropic gateway",
     "externalBin": [

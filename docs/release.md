@@ -14,6 +14,7 @@
 - `main` 干净（发版准备提交只包含 VERSION / CHANGELOG / 五个清单，其余改动自行处理）。
 - `make test` 全绿（前端类型检查 + 构建 + Rust 单元测试）。
 - CHANGELOG 的 `[Unreleased]` 段按下面的约定写好——release 正文直接从它切分。
+- 应用内更新签名私钥就位：默认 `~/.config/mimi-updater/minisign.key`（见下文「应用内更新」）。
 
 ### 1. 一条命令发版
 
@@ -27,12 +28,15 @@
 3. **校验**：`scripts/check-version.sh`。
 4. **提交**：`chore(release): <version>`（只含上面七个文件）。
 5. **构建**：`npm run build`、`cargo test`、Tauri 打包 `app,dmg`（`signingIdentity: "-"`，
-   对 app bundle 做 ad-hoc 签名并用 `codesign --verify --deep --strict` 校验）。构建会刷新
+   对 app bundle 做 ad-hoc 签名并用 `codesign --verify --deep --strict` 校验）。提供
+   `TAURI_SIGNING_PRIVATE_KEY`（默认 `~/.config/mimi-updater/minisign.key`）时，构建
+   还会产出应用内更新包 `*.app.tar.gz` 与 `.sig` 签名。构建会刷新
    `src-tauri/Cargo.lock` 与 `cli/Cargo.lock` 里的包版本，照旧在发版后补一个
    `chore(release): Cargo.lock 同步 <version>` 提交。
-6. **发布**：产物按 `MIMI-<version>.dmg` 收进 `.build/release/`，
-   计算 SHA-256，`scripts/release-notes.sh` 生成固定格式正文，打 tag
-   `v<version>`，`gh release create` 上传产物并推送 tag 与分支。
+6. **发布**：产物按 `MIMI-<version>.dmg`、`MIMI-<version>-<arch>.app.tar.gz`
+   （应用内更新包）及其 `.sig`、`update.json`（应用内更新 manifest）收进
+   `.build/release/`，计算 SHA-256，`scripts/release-notes.sh` 生成固定格式正文，
+   打 tag `v<version>`，`gh release create` 上传产物并推送 tag 与分支。
 
 选项：`--dry-run`（只打印步骤与正文预览，不写任何东西）、`--no-push`（不推远端）、
 `--skip-build`（只发已构建的产物）。
@@ -66,6 +70,35 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 ### 4. README 同步
 
 功能描述有变化时，中英两份 README 在同一次发版里一起改。
+
+## 应用内更新
+
+应用启动时（静默）与设置页「关于」（手动）检查 GitHub Releases 的新版本，发现
+后可下载签名的更新包、原地替换正在运行的 `.app` 并重启生效，全程不经过 DMG。
+
+- **签名私钥**：更新包由 `tauri build` 用 minisign 签名。私钥默认在
+  `~/.config/mimi-updater/minisign.key`（`TAURI_SIGNING_PRIVATE_KEY` 可覆盖，值可以是
+  私钥文件路径或私钥字符串），公钥在 `src-tauri/tauri.conf.json` 的
+  `plugins.updater.pubkey`。**务必离线备份私钥**：丢了私钥，老用户就收不到应用内
+  更新，只能手动重装。生成新密钥对：`npx tauri signer generate -w <path>`；换钥后
+  要把新公钥同步进 tauri.conf.json，并考虑旧版本用户无法再收到更新。
+- **manifest**：`update.json` 由 `scripts/release.sh` 生成并作为 release 资产上传。
+  endpoint 是 `https://github.com/imi4u36d/mimi/releases/latest/download/update.json`
+  ——GitHub 的 `/releases/latest/download/` 路径永远指向最新 release 的同名资产，
+  不需要额外托管，也不占 GitHub API 限额。`notes` 取 CHANGELOG 版本段的 intro 段。
+- **产物开关**：`tauri.conf.json` 的 `bundle.createUpdaterArtifacts: true` 开启更新包
+  生成（默认 false）。开启后 `tauri build` 产出 `*.app.tar.gz`，CLI 用私钥签出 `.sig`；
+  私钥缺失时构建会直接报错，不会静默跳过。
+- **架构**：目前只发布发版机架构的更新包（Apple Silicon → `darwin-aarch64`）。
+  增加 x86_64 产物时，manifest 的 `platforms` 要同步加 `darwin-x86_64` 键。
+- **不会出现「已损坏」**：更新包由更新器用 reqwest 下载，不落 `com.apple.quarantine`
+  隔离标记；包内的 `.app` 就是构建期通过 `codesign --verify --deep --strict` 的
+  ad-hoc 签名产物，替换是字节级目录交换，签名不被破坏；新 bundle 也不带旧 bundle
+  的隔离标记，Gatekeeper 不会介入。DMG 手动安装路径的 Gatekeeper 说明不变
+  （见 release 正文「安装」段：右键 → 打开，或「系统设置 → 隐私与安全性」→
+  「仍要打开」）。
+- **生效范围**：应用内更新只对带更新包与 manifest 的 release 生效；此功能上线前
+  发布的版本没有这些资产，检查更新会报「检查更新失败」，属预期。
 
 ## 代码渲染截图
 
