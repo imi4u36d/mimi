@@ -957,25 +957,41 @@ async fn download_action(
                 .into_iter()
                 .find(|task| task.id == id);
             if let Some(task) = task {
-                let started = match task.shared.as_ref() {
-                    Some(engines) => state.app.downloads.start_shared_with_source(
-                        &state.app,
-                        engines,
-                        &task.repo,
-                        task.variant.clone(),
-                        task.companion.clone(),
-                        task.source.as_deref().unwrap_or("huggingFace"),
-                        task.updating,
-                    ),
-                    None => state.app.downloads.start_with_source(
-                        &state.app,
-                        &task.engine,
-                        &task.repo,
-                        task.variant.clone(),
-                        task.companion.clone(),
-                        task.source.as_deref().unwrap_or("huggingFace"),
-                        task.updating,
-                    ),
+                // 按 resume_target 分派，与 Tauri 侧 resume_download 一致：草稿头
+                // （shared=None 或旧版遗留的 Some(["splash"])）必须回到
+                // start_draft_with_source，否则目标目录、.mimi-draft 标记与任务 id 都对不上。
+                let started = match crate::downloads::resume_target(&task) {
+                    crate::downloads::ResumeTarget::Draft => {
+                        state.app.downloads.start_draft_with_source(
+                            &state.app,
+                            &task.repo,
+                            task.variant.clone(),
+                            task.source.as_deref().unwrap_or("huggingFace"),
+                            task.updating,
+                        )
+                    }
+                    crate::downloads::ResumeTarget::Shared(engines) => {
+                        state.app.downloads.start_shared_with_source(
+                            &state.app,
+                            &engines,
+                            &task.repo,
+                            task.variant.clone(),
+                            task.companion.clone(),
+                            task.source.as_deref().unwrap_or("huggingFace"),
+                            task.updating,
+                        )
+                    }
+                    crate::downloads::ResumeTarget::Engine(engine) => {
+                        state.app.downloads.start_with_source(
+                            &state.app,
+                            &engine,
+                            &task.repo,
+                            task.variant.clone(),
+                            task.companion.clone(),
+                            task.source.as_deref().unwrap_or("huggingFace"),
+                            task.updating,
+                        )
+                    }
                 };
                 // 失败如实返回：Tauri 侧 resume_download 同样传播错误；静默 ok 会让 CLI/MCP 以为下载已恢复。
                 if let Err(message) = started {
