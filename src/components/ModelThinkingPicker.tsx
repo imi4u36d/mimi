@@ -148,16 +148,19 @@ export function ModelThinkingPicker({
           placeholder={value ? shortModel(value) : t("chat.pickModel")}
         />
       ) : (
-        // 本机没有可用权重：下拉无处可列，退化为直达「设置 → 模型」的引导按钮。
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="models"
-          title={t("models.pickerNoWeightsHint")}
-          onClick={onGoModels}
-        >
-          {t("models.pickerNoWeights")}
-        </Button>
+        // 本机没有可用权重：下拉无处可列，退化为直达「设置 → 模型」的引导按钮；
+        // 调用方未传 onGoModels 时不渲染，与旧实现缺失时不显示 CTA 一致。
+        onGoModels ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="models"
+            title={t("models.pickerNoWeightsHint")}
+            onClick={onGoModels}
+          >
+            {t("models.pickerNoWeights")}
+          </Button>
+        ) : null
       )}
       <IconButton
         size="iconMd"
