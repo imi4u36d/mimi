@@ -1844,6 +1844,36 @@ mod tests {
     }
 
     #[test]
+    fn save_as_same_file_decision() {
+        let directory = temp_dir();
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("image.png");
+        std::fs::write(&source, b"original").unwrap();
+        let canon = source.canonicalize().unwrap();
+        let not_found = || std::io::Error::new(std::io::ErrorKind::NotFound, "missing");
+
+        assert!(same_file(Ok(canon.clone()), Ok(canon.clone())));
+        assert!(same_file(
+            Ok(canon.clone()),
+            Ok(directory
+                .join(".")
+                .join("image.png")
+                .canonicalize()
+                .unwrap()),
+        ));
+        let other = directory.join("other.png");
+        std::fs::write(&other, b"other").unwrap();
+        assert!(!same_file(
+            Ok(canon.clone()),
+            Ok(other.canonicalize().unwrap()),
+        ));
+        // 目标还是不存在的新文件、或任一侧解析失败，都走拷贝流程。
+        assert!(!same_file(Ok(canon.clone()), Err(not_found())));
+        assert!(!same_file(Err(not_found()), Ok(canon.clone())));
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
     fn login_item_paths_are_escaped_for_xml() {
         assert_eq!(
             xml_escape("/Applications/A&B <x> \"q\" 's'.app"),
