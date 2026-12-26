@@ -111,7 +111,6 @@ export function SettingsPage() {
   const enginesAll = useApp((state) => state.snapshot?.engines) ?? [];
   const gateway = useApp((state) => state.snapshot?.gateway);
   const supportDir = useApp((state) => state.snapshot?.supportDir) ?? "";
-  const logsDir = useApp((state) => state.snapshot?.logsDir) ?? "";
   const version = useApp((state) => state.snapshot?.version) ?? "";
   const defaultEngine = useApp((state) => state.snapshot?.defaultEngine ?? null);
   const hardware = useApp((state) => state.snapshot?.hardware);
@@ -866,28 +865,10 @@ export function SettingsPage() {
                   </div>
                 </Row>
                 <Row
-                  title={t("settings.logDir")}
-                  detail={<span className="font-mono text-[10px]">{logsDir}</span>}
-                >
-                  <IconButton
-                    icon="folder"
-                    label={t("settings.revealLogDir")}
-                    onClick={() =>
-                      void api.revealPath(logsDir).catch(() => undefined)
-                    }
-                  />
-                </Row>
-                <Row
                   title={t("settings.runtime")}
                   detail={`${hardware.platform} · ${hardware.chip}`}
                 >
                   <span className="font-mono text-[11px] text-ink3">{t("settings.cpuCores", { count: hardware.cpuCores })}</span>
-                </Row>
-                <Row
-                  title={t("settings.techStack")}
-                  detail="Tauri 2 · Rust · React · Tailwind CSS · Vite"
-                >
-                  <Pill tone="neutral">{t("settings.rebuildBranch")}</Pill>
                 </Row>
                 {latestMerge ? (
                   <Row
