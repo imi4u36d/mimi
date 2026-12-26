@@ -19,6 +19,7 @@ import {
   TraySessionList,
   TraySessionRow,
   TrayTrendCard,
+  toast,
   type Tone,
 } from "midou-ui";
 import { api, errorMessage } from "../lib/api";
@@ -421,6 +422,16 @@ export function PanelPage() {
     }, 1600);
   }, [gatewayBase, t]);
 
+  const handleStopRequest = async (id: string) => {
+    try {
+      if (await api.cancelRequest(id)) {
+        toast.info(t("overview.requestStopped"));
+      }
+    } catch (error) {
+      setActionError(errorMessage(error));
+    }
+  };
+
   const handlePower = async () => {
     if (!engine) return;
     setActionError(null);
@@ -704,7 +715,11 @@ export function PanelPage() {
           }
         >
           {activeRows.map((row) => (
-            <PanelSessionItem key={row.id} row={row} />
+            <PanelSessionItem
+              key={row.id}
+              row={row}
+              onStop={(id) => void handleStopRequest(id)}
+            />
           ))}
         </TraySessionList>
       </GlowFrame>
@@ -725,7 +740,13 @@ function contiguousRateSeries(points: RateSample[]): number[] {
   return values.reverse();
 }
 
-function PanelSessionItem({ row }: { row: ActiveRow }) {
+function PanelSessionItem({
+  row,
+  onStop,
+}: {
+  row: ActiveRow;
+  onStop: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const rawSpeed = row.phase === "prefill" ? row.prefillTps : row.decodeTps;
   const animatedSpeed = useAnimatedNumber(rawSpeed, 220);
@@ -755,6 +776,8 @@ function PanelSessionItem({ row }: { row: ActiveRow }) {
       metaLeft={metaLeft}
       metaRight={animatedSpeed ? `${rate(animatedSpeed)} tok/s` : "—"}
       metaRightMuted={!animatedSpeed}
+      onStop={row.cancellable ? () => onStop(row.id) : undefined}
+      stopLabel={t("overview.stopRequest")}
     />
   );
 }

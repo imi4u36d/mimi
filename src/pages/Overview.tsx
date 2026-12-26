@@ -521,6 +521,16 @@ export function OverviewPage() {
         ? "active"
         : "idle";
 
+  const stopRequest = async (id: string) => {
+    try {
+      if (await api.cancelRequest(id)) {
+        toast.info(t("overview.requestStopped"));
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
   const handleStart = async () => {
     if (!engine) {
       openSettingsSection("engines");
@@ -1072,7 +1082,7 @@ export function OverviewPage() {
                 <div className="mt-2 flex max-h-[190px] min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden lg:max-h-none">
                   {/* 表头与行共用列模板；滚动时表头吸顶。 */}
                   <div
-                    className="sticky top-0 grid h-[24px] shrink-0 items-center gap-2.5 border-b border-line/60 bg-surface px-1 text-[10.5px] font-medium text-ink3/85"
+                    className="sticky top-0 grid h-[24px] shrink-0 items-center gap-2 border-b border-line/60 bg-surface px-1 text-[10.5px] font-medium text-ink3/85"
                     style={{ gridTemplateColumns: ACTIVE_GRID }}
                   >
                     <span>{t("overview.colPhase")}</span>
@@ -1081,10 +1091,15 @@ export function OverviewPage() {
                     <span>{t("overview.colProgress")}</span>
                     <span className="truncate text-right">{t("overview.colRate")}</span>
                     <span className="truncate text-right">{t("overview.colRemaining")}</span>
+                    <span className="sr-only">{t("overview.colAction")}</span>
                   </div>
                   <div className="divide-y divide-line/60">
                     {activeRows.map((row) => (
-                      <ActiveRequestRow key={row.id} row={row} />
+                      <ActiveRequestRow
+                        key={row.id}
+                        row={row}
+                        onStop={(id) => void stopRequest(id)}
+                      />
                     ))}
                   </div>
                 </div>
@@ -1237,6 +1252,7 @@ export type ActiveRow = {
   /// 预填充剩余秒数：剩余 token ÷ 预填速率，减去距上次上报的漂移时间。
   prefillRemaining: number | null;
   tokens: number;
+  cancellable: boolean;
 };
 
 export function buildActiveRows(
@@ -1314,6 +1330,7 @@ export function buildActiveRows(
           : null,
       prefillRemaining,
       tokens: row.tokens,
+      cancellable: row.cancellable,
     };
   });
 }
@@ -1377,14 +1394,21 @@ function dialectTint(dialect: string): string {
   return "var(--ink2)";
 }
 
-/// 活跃会话表格的列模板：阶段 / 协议 / 会话 / 进度 / 速率 / 剩余，
+/// 活跃会话表格的列模板：阶段 / 协议 / 会话 / 进度 / 速率 / 剩余 / 操作，
 /// 表头与行共用，保证各列对齐。会话列放 UUID 会话 ID，独占全部剩余
-/// 弹性空间；固定列最小合计压到约 560px（含 gap 与 px-1）：主窗口
+/// 弹性空间；固定列最小合计压到约 558px（含 gap 与 px-1）：主窗口
 /// minWidth=1080 时左列网格仅约 577px，超出即被 overflow-hidden 裁掉。
 /// 窄窗口下会话列靠 truncate + 行悬停提示兜底完整 ID。
-const ACTIVE_GRID = "44px 64px minmax(100px,1fr) minmax(150px,220px) 68px 76px";
+const ACTIVE_GRID =
+  "44px 64px minmax(90px,1fr) minmax(140px,220px) 66px 72px 26px";
 
-function ActiveRequestRow({ row }: { row: ActiveRow }) {
+function ActiveRequestRow({
+  row,
+  onStop,
+}: {
+  row: ActiveRow;
+  onStop: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const meta = phaseMeta[row.phase];
   const tint = dialectTint(row.protocol);
@@ -1467,7 +1491,7 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
 
   return (
     <div
-      className="grid items-center gap-2.5 px-1 py-2.5"
+      className="grid items-center gap-2 px-1 py-2.5"
       style={{ gridTemplateColumns: ACTIVE_GRID }}
       title={`${row.id} · ${displayModel(row.model)} · ${progress.left} · ${t("overview.elapsed", { time: elapsedText })}`}
     >
@@ -1536,6 +1560,19 @@ function ActiveRequestRow({ row }: { row: ActiveRow }) {
       </span>
       <span className="num truncate text-right text-[10.5px] text-ink3">
         {remainingText}
+      </span>
+      <span className="flex justify-end">
+        {row.cancellable ? (
+          <button
+            type="button"
+            aria-label={t("overview.stopRequest")}
+            title={t("overview.stopRequest")}
+            onClick={() => onStop(row.id)}
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[7px] text-ink3 opacity-70 transition-all hover:bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] hover:text-bad hover:opacity-100"
+          >
+            <Icon name="stop" size={11} weight="fill" />
+          </button>
+        ) : null}
       </span>
     </div>
   );

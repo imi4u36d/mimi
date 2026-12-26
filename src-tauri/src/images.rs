@@ -527,6 +527,7 @@ async fn draw_prepared(
     cancel: &CancellationToken,
 ) -> Result<GeneratedImage, String> {
     let meter = state.meter.start(engine, model, "image", "MIMI", None);
+    state.meter.register_cancel(&meter, cancel.clone());
     let result = request_images(
         state,
         prepared.port,

@@ -60,6 +60,8 @@ export default {
   firstToken: "首字 {{time}}",
   generating: "生成中",
   elapsed: "已耗时 {{time}}",
+  stopRequest: "终止请求",
+  requestStopped: "已终止请求",
   // Recent requests
   recentRequests: "最近请求",
   recordCount: "{{count}} 条记录",
@@ -69,6 +71,7 @@ export default {
   colProgress: "进度",
   colRate: "速率",
   colRemaining: "剩余",
+  colAction: "操作",
   colModel: "模型",
   colTtft: "首字",
   colDecode: "解码",

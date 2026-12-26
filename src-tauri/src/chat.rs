@@ -926,8 +926,15 @@ struct RoundMeterGuard {
 }
 
 impl RoundMeterGuard {
-    fn new(meter: Arc<crate::metrics::Meter>, engine: &str, model: &str, thread_id: &str) -> Self {
+    fn new(
+        meter: Arc<crate::metrics::Meter>,
+        engine: &str,
+        model: &str,
+        thread_id: &str,
+        cancel: &CancellationToken,
+    ) -> Self {
         let id = meter.start(engine, model, "chat", "MIMI", Some(thread_id));
+        meter.register_cancel(&id, cancel.clone());
         Self {
             meter,
             id,
@@ -1129,6 +1136,7 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
             request.engine,
             request.model,
             request.thread_id,
+            &request.cancel,
         );
         // Give the meter an estimated prompt denominator before the engine
         // reports its own usage, skipping request plumbing and base64 images.
@@ -1136,12 +1144,19 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         state
             .meter
             .set_prompt_tokens(&round_meter.id, prompt_estimate, false);
-        let response = match send_chat_request(state, client, port, &body).await {
-            Ok(response) => response,
-            Err(error) => {
-                round_meter.finish(0, 0, 0, None, Some(error.clone()));
-                return Err(error);
+        let response = tokio::select! {
+            _ = request.cancel.cancelled() => {
+                round_meter.finish(0, 0, 0, None, Some("interrupted".into()));
+                interrupted = true;
+                break;
             }
+            result = send_chat_request(state, client, port, &body) => match result {
+                Ok(response) => response,
+                Err(error) => {
+                    round_meter.finish(0, 0, 0, None, Some(error.clone()));
+                    return Err(error);
+                }
+            },
         };
         if !response.status().is_success() {
             let status = response.status();

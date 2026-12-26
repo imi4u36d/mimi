@@ -201,6 +201,7 @@ pub fn run() {
             commands::send_message,
             commands::generate_video,
             commands::stop_message,
+            commands::cancel_request,
             commands::logs,
             commands::clear_logs,
             commands::workspaces,
