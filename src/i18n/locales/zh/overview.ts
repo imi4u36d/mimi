@@ -11,7 +11,6 @@ export default {
   startEngine: "启动引擎",
   configureEngine: "配置引擎",
   switchModel: "切换模型",
-  switchTo: "切换到",
   current: "当前",
   switching: "切换中…",
   noChatModels: "所有引擎都还没有可对话的模型",
