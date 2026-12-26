@@ -513,6 +513,21 @@ async fn prepare_image_runtime(
     })
 }
 
+/// Start one draw's meter with its own child token: stopping a single image
+/// row cancels only that draw, while stopping the turn still cancels every
+/// child through the parent token.
+fn start_draw_meter(
+    meter: &Arc<crate::metrics::Meter>,
+    engine: &str,
+    model: &str,
+    cancel: &CancellationToken,
+) -> (String, CancellationToken) {
+    let child = cancel.child_token();
+    let id = meter.start(engine, model, "image", "MIMI", None);
+    meter.register_cancel(&id, child.clone());
+    (id, child)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn draw_prepared(
     state: &Arc<AppState>,
@@ -526,8 +541,7 @@ async fn draw_prepared(
     size: &str,
     cancel: &CancellationToken,
 ) -> Result<GeneratedImage, String> {
-    let meter = state.meter.start(engine, model, "image", "MIMI", None);
-    state.meter.register_cancel(&meter, cancel.clone());
+    let (meter, draw_cancel) = start_draw_meter(&state.meter, engine, model, cancel);
     let result = request_images(
         state,
         prepared.port,
@@ -538,7 +552,7 @@ async fn draw_prepared(
         strength,
         seed,
         size,
-        cancel,
+        &draw_cancel,
     )
     .await;
     match result {
@@ -941,6 +955,32 @@ mod tests {
         assert!(!is_loopback_url("https://127.0.0.1/image.png"));
         assert!(!is_loopback_url("file:///tmp/image.png"));
         assert!(!is_loopback_url("not a url"));
+    }
+
+    #[test]
+    fn parallel_draws_use_isolated_child_tokens_metered_individually() {
+        let root =
+            std::env::temp_dir().join(format!("flashcat-images-test-{}", uuid::Uuid::new_v4()));
+        let paths = crate::paths::Paths {
+            home: root.clone(),
+            support: root.clone(),
+            logs: root.clone(),
+        };
+        let meter = crate::metrics::Meter::new(&paths);
+        let turn = CancellationToken::new();
+        let (first_id, first) = start_draw_meter(&meter, "mlx-serve", "image-model", &turn);
+        let (second_id, second) = start_draw_meter(&meter, "mlx-serve", "image-model", &turn);
+
+        assert_eq!(meter.snapshot().active.len(), 2);
+        assert!(meter.cancel(&first_id));
+        assert!(first.is_cancelled());
+        assert!(!second.is_cancelled());
+        assert!(!turn.is_cancelled());
+
+        turn.cancel();
+        assert!(second.is_cancelled());
+        assert!(meter.cancel(&second_id));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[tokio::test]

@@ -360,6 +360,7 @@ pub async fn synthesize_for_gateway(
     let meter = state
         .meter
         .start(&engine, &model.id, "speech", "gateway", None);
+    state.meter.register_cancel(&meter, cancel.clone());
     let result = match state
         .runtime
         .prepare_tts_model(state, &engine, &model.id)
@@ -554,6 +555,7 @@ async fn synthesize_planned(
     let meter = state
         .meter
         .start(&engine, &model.id, "speech", "MIMI", None);
+    state.meter.register_cancel(&meter, cancel.clone());
     let url = format!("http://127.0.0.1:{port}/v1/audio/speech");
     let result = request_speech(state, &url, &body, &fallback, cancel).await;
     match result {
@@ -1139,11 +1141,13 @@ async fn send_speech(
         }
     };
     let status = response.status();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("读取语音响应失败：{error}"))?
-        .to_vec();
+    let bytes = tokio::select! {
+        _ = cancel.cancelled() => return Err("已取消".into()),
+        bytes = response.bytes() => {
+            bytes.map_err(|error| format!("读取语音响应失败：{error}"))?
+        }
+    }
+    .to_vec();
     let text = if bytes.starts_with(b"RIFF") {
         String::new()
     } else {
