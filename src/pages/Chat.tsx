@@ -1267,6 +1267,7 @@ function MessageMedia({ message }: { message: ChatMessage }) {
                         : "block max-h-[440px] max-w-[440px] w-auto"
                       : "h-full w-full object-cover"
                   }
+                  placeholderClassName={paths.length === 1 ? "h-32 w-32" : "h-full w-full"}
                 />
               </button>
               {paths.length > 1 ? (

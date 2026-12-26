@@ -23,10 +23,12 @@ export function LocalImage({
   path,
   alt,
   className,
+  placeholderClassName,
 }: {
   path: string;
   alt?: string;
   className?: string;
+  placeholderClassName?: string;
 }) {
   const { t } = useTranslation();
   const [fallback, setFallback] = useState<{ path: string; url: string } | null>(() => {
@@ -66,12 +68,16 @@ export function LocalImage({
     };
   }, [assetFailed, path]);
 
+  // 占位与失败回退不能继承没有内在宽高的 className（单图的 w-auto 会塌成
+  // 0×0）：需要占位尺寸的调用方传 placeholderClassName。
+  const placeholderClass = placeholderClassName ?? className ?? "h-24 w-24 rounded-lg";
+
   if (failed) {
     return (
       <div
         className={cx(
           "flex items-center justify-center bg-well text-ink3",
-          className ?? "h-24 w-24 rounded-lg",
+          placeholderClass,
         )}
       >
         <Icon name="image" size={18} />
@@ -79,14 +85,7 @@ export function LocalImage({
     );
   }
   if (assetFailed && !cached) {
-    return (
-      <div
-        className={cx(
-          "animate-pulse bg-well",
-          className ?? "h-24 w-24 rounded-lg",
-        )}
-      />
-    );
+    return <div className={cx("animate-pulse bg-well", placeholderClass)} />;
   }
   return (
     <img
