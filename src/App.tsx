@@ -12,6 +12,7 @@ import {
   Topbar,
 } from "./components/Chrome";
 import { CommandPalette } from "./components/CommandPalette";
+import { StarPromptCard } from "./components/StarPromptCard";
 import { cx, MidouProvider, Toaster } from "midou-ui";
 import { toAccentTheme } from "./lib/accent";
 import type { PageId } from "./lib/types";
@@ -193,6 +194,7 @@ function MainApp() {
         </div>
       </div>
       <FullscreenSync />
+      <StarPromptCard />
       <Toaster position="top-center" />
       <CommandPalette />
     </div>
