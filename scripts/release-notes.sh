@@ -29,7 +29,8 @@ done
 
 [ -f "$ROOT/CHANGELOG.md" ] || { echo "error: CHANGELOG.md is missing" >&2; exit 1; }
 
-awk -v ver="$VERSION" -v prev="$PREV" -v shastr="$(printf '%s\n' "${SHAS[@]+"${SHAS[@]}"}")" '
+# macOS 的 BWK awk 拒绝 -v 值里的换行：SHA 表是多行的，改经环境变量传入。
+SHASTR="$(printf '%s\n' "${SHAS[@]+"${SHAS[@]}"}")" awk -v ver="$VERSION" -v prev="$PREV" '
 BEGIN {
     insec = 0; started = 0; sub_mode = "";
     intro = ""; intro_buf = ""; upd = ""; fix = "";
@@ -79,7 +80,7 @@ END {
     printf "「打开」，或到「系统设置 → 隐私与安全性」点「仍要打开」。\n\n";
     printf "**dmg（推荐）**：打开 \`MIMI-%s.dmg\`，把 MIMI 拖进「应用程序」。\n", ver;
 
-    n = split(shastr, rows, "\n");
+    n = split(ENVIRON["SHASTR"], rows, "\n");
     if (n > 0 && rows[1] != "") {
         printf "\n## 校验\n\n| 文件 | SHA-256 |\n| --- | --- |\n";
         for (i = 1; i <= n; i++) {
