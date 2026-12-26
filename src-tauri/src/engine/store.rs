@@ -265,10 +265,28 @@ pub struct EngineConfigStore {
 impl EngineConfigStore {
     pub fn load(paths: &Paths) -> Self {
         let path = paths.engine_config_file();
-        let entries = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<BTreeMap<String, Value>>(&text).ok())
-            .unwrap_or_default();
+        let entries = match std::fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<BTreeMap<String, Value>>(&text) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    // 损坏的配置不能静默重置全部引擎设置：先隔离留底，与 settings.json 一致。
+                    let backup = path.with_extension("corrupt");
+                    match std::fs::rename(&path, &backup) {
+                        Ok(()) => eprintln!(
+                            "引擎配置解析失败（{error}），已备份到 {} 并改用默认配置",
+                            backup.display()
+                        ),
+                        Err(rename_error) => eprintln!(
+                            "引擎配置解析失败（{error}），备份到 {} 也失败：{rename_error}",
+                            backup.display()
+                        ),
+                    }
+                    BTreeMap::new()
+                }
+            },
+            // 没有文件是首启的正常状态。
+            Err(_) => BTreeMap::new(),
+        };
         Self { path, entries }
     }
 
@@ -391,7 +409,13 @@ impl EngineConfigStore {
         }
         let text =
             serde_json::to_string_pretty(&self.entries).map_err(|error| error.to_string())?;
-        std::fs::write(&self.path, text).map_err(|error| error.to_string())
+        // 原子写：与 settings/downloads/sharing 一致，写中途崩溃不能截断在用配置。
+        let temp = self.path.with_extension("tmp");
+        std::fs::write(&temp, text).map_err(|error| error.to_string())?;
+        std::fs::rename(&temp, &self.path).map_err(|error| {
+            let _ = std::fs::remove_file(&temp);
+            error.to_string()
+        })
     }
 }
 
@@ -421,6 +445,29 @@ pub fn model_path(paths: &Paths, id: &str, layout: ModelLayout, model: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corrupt_engine_config_is_quarantined_and_starts_fresh() {
+        let root = std::env::temp_dir().join("mimi-engine-config-quarantine-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = crate::paths::Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        std::fs::create_dir_all(&paths.support).unwrap();
+        std::fs::write(paths.engine_config_file(), b"{ not json").unwrap();
+
+        let store = EngineConfigStore::load(&paths);
+        assert!(store.entries.is_empty());
+        // 损坏文件被隔离留底，而不是静默丢弃。
+        assert!(paths
+            .engine_config_file()
+            .with_extension("corrupt")
+            .exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn versions_sort_numerically() {
