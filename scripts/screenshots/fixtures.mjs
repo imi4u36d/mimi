@@ -328,6 +328,7 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptTokens: 2048,
       promptEstimated: false,
       promptProcessed: 2048,
+      cancellable: true,
     },
     {
       // 预填中：有已处理份额（进度条 + 百分比），剩余按处理速率估算。
@@ -345,6 +346,7 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptTokens: 26800,
       promptEstimated: false,
       promptProcessed: 12300,
+      cancellable: true,
     },
     {
       // 解码中但首字时长未知：进度文案 + 扫光条，剩余列回落到「生成中」。
@@ -362,6 +364,7 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptTokens: 1024,
       promptEstimated: false,
       promptProcessed: 1024,
+      cancellable: true,
     },
     {
       // 第四条：面板活跃会话恰好撑满「4 行不滚动」的上限。
@@ -379,6 +382,7 @@ export function buildFixtures({ theme = "light", page = "overview", version = "d
       promptTokens: 512,
       promptEstimated: false,
       promptProcessed: 512,
+      cancellable: true,
     },
   ];
 

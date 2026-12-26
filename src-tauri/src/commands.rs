@@ -1121,6 +1121,13 @@ pub fn stop_message(state: Shared<'_>, turn_id: String) -> bool {
     state.chat.cancel(&turn_id)
 }
 
+/// 终止一条在途请求：概览/面板的活跃会话行用米器 id 调这里。请求拥有者
+/// 收到取消令牌后结束流并结算米器，行随之消失。
+#[tauri::command]
+pub fn cancel_request(state: Shared<'_>, id: String) -> bool {
+    state.meter.cancel(&id)
+}
+
 #[tauri::command]
 pub fn logs(state: Shared<'_>, limit: Option<usize>) -> Vec<LogLine> {
     let logs = state.logs.read();

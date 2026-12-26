@@ -60,6 +60,8 @@ export default {
   firstToken: "First token {{time}}",
   generating: "Generating",
   elapsed: "{{time}} elapsed",
+  stopRequest: "Stop request",
+  requestStopped: "Request stopped",
   // Recent requests
   recentRequests: "Recent requests",
   recordCount: "{{count}} records",
@@ -69,6 +71,7 @@ export default {
   colProgress: "Progress",
   colRate: "Rate",
   colRemaining: "Remaining",
+  colAction: "Actions",
   colModel: "Model",
   colTtft: "TTFT",
   colDecode: "Decode",

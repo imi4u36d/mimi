@@ -548,6 +548,7 @@ mod tests {
             prompt_tokens: None,
             prompt_estimated: false,
             prompt_processed: None,
+            cancellable: false,
         });
         assert_eq!(decode_tps(None, &view, &snapshot), Some(131.0));
         assert_eq!(decode_tps(Some("mtplx"), &view, &snapshot), None);

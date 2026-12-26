@@ -266,6 +266,7 @@ export const api = {
     workspaceId?: string | null;
   }) => call<SendReceipt>("generate_video", args),
   stopMessage: (turnId: string) => call<boolean>("stop_message", { turnId }),
+  cancelRequest: (id: string) => call<boolean>("cancel_request", { id }),
 
   logs: (limit?: number) => call<LogLine[]>("logs", { limit: limit ?? 400 }),
   clearLogs: (source?: string | null) =>

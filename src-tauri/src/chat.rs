@@ -2,6 +2,7 @@
 // Copyright (c) 2026 wangzhuo
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -926,8 +927,15 @@ struct RoundMeterGuard {
 }
 
 impl RoundMeterGuard {
-    fn new(meter: Arc<crate::metrics::Meter>, engine: &str, model: &str, thread_id: &str) -> Self {
+    fn new(
+        meter: Arc<crate::metrics::Meter>,
+        engine: &str,
+        model: &str,
+        thread_id: &str,
+        cancel: &CancellationToken,
+    ) -> Self {
         let id = meter.start(engine, model, "chat", "MIMI", Some(thread_id));
+        meter.register_cancel(&id, cancel.clone());
         Self {
             meter,
             id,
@@ -965,6 +973,43 @@ impl Drop for RoundMeterGuard {
                 .meter
                 .finish(&self.id, 0, 0, 0, None, Some("interrupted".into()));
         }
+    }
+}
+
+enum EngineRoundStart {
+    Response(RoundMeterGuard, reqwest::Response),
+    Cancelled,
+    Failed(String),
+}
+
+/// Wait for the engine's response head while the round meter is live. The
+/// stop button can fire during prefill, before headers arrive; that branch
+/// finishes the meter as interrupted so the overview row disappears.
+async fn start_engine_round(
+    meter: &Arc<crate::metrics::Meter>,
+    engine: &str,
+    model: &str,
+    thread_id: &str,
+    prompt_estimate: u64,
+    cancel: &CancellationToken,
+    send: impl Future<Output = Result<reqwest::Response, String>>,
+) -> EngineRoundStart {
+    let round_meter = RoundMeterGuard::new(meter.clone(), engine, model, thread_id, cancel);
+    // Give the meter an estimated prompt denominator before the engine
+    // reports its own usage, skipping request plumbing and base64 images.
+    meter.set_prompt_tokens(&round_meter.id, prompt_estimate, false);
+    tokio::select! {
+        _ = cancel.cancelled() => {
+            round_meter.finish(0, 0, 0, None, Some("interrupted".into()));
+            EngineRoundStart::Cancelled
+        }
+        result = send => match result {
+            Ok(response) => EngineRoundStart::Response(round_meter, response),
+            Err(error) => {
+                round_meter.finish(0, 0, 0, None, Some(error.clone()));
+                EngineRoundStart::Failed(error)
+            }
+        },
     }
 }
 
@@ -1124,24 +1169,24 @@ pub async fn run_turn(request: StreamRequest<'_>) -> Result<StreamOutcome, Strin
         // the catalog in the system prompt and replies in text.
         let wire_tools: &[Value] = if tool_capable { &tool_definitions } else { &[] };
         let body = build_request(&settings, request.model, &messages, &extra, wire_tools)?;
-        let round_meter = RoundMeterGuard::new(
-            state.meter.clone(),
+        let prompt_estimate = crate::metrics::estimate_request_prompt_tokens(&body);
+        let (round_meter, response) = match start_engine_round(
+            &state.meter,
             request.engine,
             request.model,
             request.thread_id,
-        );
-        // Give the meter an estimated prompt denominator before the engine
-        // reports its own usage, skipping request plumbing and base64 images.
-        let prompt_estimate = crate::metrics::estimate_request_prompt_tokens(&body);
-        state
-            .meter
-            .set_prompt_tokens(&round_meter.id, prompt_estimate, false);
-        let response = match send_chat_request(state, client, port, &body).await {
-            Ok(response) => response,
-            Err(error) => {
-                round_meter.finish(0, 0, 0, None, Some(error.clone()));
-                return Err(error);
+            prompt_estimate,
+            &request.cancel,
+            send_chat_request(state, client, port, &body),
+        )
+        .await
+        {
+            EngineRoundStart::Response(round_meter, response) => (round_meter, response),
+            EngineRoundStart::Cancelled => {
+                interrupted = true;
+                break;
             }
+            EngineRoundStart::Failed(error) => return Err(error),
         };
         if !response.status().is_success() {
             let status = response.status();
@@ -2087,6 +2132,50 @@ mod tests {
             support: root.clone(),
             logs: root,
         }
+    }
+
+    #[tokio::test]
+    async fn send_phase_cancel_settles_round_meter_as_interrupted() {
+        let paths = temp_paths();
+        let meter = crate::metrics::Meter::new(&paths);
+        let cancel = CancellationToken::new();
+        let task_meter = meter.clone();
+        let task_cancel = cancel.clone();
+        let handle = tokio::spawn(async move {
+            start_engine_round(
+                &task_meter,
+                "splash",
+                "test-model",
+                "thread-1",
+                321,
+                &task_cancel,
+                std::future::pending::<Result<reqwest::Response, String>>(),
+            )
+            .await
+        });
+
+        let mut request_id = None;
+        for _ in 0..200 {
+            if let Some(row) = meter.snapshot().active.first() {
+                request_id = Some(row.id.clone());
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let request_id = request_id.expect("round meter registered before send");
+        assert!(meter.cancel(&request_id));
+
+        let started = tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("send phase wakes on cancel")
+            .expect("task");
+        assert!(matches!(started, EngineRoundStart::Cancelled));
+        let snapshot = meter.snapshot();
+        assert!(snapshot.active.is_empty());
+        let record = snapshot.recent.first().expect("interrupted record");
+        assert_eq!(record.error.as_deref(), Some("interrupted"));
+        assert_eq!(record.protocol, "chat");
+        let _ = std::fs::remove_dir_all(paths.home);
     }
 
     #[test]

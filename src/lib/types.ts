@@ -535,6 +535,8 @@ export interface ActiveProgress {
   promptEstimated: boolean;
   /// Prompt tokens already processed, only when the engine reports it.
   promptProcessed: number | null;
+  /// True when the request registered a cancellation token.
+  cancellable: boolean;
 }
 
 export interface UsageDay {

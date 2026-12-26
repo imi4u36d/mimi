@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -403,6 +404,12 @@ fn anthropic_error(status: StatusCode, kind: &str, message: &str) -> Response {
     )
 }
 
+/// The external client is still connected and receives a JSON error, but the
+/// server stopped the request itself; 499 is the conventional code for that.
+fn stopped_status() -> StatusCode {
+    StatusCode::from_u16(499).unwrap_or(StatusCode::BAD_REQUEST)
+}
+
 fn sse_response(
     stream: impl futures_util::Stream<Item = Result<Bytes, Infallible>> + Send + 'static,
 ) -> Response {
@@ -463,11 +470,30 @@ fn meter_inputs(state: &Arc<AppState>, meter: &str, body: &Value) {
     state.meter.set_prompt_tokens(meter, prompt_estimate, false);
 }
 
+/// Wait for one upstream step while the request's stop token is live. When
+/// the user stops the row first, record the interruption and let the caller
+/// return its cancelled response.
+async fn wait_cancellable<T>(
+    meter_store: &Arc<crate::metrics::Meter>,
+    meter: &str,
+    cancel: &CancellationToken,
+    future: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        _ = cancel.cancelled() => {
+            let _ = meter_store.finish(meter, 0, 0, 0, None, Some("interrupted".into()));
+            None
+        }
+        output = future => Some(output),
+    }
+}
+
 /// 媒体网关一个请求的计量守卫：响应体读取或流式转发结束时才收尾，
 /// 客户端中途断开时由 Drop 记为 interrupted，避免活跃记录永久残留。
 struct GatewayMeterGuard {
     meter: Arc<crate::metrics::Meter>,
     id: String,
+    cancel: CancellationToken,
     finished: bool,
 }
 
@@ -480,9 +506,12 @@ impl GatewayMeterGuard {
         client: &str,
     ) -> Self {
         let id = meter.start(engine, model, protocol, client, None);
+        let cancel = CancellationToken::new();
+        meter.register_cancel(&id, cancel.clone());
         Self {
             meter: meter.clone(),
             id,
+            cancel,
             finished: false,
         }
     }
@@ -522,9 +551,33 @@ async fn openai_chat(
     body["model"] = json!(resolved.model);
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
     let client = client_label(&headers, "api");
-    let meter = state
-        .meter
-        .start(&resolved.engine, &resolved.model, "openai", &client, None);
+    proxy_openai_chat(
+        &state.http,
+        &state.meter,
+        &resolved.engine,
+        &resolved.model,
+        resolved.port,
+        &client,
+        stream,
+        body,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn proxy_openai_chat(
+    http: &reqwest::Client,
+    meter_store: &Arc<crate::metrics::Meter>,
+    engine: &str,
+    model: &str,
+    port: u16,
+    client: &str,
+    stream: bool,
+    mut body: Value,
+) -> Response {
+    let meter = meter_store.start(engine, model, "openai", client, None);
+    let cancel = CancellationToken::new();
+    meter_store.register_cancel(&meter, cancel.clone());
     // Streaming requests get the engine's usage block even when the client did
     // not ask for it: without it the record has no prompt or completion
     // counts, and the overview's context column stays empty for external
@@ -533,23 +586,29 @@ async fn openai_chat(
     if stream {
         body["stream_options"] = json!({"include_usage": true});
     }
-    meter_inputs(&state, &meter, &body);
-    let upstream = state
-        .http
-        .post(format!(
-            "http://127.0.0.1:{}/v1/chat/completions",
-            resolved.port
-        ))
-        .json(&body)
-        .timeout(Duration::from_secs(900))
-        .send()
-        .await;
+    meter_store.set_prompt_tokens(
+        &meter,
+        crate::metrics::estimate_request_prompt_tokens(&body),
+        false,
+    );
+    let upstream = match wait_cancellable(
+        meter_store,
+        &meter,
+        &cancel,
+        http.post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+            .json(&body)
+            .timeout(Duration::from_secs(900))
+            .send(),
+    )
+    .await
+    {
+        Some(upstream) => upstream,
+        None => return openai_error(stopped_status(), "请求已终止"),
+    };
     let response = match upstream {
         Ok(response) => response,
         Err(error) => {
-            state
-                .meter
-                .finish(&meter, 0, 0, 0, None, Some(error.to_string()));
+            meter_store.finish(&meter, 0, 0, 0, None, Some(error.to_string()));
             return openai_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 &format!("上游不可用：{error}"),
@@ -559,39 +618,35 @@ async fn openai_chat(
     let status = response.status();
     if !status.is_success() {
         let text = response.text().await.unwrap_or_default();
-        if let Some(hint) = crate::engine::omlx_admin::trust_remote_code_hint(
-            &resolved.engine,
-            &resolved.model,
-            &text,
-        ) {
-            state
-                .meter
-                .finish(&meter, 0, 0, 0, None, Some(text.clone()));
+        if let Some(hint) = crate::engine::omlx_admin::trust_remote_code_hint(engine, model, &text)
+        {
+            meter_store.finish(&meter, 0, 0, 0, None, Some(text.clone()));
             return openai_error(
                 StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY),
                 &hint,
             );
         }
-        state
-            .meter
-            .finish(&meter, 0, 0, 0, None, Some(text.clone()));
+        meter_store.finish(&meter, 0, 0, 0, None, Some(text.clone()));
         return json_response(
             StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY),
             serde_json::from_str(&text).unwrap_or_else(|_| json!({"error": {"message": text}})),
         );
     }
     if !stream {
-        let value: Value = match response.json().await {
+        let parsed =
+            match wait_cancellable(meter_store, &meter, &cancel, response.json::<Value>()).await {
+                Some(parsed) => parsed,
+                None => return openai_error(stopped_status(), "请求已终止"),
+            };
+        let value: Value = match parsed {
             Ok(value) => value,
             Err(error) => {
-                state
-                    .meter
-                    .finish(&meter, 0, 0, 0, None, Some(error.to_string()));
+                meter_store.finish(&meter, 0, 0, 0, None, Some(error.to_string()));
                 return openai_error(StatusCode::BAD_GATEWAY, &format!("上游响应无效：{error}"));
             }
         };
         let usage = value.get("usage").cloned().unwrap_or(Value::Null);
-        state.meter.finish(
+        meter_store.finish(
             &meter,
             usage
                 .get("prompt_tokens")
@@ -620,13 +675,13 @@ async fn openai_chat(
 
     let meter_state = MeterWalk {
         meter,
-        meter_store: state.meter.clone(),
+        meter_store: meter_store.clone(),
         first_token: None,
         content_tokens: 0,
         usage: UsageWalk::default(),
         finished: false,
     };
-    let stream = tee_stream(response.bytes_stream(), meter_state, false);
+    let stream = tee_stream(response.bytes_stream(), meter_state, false, cancel);
     sse_response(stream)
 }
 
@@ -755,15 +810,23 @@ async fn openai_images(
     };
     let client = client_label(&headers, "gateway");
     let meter = GatewayMeterGuard::start(&state.meter, &engine, &model.id, "image", &client);
+    let cancel = meter.cancel.clone();
     body["model"] = json!(model.id);
     if body.get("response_format").is_none() {
         body["response_format"] = json!("b64_json");
     }
-    let view = match state
-        .runtime
-        .prepare_image_model(&state, &engine, &model.id)
-        .await
-    {
+    let prepared = tokio::select! {
+        _ = cancel.cancelled() => None,
+        view = state.runtime.prepare_image_model(&state, &engine, &model.id) => Some(view),
+    };
+    let view = match prepared {
+        Some(view) => view,
+        None => {
+            meter.finish(Some("interrupted".into()));
+            return openai_error(stopped_status(), "请求已终止");
+        }
+    };
+    let view = match view {
         Ok(view) => view,
         Err(error) => {
             let message = format!("准备图像模型失败：{error}");
@@ -776,14 +839,23 @@ async fn openai_images(
         meter.finish(Some(message.clone()));
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "图像引擎没有可用端口");
     };
-    let response = match state
-        .http
-        .post(format!("http://127.0.0.1:{port}/v1/images/generations"))
-        .json(&body)
-        .timeout(Duration::from_secs(900))
-        .send()
-        .await
-    {
+    let sent = tokio::select! {
+        _ = cancel.cancelled() => None,
+        response = state
+            .http
+            .post(format!("http://127.0.0.1:{port}/v1/images/generations"))
+            .json(&body)
+            .timeout(Duration::from_secs(900))
+            .send() => Some(response),
+    };
+    let response = match sent {
+        Some(response) => response,
+        None => {
+            meter.finish(Some("interrupted".into()));
+            return openai_error(stopped_status(), "请求已终止");
+        }
+    };
+    let response = match response {
         Ok(response) => response,
         Err(error) => {
             let message = format!("请求图像引擎失败：{error}");
@@ -791,7 +863,7 @@ async fn openai_images(
             return openai_error(StatusCode::SERVICE_UNAVAILABLE, &message);
         }
     };
-    let (response, error) = proxy_json_response(response, "图像").await;
+    let (response, error) = proxy_json_response(response, "图像", &cancel).await;
     meter.finish(error);
     response
 }
@@ -849,11 +921,19 @@ async fn openai_video(
     };
     let client = client_label(&headers, "gateway");
     let meter = GatewayMeterGuard::start(&state.meter, &model.engine, &model.id, "video", &client);
-    let view = match state
-        .runtime
-        .prepare_model(&state, &model.engine, &model.id)
-        .await
-    {
+    let cancel = meter.cancel.clone();
+    let prepared = tokio::select! {
+        _ = cancel.cancelled() => None,
+        view = state.runtime.prepare_model(&state, &model.engine, &model.id) => Some(view),
+    };
+    let view = match prepared {
+        Some(view) => view,
+        None => {
+            meter.finish(Some("interrupted".into()));
+            return openai_error(stopped_status(), "请求已终止");
+        }
+    };
+    let view = match view {
         Ok(view) => view,
         Err(error) => {
             let message = format!("准备视频模型失败：{error}");
@@ -888,15 +968,24 @@ async fn openai_video(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .unwrap_or("text/event-stream");
-    let response = match state
-        .http
-        .post(format!("http://127.0.0.1:{port}/v1/video/generations"))
-        .header("accept", accept)
-        .json(&body)
-        .timeout(Duration::from_secs(3600))
-        .send()
-        .await
-    {
+    let sent = tokio::select! {
+        _ = cancel.cancelled() => None,
+        response = state
+            .http
+            .post(format!("http://127.0.0.1:{port}/v1/video/generations"))
+            .header("accept", accept)
+            .json(&body)
+            .timeout(Duration::from_secs(3600))
+            .send() => Some(response),
+    };
+    let response = match sent {
+        Some(response) => response,
+        None => {
+            meter.finish(Some("interrupted".into()));
+            return openai_error(stopped_status(), "请求已终止");
+        }
+    };
+    let response = match response {
         Ok(response) => response,
         Err(error) => {
             let message = format!("请求视频引擎失败：{error}");
@@ -919,6 +1008,7 @@ fn wav_response(bytes: Vec<u8>) -> Response {
 async fn proxy_json_response(
     response: reqwest::Response,
     context: &str,
+    cancel: &CancellationToken,
 ) -> (Response, Option<String>) {
     let status = response.status();
     let content_type = response
@@ -927,7 +1017,16 @@ async fn proxy_json_response(
         .and_then(|value| value.to_str().ok())
         .unwrap_or("application/json")
         .to_string();
-    let bytes = match response.bytes().await {
+    let bytes = tokio::select! {
+        _ = cancel.cancelled() => {
+            return (
+                openai_error(stopped_status(), "请求已终止"),
+                Some("interrupted".into()),
+            );
+        }
+        bytes = response.bytes() => bytes,
+    };
+    let bytes = match bytes {
         Ok(bytes) => bytes,
         Err(error) => {
             let message = format!("读取{context}响应失败：{error}");
@@ -994,16 +1093,26 @@ async fn stream_upstream_response(
         .and_then(|value| value.to_str().ok())
         .unwrap_or("application/octet-stream")
         .to_string();
+    let cancel = meter.cancel.clone();
     let stream = stream::unfold(
-        (Box::pin(response.bytes_stream()), Some(meter)),
-        |(mut upstream, mut meter)| async move {
-            match upstream.next().await {
-                Some(Ok(bytes)) => Some((Ok(bytes), (upstream, meter))),
+        (Box::pin(response.bytes_stream()), Some(meter), cancel),
+        |(mut upstream, mut meter, cancel)| async move {
+            let next = tokio::select! {
+                _ = cancel.cancelled() => {
+                    if let Some(guard) = meter.take() {
+                        guard.finish(Some("interrupted".into()));
+                    }
+                    return None;
+                }
+                next = upstream.next() => next,
+            };
+            match next {
+                Some(Ok(bytes)) => Some((Ok(bytes), (upstream, meter, cancel))),
                 Some(Err(error)) => {
                     if let Some(guard) = meter.take() {
                         guard.finish(Some(error.to_string()));
                     }
-                    Some((Err(error), (upstream, meter)))
+                    Some((Err(error), (upstream, meter, cancel)))
                 }
                 None => {
                     if let Some(guard) = meter.take() {
@@ -1150,13 +1259,28 @@ fn tee_stream(
     upstream: impl futures_util::Stream<Item = reqwest::Result<Bytes>> + Send + 'static,
     walk: MeterWalk,
     anthropic: bool,
+    cancel: CancellationToken,
 ) -> impl futures_util::Stream<Item = Result<Bytes, Infallible>> + Send + 'static {
     let buffer: Vec<u8> = Vec::new();
     let pending_reason: Option<String> = None;
     stream::unfold(
-        (Box::pin(upstream), buffer, walk, anthropic, pending_reason),
-        |(mut upstream, mut buffer, mut walk, anthropic, mut pending_reason)| async move {
-            match upstream.next().await {
+        (
+            Box::pin(upstream),
+            buffer,
+            walk,
+            anthropic,
+            pending_reason,
+            cancel,
+        ),
+        |(mut upstream, mut buffer, mut walk, anthropic, mut pending_reason, cancel)| async move {
+            let next = tokio::select! {
+                _ = cancel.cancelled() => {
+                    walk.finish(None, Some("interrupted".into()));
+                    return None;
+                }
+                next = upstream.next() => next,
+            };
+            match next {
                 Some(Ok(bytes)) => {
                     // Chunk boundaries are arbitrary: buffer bytes and decode
                     // only whole lines, or a split CJK/emoji character becomes
@@ -1198,7 +1322,7 @@ fn tee_stream(
                     let _ = anthropic;
                     Some((
                         Ok(bytes),
-                        (upstream, buffer, walk, anthropic, pending_reason),
+                        (upstream, buffer, walk, anthropic, pending_reason, cancel),
                     ))
                 }
                 Some(Err(error)) => {
@@ -1285,17 +1409,28 @@ async fn anthropic_messages(
         &client,
         None,
     );
+    let cancel = CancellationToken::new();
+    state.meter.register_cancel(&meter, cancel.clone());
     meter_inputs(&state, &meter, &body);
-    let upstream = state
-        .http
-        .post(format!(
-            "http://127.0.0.1:{}/v1/chat/completions",
-            resolved.port
-        ))
-        .json(&body)
-        .timeout(Duration::from_secs(900))
-        .send()
-        .await;
+    let upstream = match wait_cancellable(
+        &state.meter,
+        &meter,
+        &cancel,
+        state
+            .http
+            .post(format!(
+                "http://127.0.0.1:{}/v1/chat/completions",
+                resolved.port
+            ))
+            .json(&body)
+            .timeout(Duration::from_secs(900))
+            .send(),
+    )
+    .await
+    {
+        Some(upstream) => upstream,
+        None => return anthropic_error(stopped_status(), "request_cancelled", "请求已终止"),
+    };
     let response = match upstream {
         Ok(response) => response,
         Err(error) => {
@@ -1325,7 +1460,13 @@ async fn anthropic_messages(
     }
     let message_id = format!("msg_{}", uuid::Uuid::new_v4().simple());
     if !request.stream {
-        let value: Value = match response.json().await {
+        let parsed = match wait_cancellable(&state.meter, &meter, &cancel, response.json::<Value>())
+            .await
+        {
+            Some(parsed) => parsed,
+            None => return anthropic_error(stopped_status(), "request_cancelled", "请求已终止"),
+        };
+        let value: Value = match parsed {
             Ok(value) => value,
             Err(error) => {
                 state
@@ -1389,10 +1530,18 @@ async fn anthropic_messages(
             Box::pin(response.bytes_stream()),
             Vec::<u8>::new(),
             converter,
+            cancel,
         ),
-        |(mut upstream, mut buffer, mut converter)| async move {
+        |(mut upstream, mut buffer, mut converter, cancel)| async move {
             loop {
-                match upstream.next().await {
+                let next = tokio::select! {
+                    _ = cancel.cancelled() => {
+                        converter.fail("interrupted");
+                        return None;
+                    }
+                    next = upstream.next() => next,
+                };
+                match next {
                     Some(Ok(bytes)) => {
                         // Chunk boundaries are arbitrary: buffer bytes and
                         // decode only whole lines, or a split CJK/emoji
@@ -1422,13 +1571,13 @@ async fn anthropic_messages(
                         if out.is_empty() {
                             continue;
                         }
-                        return Some((Ok(Bytes::from(out)), (upstream, buffer, converter)));
+                        return Some((Ok(Bytes::from(out)), (upstream, buffer, converter, cancel)));
                     }
                     Some(Err(error)) => {
                         converter.fail(&error.to_string());
                         return Some((
                             Ok(Bytes::from(converter.finish_bytes())),
-                            (upstream, buffer, converter),
+                            (upstream, buffer, converter, cancel),
                         ));
                     }
                     None => {
@@ -1438,7 +1587,7 @@ async fn anthropic_messages(
                         }
                         return Some((
                             Ok(Bytes::from(std::mem::take(&mut out))),
-                            (upstream, buffer, converter),
+                            (upstream, buffer, converter, cancel),
                         ));
                     }
                 }
@@ -2047,7 +2196,12 @@ mod tests {
             )),
             Ok(Bytes::from("data: [DONE]\n\n")),
         ];
-        let mut out = Box::pin(tee_stream(stream::iter(chunks), walk, false));
+        let mut out = Box::pin(tee_stream(
+            stream::iter(chunks),
+            walk,
+            false,
+            CancellationToken::new(),
+        ));
         while let Some(item) = out.next().await {
             assert!(item.is_ok());
         }
@@ -2058,6 +2212,122 @@ mod tests {
         assert_eq!(record.completion_tokens, 45);
         assert_eq!(record.cached_tokens, 100);
         assert_eq!(record.finish_reason.as_deref(), Some("stop"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn tee_stream_ends_and_clears_the_meter_when_cancelled() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-gateway-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths = crate::paths::Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let meter_store = crate::metrics::Meter::new(&paths);
+        let meter_id = meter_store.start("splash", "test-model", "openai", "test", None);
+        let cancel = CancellationToken::new();
+        meter_store.register_cancel(&meter_id, cancel.clone());
+        let walk = MeterWalk {
+            meter: meter_id.clone(),
+            meter_store: meter_store.clone(),
+            first_token: None,
+            content_tokens: 0,
+            usage: UsageWalk::default(),
+            finished: false,
+        };
+        let chunks: Vec<reqwest::Result<Bytes>> = vec![Ok(Bytes::from(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n",
+        ))];
+        let upstream = stream::iter(chunks).chain(stream::pending());
+        let mut out = Box::pin(tee_stream(upstream, walk, false, cancel));
+
+        assert!(out.next().await.is_some());
+        assert_eq!(meter_store.snapshot().active.len(), 1);
+        assert!(meter_store.cancel(&meter_id));
+
+        assert!(out.next().await.is_none());
+        let snapshot = meter_store.snapshot();
+        assert!(snapshot.active.is_empty());
+        assert_eq!(
+            snapshot.recent.first().and_then(|row| row.error.as_deref()),
+            Some("interrupted")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn openai_chat_cancel_returns_499_and_settles_the_meter() {
+        let dir =
+            std::env::temp_dir().join(format!("flashcat-gateway-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths = crate::paths::Paths {
+            home: dir.clone(),
+            support: dir.join("support"),
+            logs: dir.join("logs"),
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let upstream = tokio::spawn(async move {
+            if let Ok((socket, _)) = listener.accept().await {
+                // Hold the connection open without sending response headers so
+                // the proxy stays in the waiting-for-upstream phase.
+                let _hold = socket;
+                std::future::pending::<()>().await;
+            }
+        });
+        let meter_store = crate::metrics::Meter::new(&paths);
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let task_meter = meter_store.clone();
+        let task_http = http.clone();
+        let request = tokio::spawn(async move {
+            proxy_openai_chat(
+                &task_http,
+                &task_meter,
+                "splash",
+                "test-model",
+                port,
+                "test-client",
+                true,
+                json!({
+                    "model": "test-model",
+                    "stream": true,
+                    "messages": [{"role": "user", "content": "hi"}]
+                }),
+            )
+            .await
+        });
+
+        let mut request_id = None;
+        for _ in 0..200 {
+            if let Some(row) = meter_store.snapshot().active.first() {
+                request_id = Some(row.id.clone());
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let request_id = request_id.expect("active request registered");
+        assert!(meter_store.snapshot().active[0].cancellable);
+        assert!(meter_store.cancel(&request_id));
+
+        let response = tokio::time::timeout(Duration::from_secs(2), request)
+            .await
+            .expect("cancel wakes the proxy")
+            .expect("proxy task");
+        assert_eq!(response.status(), stopped_status());
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"]["message"], "请求已终止");
+
+        let snapshot = meter_store.snapshot();
+        assert!(snapshot.active.is_empty());
+        let record = snapshot.recent.first().expect("interrupted record");
+        assert_eq!(record.error.as_deref(), Some("interrupted"));
+        assert_eq!(record.protocol, "openai");
+        upstream.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

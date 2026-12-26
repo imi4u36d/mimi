@@ -58,6 +58,7 @@ pub async fn generate(
     let view = state.runtime.prepare_model(state, engine, model).await?;
     let port = view.port.ok_or_else(|| "引擎没有可用端口".to_string())?;
     let meter = state.meter.start(engine, model, "video", "MIMI", None);
+    state.meter.register_cancel(&meter, cancel.clone());
     let result = request(state, port, model, prompt, thread_id, turn_id, cancel).await;
     match result {
         Ok(video) => {

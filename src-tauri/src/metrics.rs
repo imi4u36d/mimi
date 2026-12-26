@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
+use tokio_util::sync::CancellationToken;
 
 use crate::logs::now_seconds;
 use crate::paths::Paths;
@@ -98,6 +99,9 @@ pub struct ActiveProgress {
     pub prompt_estimated: bool,
     /// Prompt tokens already processed, only when the engine reports it.
     pub prompt_processed: Option<u64>,
+    /// True when this request registered a cancellation token, so the
+    /// overview can offer a stop button for it.
+    pub cancellable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -149,6 +153,9 @@ struct Active {
     engine_phase: Option<String>,
     /// Output tokens generated so far as reported by the engine status endpoint.
     engine_generated_tokens: Option<u64>,
+    /// Cancels this request when the overview's stop button is pressed. The
+    /// owner of the request supplies the token; ending the stream clears it.
+    cancel: Option<CancellationToken>,
 }
 
 struct Inner {
@@ -213,9 +220,37 @@ impl Meter {
                 prompt_estimated: false,
                 engine_phase: None,
                 engine_generated_tokens: None,
+                cancel: None,
             },
         );
         id
+    }
+
+    /// Bind a cancellation handle to a live request so `cancel` can reach it
+    /// through the overview's meter id. The request owner must finish the
+    /// request once the token fires, because the row clears on `finish`.
+    pub fn register_cancel(&self, id: &str, token: CancellationToken) {
+        if let Some(active) = self.inner.lock().active.get_mut(id) {
+            active.cancel = Some(token);
+        }
+    }
+
+    /// Ask an in-flight request to abort. Returns false when the id is no
+    /// longer active or never registered a token.
+    pub fn cancel(&self, id: &str) -> bool {
+        let token = self
+            .inner
+            .lock()
+            .active
+            .get(id)
+            .and_then(|active| active.cancel.clone());
+        match token {
+            Some(token) => {
+                token.cancel();
+                true
+            }
+            None => false,
+        }
     }
 
     /// The prompt size of a request, so the prefill bar has a denominator
@@ -422,6 +457,7 @@ impl Meter {
                     prompt_tokens: active.prompt_tokens,
                     prompt_estimated: active.prompt_estimated,
                     prompt_processed: active.prompt_processed,
+                    cancellable: active.cancel.is_some(),
                 }
             })
             .collect();
@@ -674,6 +710,7 @@ mod tests {
             prompt_processed: None,
             engine_phase: None,
             engine_generated_tokens: None,
+            cancel: None,
         }
     }
 
@@ -752,6 +789,23 @@ mod tests {
         assert_eq!(row.engine_phase.as_deref(), Some("prefill"));
         assert_eq!(row.tokens, 0);
         assert_eq!(row.thread_id.as_deref(), Some("thread-1"));
+    }
+
+    #[test]
+    fn cancel_targets_only_registered_active_request() {
+        let meter = Meter::new(&test_paths());
+        let id = meter.start("splash", "test-model", "chat", "MIMI", Some("thread-1"));
+        assert!(!meter.cancel(&id), "no token registered yet");
+
+        let token = CancellationToken::new();
+        meter.register_cancel(&id, token.clone());
+        let snapshot = meter.snapshot();
+        assert_eq!(snapshot.active.len(), 1);
+        assert!(snapshot.active[0].cancellable);
+
+        assert!(meter.cancel(&id));
+        assert!(token.is_cancelled());
+        assert!(!meter.cancel("missing"));
     }
 
     #[test]
