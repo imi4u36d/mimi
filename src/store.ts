@@ -149,7 +149,7 @@ interface AppStore {
   switchModel: (engineId: string, model: string) => Promise<void>;
   setFullscreenMode: (mode: FullscreenMode) => void;
   setActiveWorkspaceId: (id: string | null) => void;
-  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  updateSettings: (patch: Partial<Settings>) => Promise<boolean>;
   send: (text: string, images?: string[], voiceReplies?: boolean) => Promise<boolean>;
   generateVideo: (prompt: string, images?: string[]) => Promise<boolean>;
   stop: (turnId: string) => Promise<void>;
@@ -1169,7 +1169,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
   updateSettings: async (patch) => {
     const { snapshot } = get();
-    if (!snapshot) return;
+    if (!snapshot) return false;
     const generation = ++settingsGeneration;
     const previous = snapshot.settings;
     const next = { ...snapshot.settings, ...patch };
@@ -1178,9 +1178,11 @@ export const useApp = create<AppStore>((set, get) => ({
     try {
       const saved = await api.updateSettings(next);
       // 已有更新的保存发出：这份响应是旧的，丢弃，由更新的那次回写。
-      if (generation !== settingsGeneration) return;
+      if (generation !== settingsGeneration) return false;
       const current = get().snapshot;
       if (current) set({ snapshot: { ...current, settings: saved } });
+      // 返回是否落盘成功：失败已在 store 内 toast 并回滚，调用方只需在 true 时报成功。
+      return true;
     } catch (error) {
       toast.error(errorMessage(error));
       // The optimistic patch never reached disk. Restore only the keys this
@@ -1199,6 +1201,7 @@ export const useApp = create<AppStore>((set, get) => ({
           if (touched) set({ snapshot: { ...current, settings: restored } });
         }
       }
+      return false;
     } finally {
       settingsInflight -= 1;
     }

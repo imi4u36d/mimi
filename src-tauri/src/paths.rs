@@ -170,6 +170,9 @@ pub fn is_safe_repository(model: &str) -> bool {
     };
     !owner.is_empty()
         && !name.is_empty()
+        // "." 组件会让 model_path join 到 owner 目录本身，remove_dir_all 将删掉整个 owner。
+        && owner != "."
+        && name != "."
         && owner
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
@@ -204,6 +207,35 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// Read a file but never hold more than `limit` bytes in memory: metadata is
+/// checked first so a stray multi-GB selection is rejected without being read,
+/// and the read itself is capped so a file growing mid-read cannot spike either.
+pub fn read_capped(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    if std::fs::metadata(path)?.len() > limit {
+        return Err(oversize_error(limit));
+    }
+    let file = std::fs::File::open(path)?;
+    let mut data = Vec::new();
+    file.take(limit + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > limit {
+        return Err(oversize_error(limit));
+    }
+    Ok(data)
+}
+
+fn oversize_error(limit: u64) -> std::io::Error {
+    let shown = if limit % (1024 * 1024) == 0 {
+        format!("{} MB", limit / (1024 * 1024))
+    } else {
+        format!("{limit} bytes")
+    };
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        format!("文件超过 {shown} 上限"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +259,30 @@ mod tests {
         assert!(!is_safe_repository("owner"));
         assert!(!is_safe_repository("owner/name/extra"));
         assert!(!is_safe_repository("owner/na me"));
+        assert!(!is_safe_repository("owner/."));
+        assert!(!is_safe_repository("./name"));
+    }
+
+    #[test]
+    fn read_capped_rejects_oversize_files() {
+        let root = std::env::temp_dir().join("mimi-read-capped-test");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        // 稀疏文件：瞬间创建、不占实际磁盘，专门喂给上限检查。
+        let big = root.join("big.bin");
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(64 * 1024 * 1024)
+            .unwrap();
+        let error = read_capped(&big, 24 * 1024 * 1024).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("24 MB"));
+
+        let ok = root.join("ok.bin");
+        std::fs::write(&ok, b"hello").unwrap();
+        assert_eq!(read_capped(&ok, 24 * 1024 * 1024).unwrap(), b"hello");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

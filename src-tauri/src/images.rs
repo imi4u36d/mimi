@@ -633,12 +633,11 @@ pub async fn generate_with_options(
 
 /// 参考图走引擎的 `"image"` 字段（base64），和原生版的「底图重绘」同一契约。
 fn reference_base64(path: &str) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|error| format!("读取参考图失败：{error}"))?;
+    // 先查 metadata 再带上限读取：参考图可选中任意文件，数 GB 的误选不再整文件进内存。
+    let bytes = crate::paths::read_capped(std::path::Path::new(path), 32 * 1024 * 1024)
+        .map_err(|error| format!("读取参考图失败：{error}"))?;
     if bytes.is_empty() {
         return Err("参考图是空的".into());
-    }
-    if bytes.len() > 32 * 1024 * 1024 {
-        return Err("参考图超过 32 MB".into());
     }
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }

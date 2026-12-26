@@ -232,8 +232,9 @@ export function CommandPalette() {
         icon: "sliders",
         active,
         run: async () => {
-          await updateSettings({ appearance: mode.id });
-          toast.success(t("palette.appearanceSwitched"));
+          if (await updateSettings({ appearance: mode.id })) {
+            toast.success(t("palette.appearanceSwitched"));
+          }
         },
       });
     }

@@ -230,7 +230,7 @@ async fn hugging_face_search(
         ("sort", sort_key.to_string()),
         ("direction", "-1".to_string()),
         ("limit", "20".to_string()),
-        ("skip", (page * 20).to_string()),
+        ("skip", page.saturating_mul(20).to_string()),
         ("full", "true".to_string()),
     ]);
     if format == "gguf" || format == "mlx" || format == "draft" {
@@ -981,7 +981,7 @@ async fn model_scope_search(
         Ok(mut url) => {
             url.query_pairs_mut()
                 .append_pair("search", &text)
-                .append_pair("page_number", &(page + 1).to_string())
+                .append_pair("page_number", &page.saturating_add(1).to_string())
                 .append_pair("page_size", "20");
             if sort == "downloads" {
                 url.query_pairs_mut().append_pair("sort", "downloads");

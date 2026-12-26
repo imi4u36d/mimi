@@ -570,10 +570,27 @@ export function ModelsPage() {
                 key={task.id}
                 task={task}
                 engines={engines}
-                onPause={() => void api.pauseDownload(task.id)}
-                onResume={() => void api.resumeDownload(task.id)}
-                onCancel={() => void api.cancelDownload(task.id)}
-                onRemove={() => void api.removeDownload(task.id).then(() => refresh())}
+                onPause={() =>
+                  void api.pauseDownload(task.id).catch((error) =>
+                    toast.error(errorMessage(error)),
+                  )
+                }
+                onResume={() =>
+                  void api.resumeDownload(task.id).catch((error) =>
+                    toast.error(errorMessage(error)),
+                  )
+                }
+                onCancel={() =>
+                  void api.cancelDownload(task.id).catch((error) =>
+                    toast.error(errorMessage(error)),
+                  )
+                }
+                onRemove={() =>
+                  void api
+                    .removeDownload(task.id)
+                    .then(() => refresh())
+                    .catch((error) => toast.error(errorMessage(error)))
+                }
               />
             ))
           )}

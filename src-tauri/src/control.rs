@@ -581,9 +581,22 @@ async fn pack_remove(
     if !authorized(&state, &headers) {
         return error(StatusCode::UNAUTHORIZED, "unauthorized", "控制令牌无效");
     }
-    match crate::packs::remove_pack(&state.app, &body.engine, &body.version) {
-        Ok(()) => json_response(StatusCode::OK, json!({"ok": true, "message": "已卸载"})),
-        Err(message) => error(StatusCode::BAD_REQUEST, "bad_request", &message),
+    // 卸载 pack 要删除数百 MB、上万文件，不占用 worker 线程；与 Tauri 侧 remove_pack 一致。
+    let app = state.app.clone();
+    let engine = body.engine.clone();
+    let version = body.version.clone();
+    let removed = tauri::async_runtime::spawn_blocking(move || {
+        crate::packs::remove_pack(&app, &engine, &version)
+    })
+    .await;
+    match removed {
+        Ok(Ok(())) => json_response(StatusCode::OK, json!({"ok": true, "message": "已卸载"})),
+        Ok(Err(message)) => error(StatusCode::BAD_REQUEST, "bad_request", &message),
+        Err(join_error) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            &join_error.to_string(),
+        ),
     }
 }
 
@@ -944,29 +957,45 @@ async fn download_action(
                 .into_iter()
                 .find(|task| task.id == id);
             if let Some(task) = task {
-                match task.shared.as_ref() {
-                    Some(engines) => {
-                        let _ = state.app.downloads.start_shared_with_source(
+                // 按 resume_target 分派，与 Tauri 侧 resume_download 一致：草稿头
+                // （shared=None 或旧版遗留的 Some(["splash"])）必须回到
+                // start_draft_with_source，否则目标目录、.mimi-draft 标记与任务 id 都对不上。
+                let started = match crate::downloads::resume_target(&task) {
+                    crate::downloads::ResumeTarget::Draft => {
+                        state.app.downloads.start_draft_with_source(
                             &state.app,
-                            engines,
+                            &task.repo,
+                            task.variant.clone(),
+                            task.source.as_deref().unwrap_or("huggingFace"),
+                            task.updating,
+                        )
+                    }
+                    crate::downloads::ResumeTarget::Shared(engines) => {
+                        state.app.downloads.start_shared_with_source(
+                            &state.app,
+                            &engines,
                             &task.repo,
                             task.variant.clone(),
                             task.companion.clone(),
                             task.source.as_deref().unwrap_or("huggingFace"),
                             task.updating,
-                        );
+                        )
                     }
-                    None => {
-                        let _ = state.app.downloads.start_with_source(
+                    crate::downloads::ResumeTarget::Engine(engine) => {
+                        state.app.downloads.start_with_source(
                             &state.app,
-                            &task.engine,
+                            &engine,
                             &task.repo,
                             task.variant.clone(),
                             task.companion.clone(),
                             task.source.as_deref().unwrap_or("huggingFace"),
                             task.updating,
-                        );
+                        )
                     }
+                };
+                // 失败如实返回：Tauri 侧 resume_download 同样传播错误；静默 ok 会让 CLI/MCP 以为下载已恢复。
+                if let Err(message) = started {
+                    return error(StatusCode::BAD_REQUEST, "bad_request", &message);
                 }
             }
         }

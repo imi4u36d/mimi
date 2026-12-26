@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -234,6 +235,9 @@ pub struct SettingsStore {
 impl SettingsStore {
     pub fn load(paths: &Paths) -> Self {
         let path = paths.settings_file();
+        // 旧版本按 umask 落盘，已有安装可能仍是 0644：加载时收紧到 0600，
+        // 覆盖用户不改设置、永不触发重写的情况；损坏隔离的 .corrupt 也一并受益。
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
         // An unreadable or corrupt file keeps its bytes around under `.corrupt`
         // instead of being silently reset and later overwritten by the first save.
         let (mut value, should_save) = match std::fs::read_to_string(&path) {
@@ -281,7 +285,20 @@ impl SettingsStore {
         }
         let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
         let temp = self.path.with_extension("tmp");
-        std::fs::write(&temp, text).map_err(|error| error.to_string())?;
+        // 旧版本崩溃可能留下 0644 的 temp：truncate 打开会沿用旧权限，先删除再新建。
+        let _ = std::fs::remove_file(&temp);
+        // settings.json 含 HF token 等敏感字段：与 control.json 同样按 0600 落盘。
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temp)
+            .map_err(|error| error.to_string())?;
+        use std::io::Write;
+        file.write_all(text.as_bytes())
+            .map_err(|error| error.to_string())?;
+        drop(file);
         std::fs::rename(&temp, &self.path).map_err(|error| {
             let _ = std::fs::remove_file(&temp);
             error.to_string()
@@ -588,6 +605,79 @@ mod tests {
         };
         assert!(store.update(next).is_err());
         assert_eq!(store.value.temperature, before);
+
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn settings_file_is_written_with_private_permissions() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let mut store = SettingsStore::load(&paths);
+        let next = Settings {
+            temperature: store.value.temperature + 0.5,
+            ..store.value.clone()
+        };
+        store.update(next).unwrap();
+
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(paths.settings_file())
+            .unwrap()
+            .permissions()
+            .mode();
+        // settings.json 含 HF token 等敏感字段：落盘权限必须与 control.json 的 0600 一致。
+        assert_eq!(mode & 0o777, 0o600);
+
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn existing_loose_settings_file_is_tightened_on_load() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        // settingsVersion 已是当前版本：加载不触发迁移重写，收紧只能来自 load 本身。
+        std::fs::write(paths.settings_file(), r#"{"settingsVersion":2}"#).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            paths.settings_file(),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
+
+        let _store = SettingsStore::load(&paths);
+
+        let mode = std::fs::metadata(paths.settings_file())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        let _ = std::fs::remove_dir_all(paths.home);
+    }
+
+    #[test]
+    fn leftover_loose_temp_file_does_not_leak_permissions() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.support).unwrap();
+        let temp = paths.settings_file().with_extension("tmp");
+        std::fs::write(&temp, b"stale").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let mut store = SettingsStore::load(&paths);
+        let next = Settings {
+            temperature: store.value.temperature + 0.5,
+            ..store.value.clone()
+        };
+        store.update(next).unwrap();
+
+        let mode = std::fs::metadata(paths.settings_file())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        // temp 已被 rename 掉，不会以旧权限残留。
+        assert!(!temp.exists());
 
         let _ = std::fs::remove_dir_all(paths.home);
     }

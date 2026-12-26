@@ -358,7 +358,9 @@ export function EnginesPage() {
             toast.error(errorMessage(error));
           }
         }}
-        onCancel={(id) => void api.cancelPackInstall(id)}
+        onCancel={(id) =>
+          void api.cancelPackInstall(id).catch((error) => toast.error(errorMessage(error)))
+        }
         onRemove={(version) => {
           if (installTarget) setRemoveTarget({ engine: installTarget, version });
         }}

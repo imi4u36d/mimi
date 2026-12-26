@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# 最小权限：CI 只读取仓库，不写入任何内容。
+permissions:
+  contents: read
+
 jobs:
   version-consistency:
     # The release that ships must agree with the tag that names it.
