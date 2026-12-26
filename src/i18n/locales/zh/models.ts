@@ -188,12 +188,8 @@ export default {
   noteEngine: "权重会落在所选引擎自己的模型目录。Splash 的仓库由 MIMI 直接下载、支持断点续传；家族 DFlash2 草稿头随模型一起下载，启动时本地装配，视觉投影与草稿会一起准备。",
 
   // Model picker
-  searchLocalWeights: "搜索本机权重…",
-  pickerNoMatches: "没有匹配的模型",
   pickerNoWeights: "本机还没有权重",
-  pickerNoMatchesHint: "换一个关键词，或者先在「模型」页下载。",
   pickerNoWeightsHint: "先在「设置 → 模型」下载一个权重；下载完成后这里会直接列出来。",
-  goDownloadModels: "去下载模型",
   resident: "常驻",
 
   // Hub sheet
