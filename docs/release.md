@@ -35,7 +35,8 @@
    `chore(release): Cargo.lock 同步 <version>` 提交。
 6. **发布**：产物按 `MIMI-<version>.dmg`、`MIMI-<version>-<arch>.app.tar.gz`
    （应用内更新包）及其 `.sig`、`update.json`（应用内更新 manifest）收进
-   `.build/release/`，计算 SHA-256，`scripts/release-notes.sh` 生成固定格式正文，
+   `.build/release/`；对 `MIMI-*` 产物计算 SHA-256（update.json 不在校验表内），
+   `scripts/release-notes.sh` 生成固定格式正文，
    打 tag `v<version>`，`gh release create` 上传产物并推送 tag 与分支。
 
 选项：`--dry-run`（只打印步骤与正文预览，不写任何东西）、`--no-push`（不推远端）、
@@ -89,6 +90,11 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 - **产物开关**：`tauri.conf.json` 的 `bundle.createUpdaterArtifacts: true` 开启更新包
   生成（默认 false）。开启后 `tauri build` 产出 `*.app.tar.gz`，CLI 用私钥签出 `.sig`；
   私钥缺失时构建会直接报错，不会静默跳过。
+- **版本校验**：更新包产物名不带版本，`collect_assets` 解包校验包内 Info.plist 的版本与
+  发版版本一致，避免陈旧包带着有效签名被当作新版本发货。
+- **requireSignedVersion 未开启**：实测当前 tauri CLI（2.13.0）不在签名 trusted comment
+  里写 version（只有 "signature from tauri secret key"），开启会让所有安装报
+  MissingSignedVersion；等 CLI 开始写 version 后可开启作为加固。
 - **架构**：目前只发布发版机架构的更新包（Apple Silicon → `darwin-aarch64`）。
   增加 x86_64 产物时，manifest 的 `platforms` 要同步加 `darwin-x86_64` 键。
 - **不会出现「已损坏」**：更新包由更新器用 reqwest 下载，不落 `com.apple.quarantine`

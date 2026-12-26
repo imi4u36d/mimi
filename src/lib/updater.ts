@@ -34,8 +34,6 @@ interface UpdateStore {
   /** 下载进度 0–100；null 表示服务器没有给出总大小。 */
   progress: number | null;
   error: string | null;
-  /** 最近一次检查（含失败）的时间戳。 */
-  checkedAt: number | null;
   checkForUpdate: (opts?: { silent?: boolean }) => Promise<void>;
   downloadAndInstall: () => Promise<void>;
   restartApp: () => Promise<void>;
@@ -56,11 +54,12 @@ export const useUpdater = create<UpdateStore>((set, get) => ({
   body: null,
   progress: null,
   error: null,
-  checkedAt: null,
 
   checkForUpdate: async (opts) => {
     const silent = opts?.silent ?? false;
-    if (get().status === "checking") return;
+    // ready（更新包已安装、等重启）时重查没有意义：运行版本仍是旧版，check()
+    // 会把同一版本再报成「新版本」，把已装好的更新打回 available 并丢掉重启入口。
+    if (get().status === "checking" || get().status === "ready") return;
     set({ status: "checking", error: null });
     try {
       const update = await check();
@@ -71,7 +70,6 @@ export const useUpdater = create<UpdateStore>((set, get) => ({
           version: null,
           body: null,
           progress: null,
-          checkedAt: Date.now(),
         });
         if (!silent) toast.success(i18n.t("settings.upToDate"));
         return;
@@ -82,11 +80,10 @@ export const useUpdater = create<UpdateStore>((set, get) => ({
         version: update.version,
         body: update.body ?? null,
         progress: null,
-        checkedAt: Date.now(),
       });
     } catch (error) {
       const message = errorMessage(error);
-      set({ status: "error", error: message, checkedAt: Date.now() });
+      set({ status: "error", error: message });
       if (!silent) toast.error(i18n.t("settings.checkUpdateFailed"), message);
     }
   },
@@ -94,7 +91,9 @@ export const useUpdater = create<UpdateStore>((set, get) => ({
   downloadAndInstall: async () => {
     const update = handle;
     if (!update) return;
-    set({ status: "downloading", progress: 0, error: null });
+    // 服务器不给总大小时 progress 保持 null：卡片显示「正在下载…」文案，
+    // 而不是一条永远停在 0% 的进度条。
+    set({ status: "downloading", progress: null, error: null });
     let total: number | null = null;
     let downloaded = 0;
     let lastFlushAt = 0;

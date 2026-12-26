@@ -69,6 +69,17 @@ collect_assets() {
     fi
     cp "$tgz" "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz"
     cp "$sig" "$STAGE/MIMI-$VERSION-$UPDATER_ARCH.app.tar.gz.sig"
+
+    # 产物名不带版本：陈旧包（构建失败残留或 --skip-build）会带着有效签名
+    # 被当作新版本发货。解包校验包内 Info.plist 的版本与发版版本一致。
+    local plist_version
+    tar -xzOf "$tgz" MIMI.app/Contents/Info.plist > "$STAGE/.bundle-info.plist"
+    plist_version="$(plutil -extract CFBundleShortVersionString raw "$STAGE/.bundle-info.plist" 2>/dev/null || true)"
+    rm -f "$STAGE/.bundle-info.plist"
+    if [ "$plist_version" != "$VERSION" ]; then
+        echo "error: 更新包版本 ${plist_version:-<读不出>} != 发版版本 $VERSION（陈旧产物？清理 target/ 重新构建）" >&2
+        exit 1
+    fi
 }
 
 make_update_manifest() {
@@ -85,6 +96,9 @@ make_update_manifest() {
         found && ($0 ~ /^## / || $0 ~ /^### /) { exit }
         found { print }
     ' CHANGELOG.md)"
+    if [ -z "$notes" ]; then
+        echo "warning: CHANGELOG [$VERSION] 段没有 intro 段落，update.json 的 notes 将为空" >&2
+    fi
     /usr/bin/python3 - "$VERSION" "$notes" "$url" "$sig" "$UPDATER_ARCH" > "$STAGE/update.json" <<'PY'
 import json, sys
 from datetime import datetime, timezone
@@ -177,14 +191,21 @@ if [ "$BUILD" = 1 ]; then
     # .sig，老用户就收不到应用内更新。私钥默认放在仓库外，生成与备份见
     # docs/release.md「应用内更新」。
     KEY="${TAURI_SIGNING_PRIVATE_KEY:-$HOME/.config/mimi-updater/minisign.key}"
+    # Rust 侧不展开 ~：先展开再检查与导出，否则 CLI 把字面 ~ 当密钥内容报解码错误。
     case "$KEY" in
-        /*|./*|../*|~*)
-            [ -f "${KEY/#\~/$HOME}" ] || {
-                echo "error: updater 签名私钥不存在：$KEY" >&2
-                echo "       生成：npx tauri signer generate -w ~/.config/mimi-updater/minisign.key" >&2
-                exit 1
-            } ;;
+        "~"*) KEY="$HOME/${KEY#\~}" ;;
     esac
+    # 路径样的值才做存在性检查；密钥内容（单行 base64 或多行 secret key）
+    # CLI 直接接受，跳过检查。
+    if [[ "$KEY" == *$'\n'* ]] || [[ "$KEY" =~ ^[A-Za-z0-9+/=]{64,}$ ]]; then
+        :
+    else
+        [ -f "$KEY" ] || {
+            echo "error: updater 签名私钥不存在：$KEY" >&2
+            echo "       生成：npx tauri signer generate -w ~/.config/mimi-updater/minisign.key" >&2
+            exit 1
+        }
+    fi
     export TAURI_SIGNING_PRIVATE_KEY="$KEY"
     npm run build
     (cd src-tauri && cargo test)

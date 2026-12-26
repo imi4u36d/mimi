@@ -63,7 +63,7 @@ export function UpdateCard() {
           variant="secondary"
           size="sm"
           loading={status === "checking"}
-          disabled={status === "downloading"}
+          disabled={status === "downloading" || status === "ready"}
           onClick={() => void checkForUpdate()}
         >
           {t("settings.checkUpdate")}
