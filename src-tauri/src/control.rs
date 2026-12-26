@@ -581,9 +581,22 @@ async fn pack_remove(
     if !authorized(&state, &headers) {
         return error(StatusCode::UNAUTHORIZED, "unauthorized", "控制令牌无效");
     }
-    match crate::packs::remove_pack(&state.app, &body.engine, &body.version) {
-        Ok(()) => json_response(StatusCode::OK, json!({"ok": true, "message": "已卸载"})),
-        Err(message) => error(StatusCode::BAD_REQUEST, "bad_request", &message),
+    // 卸载 pack 要删除数百 MB、上万文件，不占用 worker 线程；与 Tauri 侧 remove_pack 一致。
+    let app = state.app.clone();
+    let engine = body.engine.clone();
+    let version = body.version.clone();
+    let removed = tauri::async_runtime::spawn_blocking(move || {
+        crate::packs::remove_pack(&app, &engine, &version)
+    })
+    .await;
+    match removed {
+        Ok(Ok(())) => json_response(StatusCode::OK, json!({"ok": true, "message": "已卸载"})),
+        Ok(Err(message)) => error(StatusCode::BAD_REQUEST, "bad_request", &message),
+        Err(join_error) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            &join_error.to_string(),
+        ),
     }
 }
 
