@@ -269,23 +269,18 @@ impl EngineConfigStore {
             Ok(text) => match serde_json::from_str::<BTreeMap<String, Value>>(&text) {
                 Ok(entries) => entries,
                 Err(error) => {
-                    // 损坏的配置不能静默重置全部引擎设置：先隔离留底，与 settings.json 一致。
-                    let backup = path.with_extension("corrupt");
-                    match std::fs::rename(&path, &backup) {
-                        Ok(()) => eprintln!(
-                            "引擎配置解析失败（{error}），已备份到 {} 并改用默认配置",
-                            backup.display()
-                        ),
-                        Err(rename_error) => eprintln!(
-                            "引擎配置解析失败（{error}），备份到 {} 也失败：{rename_error}",
-                            backup.display()
-                        ),
-                    }
+                    quarantine_corrupt_config(&path, &format!("解析失败（{error}）"));
                     BTreeMap::new()
                 }
             },
             // 没有文件是首启的正常状态。
-            Err(_) => BTreeMap::new(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            // 其他读取失败（非法 UTF-8 截断、权限等）：原文件可能还能抢救，隔离留底，
+            // 否则下一次 save() 会直接覆盖。
+            Err(error) => {
+                quarantine_corrupt_config(&path, &format!("读取失败（{error}）"));
+                BTreeMap::new()
+            }
         };
         Self { path, entries }
     }
@@ -442,6 +437,21 @@ pub fn model_path(paths: &Paths, id: &str, layout: ModelLayout, model: &str) -> 
     }
 }
 
+/// 损坏或读不了的 engines.json 隔离为 `.corrupt` 留底，而不是被下一次保存覆盖。
+fn quarantine_corrupt_config(path: &Path, reason: &str) {
+    let backup = path.with_extension("corrupt");
+    match std::fs::rename(path, &backup) {
+        Ok(()) => eprintln!(
+            "引擎配置{reason}，已备份到 {} 并改用默认配置",
+            backup.display()
+        ),
+        Err(rename_error) => eprintln!(
+            "引擎配置{reason}，备份到 {} 也失败：{rename_error}",
+            backup.display()
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +475,30 @@ mod tests {
             .engine_config_file()
             .with_extension("corrupt")
             .exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn invalid_utf8_engine_config_is_quarantined() {
+        let root = std::env::temp_dir().join("mimi-engine-config-utf8-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = crate::paths::Paths {
+            home: root.clone(),
+            support: root.join("support"),
+            logs: root.join("logs"),
+        };
+        std::fs::create_dir_all(&paths.support).unwrap();
+        // 中文配置被截断到半个字符：非法 UTF-8，read_to_string 必然失败。
+        std::fs::write(paths.engine_config_file(), vec![0xe4, 0xbd]).unwrap();
+
+        let store = EngineConfigStore::load(&paths);
+        assert!(store.entries.is_empty());
+        assert!(!paths.engine_config_file().exists());
+        assert_eq!(
+            std::fs::read(paths.engine_config_file().with_extension("corrupt")).unwrap(),
+            vec![0xe4, 0xbd]
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }
