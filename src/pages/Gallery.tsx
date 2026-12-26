@@ -15,7 +15,6 @@ import {
   Segmented,
   Toolbar,
   cx,
-  easings,
   springs,
   toast,
 } from "midou-ui";
@@ -182,19 +181,12 @@ export function GalleryPage() {
           </motion.div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {visible.map((item, index) =>
+            {visible.map((item) =>
               item.kind === "image" ? (
-                <motion.button
+                <button
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: Math.min(index, 12) * 0.034,
-                    duration: 0.28,
-                    ease: easings.smooth,
-                  }}
                   className="surface-card group relative aspect-square overflow-hidden rounded-card transition-transform duration-200 hover:scale-[1.01] tactile"
                 >
                   <LocalImage
@@ -204,19 +196,12 @@ export function GalleryPage() {
                   <div className="absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3.5 pb-2.5 pt-8 text-left text-[11px] font-medium text-white backdrop-blur-[2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover:translate-y-0">
                     {item.model}
                   </div>
-                </motion.button>
+                </button>
               ) : (
-                <motion.button
+                <button
                   key={item.id}
                   type="button"
                   onClick={() => setActive(item)}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: Math.min(index, 12) * 0.034,
-                    duration: 0.28,
-                    ease: easings.smooth,
-                  }}
                   className="surface-card group relative aspect-square overflow-hidden rounded-card !bg-black text-ink3 transition-transform duration-200 hover:scale-[1.01] tactile"
                 >
                   <video
@@ -239,7 +224,7 @@ export function GalleryPage() {
                   <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-6 text-left font-mono text-[9.5px] text-white">
                     {item.path.split("/").pop()}
                   </span>
-                </motion.button>
+                </button>
               ),
             )}
           </div>
