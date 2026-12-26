@@ -26,7 +26,8 @@
    `[Unreleased]`。
 3. **校验**：`scripts/check-version.sh`。
 4. **提交**：`chore(release): <version>`（只含上面七个文件）。
-5. **构建**：`npm run build`、`cargo test`、Tauri 打包 `app,dmg`。构建会刷新
+5. **构建**：`npm run build`、`cargo test`、Tauri 打包 `app,dmg`（`signingIdentity: "-"`，
+   对 app bundle 做 ad-hoc 签名并用 `codesign --verify --deep --strict` 校验）。构建会刷新
    `src-tauri/Cargo.lock` 与 `cli/Cargo.lock` 里的包版本，照旧在发版后补一个
    `chore(release): Cargo.lock 同步 <version>` 提交。
 6. **发布**：产物按 `MIMI-<version>.dmg` 收进 `.build/release/`，

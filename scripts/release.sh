@@ -119,6 +119,11 @@ if [ "$BUILD" = 1 ]; then
     npm run build
     (cd src-tauri && cargo test)
     npm run tauri build -- --bundles app,dmg
+    # 没有签名证书时 Tauri 只留下链接器给二进制打的 ad-hoc 标记，app 包本身
+    # 没签名，Gatekeeper 会报「已损坏」。signingIdentity=- 用 ad-hoc 签名整个
+    # bundle；这里拦住任何未签名的产物，避免再发出去。
+    codesign --verify --deep --strict \
+        "$ROOT/src-tauri/target/release/bundle/macos/MIMI.app"
 fi
 
 step "6/6 tag 与 release"
