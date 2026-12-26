@@ -11,6 +11,7 @@ import enginesEn from "./locales/en/engines";
 import galleryEn from "./locales/en/gallery";
 import logsEn from "./locales/en/logs";
 import modelsEn from "./locales/en/models";
+import onboardingEn from "./locales/en/onboarding";
 import overviewEn from "./locales/en/overview";
 import paletteEn from "./locales/en/palette";
 import panelEn from "./locales/en/panel";
@@ -22,6 +23,7 @@ import enginesZh from "./locales/zh/engines";
 import galleryZh from "./locales/zh/gallery";
 import logsZh from "./locales/zh/logs";
 import modelsZh from "./locales/zh/models";
+import onboardingZh from "./locales/zh/onboarding";
 import overviewZh from "./locales/zh/overview";
 import paletteZh from "./locales/zh/palette";
 import panelZh from "./locales/zh/panel";
@@ -57,6 +59,7 @@ void i18n.use(initReactI18next).init({
         overview: overviewZh,
         panel: panelZh,
         models: modelsZh,
+        onboarding: onboardingZh,
         engines: enginesZh,
         settings: settingsZh,
         logs: logsZh,
@@ -72,6 +75,7 @@ void i18n.use(initReactI18next).init({
         overview: overviewEn,
         panel: panelEn,
         models: modelsEn,
+        onboarding: onboardingEn,
         engines: enginesEn,
         settings: settingsEn,
         logs: logsEn,

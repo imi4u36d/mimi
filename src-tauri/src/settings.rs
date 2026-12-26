@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::paths::Paths;
 
 pub const DEFAULT_GATEWAY_PORT: u16 = 9000;
-const SETTINGS_VERSION: u32 = 1;
+const SETTINGS_VERSION: u32 = 2;
 const LEGACY_DEFAULT_SPEECH_STYLE: &str =
     "体现四十岁左右成熟御姐的声音：女中音，音色低沉宽厚，胸腔共鸣明显，带一点沙哑烟嗓，语速缓慢从容，不要少女感。";
 
@@ -64,6 +64,10 @@ pub struct Settings {
     /// VoiceDesign instructions for the default spoken voice. Empty falls back
     /// to [`DEFAULT_SPEECH_STYLE`].
     pub speech_style: String,
+    /// First-run guide state: `"pending"` shows the three-step onboarding card
+    /// on Overview; `"done"` / `"dismissed"` never show it again. Settings files
+    /// written before settings_version 2 migrate to `"done"` so upgrades stay quiet.
+    pub onboarding: String,
 }
 
 impl Default for Settings {
@@ -98,6 +102,7 @@ impl Default for Settings {
             reduce_motion: false,
             active_voice_id: Some(crate::voices::DEFAULT_VOICE_ID.into()),
             speech_style: DEFAULT_SPEECH_STYLE.into(),
+            onboarding: "pending".into(),
         }
     }
 }
@@ -138,6 +143,12 @@ impl Settings {
             self.active_voice_id = Some(crate::voices::DEFAULT_VOICE_ID.into());
             self.speech_style = DEFAULT_SPEECH_STYLE.into();
         }
+        // The onboarding field arrived with settings_version 2: older files
+        // predate the guide, so mark it done instead of surprising existing
+        // users with a checklist card after the upgrade.
+        if self.settings_version < 2 {
+            self.onboarding = "done".into();
+        }
         self.settings_version = SETTINGS_VERSION;
     }
 
@@ -170,6 +181,10 @@ impl Settings {
         }
         if !matches!(self.tray_content.as_str(), "icon" | "icon+speed" | "speed") {
             self.tray_content = "icon".into();
+        }
+        // Fail closed: an unreadable guide state must never pop the card.
+        if !matches!(self.onboarding.as_str(), "pending" | "done" | "dismissed") {
+            self.onboarding = "done".into();
         }
         if self.gateway_port == 0 {
             self.gateway_port = DEFAULT_GATEWAY_PORT;
@@ -601,5 +616,45 @@ mod tests {
         settings.accent_preset = "neon".into();
         settings.clamp();
         assert_eq!(settings.accent_preset, "ember");
+    }
+
+    #[test]
+    fn fresh_settings_start_onboarding_pending() {
+        let settings = Settings::default();
+        assert_eq!(settings.onboarding, "pending");
+        let mut clamped = Settings::default();
+        clamped.clamp();
+        assert_eq!(clamped.onboarding, "pending");
+    }
+
+    #[test]
+    fn legacy_settings_complete_onboarding_silently() {
+        // A settings file from before the guide has no onboarding key; serde
+        // falls back to pending, and the version-2 migration marks it done so
+        // existing users never see the checklist card after upgrading.
+        let mut legacy: Settings =
+            serde_json::from_str(r#"{"settingsVersion":1,"temperature":0.7}"#).unwrap();
+        assert_eq!(legacy.onboarding, "pending");
+        legacy.clamp();
+        assert_eq!(legacy.onboarding, "done");
+        assert_eq!(legacy.settings_version, SETTINGS_VERSION);
+    }
+
+    #[test]
+    fn clamp_keeps_known_onboarding_states_and_fails_closed() {
+        for state in ["pending", "done", "dismissed"] {
+            let mut settings = Settings {
+                onboarding: state.into(),
+                ..Default::default()
+            };
+            settings.clamp();
+            assert_eq!(settings.onboarding, state);
+        }
+        let mut broken = Settings {
+            onboarding: "skip".into(),
+            ..Default::default()
+        };
+        broken.clamp();
+        assert_eq!(broken.onboarding, "done");
     }
 }
