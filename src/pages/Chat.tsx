@@ -51,7 +51,6 @@ import {
   easings,
   springs,
   toast,
-  useOverlayEscape,
   usePresence,
 } from "midou-ui";
 import i18n from "../i18n";
@@ -140,8 +139,6 @@ export function ChatPage() {
   const [paramsOpen, setParamsOpen] = useState(false);
   // 历史侧边栏是页内状态：切走页面不保留，回到对话页从收起开始。
   const [historyOpen, setHistoryOpen] = useState(false);
-  // Escape 收起侧边栏；行内菜单或原地重命名在栈顶时先由它们消费按键。
-  useOverlayEscape(historyOpen, () => setHistoryOpen(false));
   const [switchPrompt, setSwitchPrompt] = useState<{
     text: string;
     images: string[];
@@ -519,6 +516,7 @@ export function ChatPage() {
       }
       sidebar={
         <ChatHistorySidebar
+          open={historyOpen}
           onClose={() => setHistoryOpen(false)}
           onNewChat={() => {
             setHistoryOpen(false);

@@ -14,7 +14,9 @@ import {
   ChatSessionItem,
   ChatSidebar,
   Empty,
+  getHighestSessionStatus,
   toast,
+  useOverlayEscape,
 } from "midou-ui";
 
 /// 对话历史侧边栏：对话页左侧栏的主体内容。外壳——推开式布局、收起态
@@ -23,10 +25,12 @@ import {
 /// 空态。置顶、原地重命名与删除走库的行级 Portal 菜单，删除带菜单内
 /// 二次点击确认防误删。
 export function ChatHistorySidebar({
+  open,
   onClose,
   onNewChat,
   streamingThreadIds,
 }: {
+  open: boolean;
   onClose: () => void;
   onNewChat: () => void;
   streamingThreadIds: ReadonlySet<string>;
@@ -34,6 +38,12 @@ export function ChatHistorySidebar({
   const { t } = useTranslation();
   const chat = useApp((state) => state.snapshot?.chat);
   const applyChat = useApp((state) => state.applyChat);
+
+  // Escape 收起侧边栏。钩子放在侧边栏组件内部：它的 effect 比
+  // ChatSidebarLayout 的抽屉层先入 overlay 栈（子组件先于父组件），
+  // 窄窗抽屉模式下库的层仍居栈顶，焦点陷阱与 Tab 循环不被遮蔽；推开
+  // 模式本层即最上层页面层，行内菜单与原地重命名在栈顶时优先消费按键。
+  useOverlayEscape(open, onClose);
 
   const threads = useMemo(
     () => (chat?.threads ?? []).filter(threadHasContent),
@@ -132,7 +142,16 @@ export function ChatHistorySidebar({
         )
       ) : (
         groups.map((group) => (
-          <ChatSessionGroup key={group.label} id={group.label} title={group.label}>
+          <ChatSessionGroup
+            key={group.label}
+            id={group.label}
+            title={group.label}
+            collapsedStatus={getHighestSessionStatus(
+              group.threads.map((thread) =>
+                streamingThreadIds.has(thread.id) ? "running" : "idle",
+              ),
+            )}
+          >
             {group.threads.map((thread) => (
               <ChatSessionItem
                 key={thread.id}
