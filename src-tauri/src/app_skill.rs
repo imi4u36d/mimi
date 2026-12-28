@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use crate::engine::descriptor::EngineDescriptor;
 use crate::logs::{now_seconds, LogLine};
 use crate::metrics::RequestRecord;
+use crate::models::ModelRow;
 use crate::state::AppState;
 
 pub const TOOL_NAME: &str = "app_control";
@@ -74,8 +75,8 @@ pub fn tool_definition() -> Value {
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["engine_status", "engine_logs", "engine_info", "metrics", "memory_probe", "set_param", "set_model_setting", "use_model", "reload_engine", "set_system_prompt", "set_auto_start"],
-                        "description": "只读：engine_status（引擎运行状态）、engine_logs（日志，可按关键字过滤）、engine_info（引擎版本、能力、调优项、模型设置与启动参数）、metrics（近期请求与用量）、memory_probe（内存采样趋势）。档 1：set_param（全局采样参数与输入框旁的思考等级/模式，立即生效）。档 2（会弹确认窗请用户决定，用户允许后才执行）：set_model_setting（contextWindow 等模型级设置，重启引擎后生效）、use_model（切换当前引擎的模型）、reload_engine（重启引擎）、set_system_prompt（全局系统提示）、set_auto_start（登录时自动启动引擎）。"
+                        "enum": ["engine_status", "engine_logs", "engine_info", "metrics", "memory_probe", "list_models", "set_param", "set_model_setting", "use_model", "reload_engine", "set_system_prompt", "set_auto_start"],
+                        "description": "只读：engine_status（引擎运行状态）、engine_logs（日志，可按关键字过滤）、engine_info（引擎版本、能力、调优项、模型设置与启动参数）、metrics（近期请求与用量）、memory_probe（内存采样趋势）、list_models（当前引擎已安装的模型清单与准确 ID——use_model 前先查它）。档 1：set_param（全局采样参数与输入框旁的思考等级/模式，立即生效）。档 2（会弹确认窗请用户决定，用户允许后才执行）：set_model_setting（contextWindow 等模型级设置，重启引擎后生效）、use_model（切换当前引擎的模型）、reload_engine（重启引擎）、set_system_prompt（全局系统提示）、set_auto_start（登录时自动启动引擎）。"
                     },
                     "lines": {"type": "integer", "description": "engine_logs：读取的行数，默认 200，最大 1000。"},
                     "grep": {"type": "string", "description": "engine_logs：大小写不敏感的子串过滤。"},
@@ -110,7 +111,7 @@ pub fn guidance(native: bool) -> String {
     let mut lines = vec![
         "你拥有 app_control 工具，可以诊断和调节你正在运行的 MIMI 应用本身。用户询问应用状态、报错、内存、配置，或请你排查、调节应用设置时调用它；普通聊天、写作、代码不要调用。".to_string(),
         "排查类问题（如「内存为什么一直上涨」）先取数再下结论：engine_status 看当前内存与驻留模型 → engine_logs 带 grep 过滤关键词（如 memory、load、unload、error）→ engine_info 看上下文长度、调优项与启动参数 → memory_probe 观察几十秒内的内存趋势。结论必须引用读到的具体数字与日志行，不要凭空推测。".to_string(),
-        "动作：engine_status（引擎运行状态）；engine_logs（读日志，参数 lines 默认 200、grep 关键字、source 默认当前引擎，可选 app/gateway/control）；engine_info（引擎版本、能力、调优项、模型设置与实际启动参数，参数 model 可看别的模型）；metrics（近期请求历史与用量）；memory_probe（多次采样引擎内存，默认 5 次、间隔 3 秒，约需 15 秒）；set_param（直接修改采样参数 temperature/topP/topK/minP/presencePenalty/repetitionPenalty/maxTokens/thinkingMode/reasoningEffort，立即生效，越界值会被拒绝）。其中 reasoningEffort/thinkingMode 就是输入框旁的思考等级与思考模式选择器（全局设置，界面会跟着变，从下一次请求生效），不是模型级设置。".to_string(),
+        "动作：engine_status（引擎运行状态）；engine_logs（读日志，参数 lines 默认 200、grep 关键字、source 默认当前引擎，可选 app/gateway/control）；engine_info（引擎版本、能力、调优项、模型设置与实际启动参数，参数 model 可看别的模型）；metrics（近期请求历史与用量）；memory_probe（多次采样引擎内存，默认 5 次、间隔 3 秒，约需 15 秒）；list_models（当前引擎已安装的模型清单：准确 ID、量化、大小、能力、是否驻留——use_model 前先查它拿准确 ID，不要按命名规律猜）；set_param（直接修改采样参数 temperature/topP/topK/minP/presencePenalty/repetitionPenalty/maxTokens/thinkingMode/reasoningEffort，立即生效，越界值会被拒绝）。其中 reasoningEffort/thinkingMode 就是输入框旁的思考等级与思考模式选择器（全局设置，界面会跟着变，从下一次请求生效），不是模型级设置。".to_string(),
         "档 2 动作会先弹出确认窗请用户决定：set_model_setting（模型级设置：contextWindow、maxTokens、thinkingBudget、模型级默认推理强度 reasoningEffort——注意它与 set_param 的全局思考等级不是一回事）、use_model（切换当前引擎的模型，必须已安装在当前引擎）、reload_engine（重启引擎）、set_system_prompt（全局系统提示）、set_auto_start（登录时自动启动引擎）。用户点「允许」后才执行；被拒绝时工具会返回「用户拒绝」，不要重试同一变更，向用户说明情况即可。set_model_setting 重启引擎后生效；use_model 与 reload_engine 可能打断当前对话的下一个请求，确认窗里会有提示。".to_string(),
         "删除模型、移除引擎 pack、退出应用仍然不在工具范围内——请引导用户在应用界面里操作。".to_string(),
     ];
@@ -147,6 +148,7 @@ pub async fn run_tool(
         "engine_info" => Ok(engine_info(state, engine, model, args)),
         "metrics" => Ok(metrics_text(state)),
         "memory_probe" => memory_probe(state, engine, args, cancel).await,
+        "list_models" => Ok(list_models(state, engine)),
         "set_param" => set_param(state, voice_replies, args),
         "set_model_setting" => {
             set_model_setting(state, engine, model, thread_id, turn_id, voice_replies, args, cancel)
@@ -163,7 +165,7 @@ pub async fn run_tool(
             set_auto_start(state, thread_id, turn_id, voice_replies, args, cancel).await
         }
         other => Err(format!(
-            "未知动作：{other}。可用：engine_status、engine_logs、engine_info、metrics、memory_probe、set_param、set_model_setting、use_model、reload_engine、set_system_prompt、set_auto_start。"
+            "未知动作：{other}。可用：engine_status、engine_logs、engine_info、metrics、memory_probe、list_models、set_param、set_model_setting、use_model、reload_engine、set_system_prompt、set_auto_start。"
         )),
     }
 }
@@ -472,6 +474,58 @@ fn format_recent_requests(recent: &[RequestRecord], limit: usize) -> String {
         ));
     }
     lines.join("\n")
+}
+
+/// 已安装模型清单的显示上限：清单是文本行，几十个模型足够一次对话用。
+const LIST_MODELS_LIMIT: usize = 50;
+
+/// 已安装模型清单。use_model 需要准确的模型 ID——按当前模型的命名规律猜
+/// 容易错（真实会话里模型猜 IQ3_S 版本的 ID 猜错，被告知「未安装」，而
+/// 模型其实就在机器上）。标注是否驻留，让模型分清「已加载」与「装了没
+/// 加载」；能力标注让模型知道哪些是图像/语音模型、不能当对话模型切。
+fn list_models(state: &AppState, engine: &str) -> String {
+    let layout = crate::models::pack_layout(&state.paths, engine);
+    let installed = crate::models::installed_models(&state.paths, engine, layout);
+    let resident: Vec<String> = state
+        .runtime
+        .view(engine)
+        .map(|view| view.loaded_models)
+        .unwrap_or_default();
+    let mut lines = vec![format!("引擎 {engine} 已安装 {} 个模型：", installed.len())];
+    for row in installed.iter().take(LIST_MODELS_LIMIT) {
+        lines.push(format_model_line(
+            row,
+            resident.iter().any(|model| model == &row.id),
+        ));
+    }
+    if installed.len() > LIST_MODELS_LIMIT {
+        lines.push(format!(
+            "……共 {} 个，只显示前 {} 个",
+            installed.len(),
+            LIST_MODELS_LIMIT
+        ));
+    }
+    lines.push(
+        "use_model 只能切换到本引擎的对话模型；能力含 image/speech/audio 的是图像/语音模型，不能作为对话模型切换。"
+            .to_string(),
+    );
+    lines.join("\n")
+}
+
+/// 清单一行：ID、量化、大小、能力、是否驻留。
+fn format_model_line(row: &ModelRow, resident: bool) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(quantization) = row.quantization.as_deref().filter(|q| !q.is_empty()) {
+        parts.push(quantization.to_string());
+    }
+    parts.push(human_bytes(row.bytes));
+    if !row.capabilities.is_empty() {
+        parts.push(format!("能力：{}", row.capabilities.join("、")));
+    }
+    if resident {
+        parts.push("已驻留".to_string());
+    }
+    format!("  {}（{}）", row.id, parts.join("，"))
 }
 
 /// 内存探针：按间隔多次读取引擎内存，给出涨跌趋势。这是唯一需要现算的
@@ -1183,7 +1237,9 @@ async fn use_model(
         .iter()
         .find(|row| row.id == target)
         .ok_or_else(|| {
-            format!("模型 {target} 没有安装在引擎 {engine} 上；只能切换到当前引擎已安装的模型。")
+            format!(
+                "模型 {target} 没有安装在引擎 {engine} 上；先用 list_models 查看已安装的准确模型 ID，再切换。"
+            )
         })?;
     // 图像/语音模型是辅助能力，不是对话权重：前端也不把它们放进聊天模型
     // 选择器。切过去会把扩散/TTS 权重写成前台槽的 last_model。
@@ -1682,6 +1738,30 @@ mod tests {
         let cleared = build_omlx_patch(&json!({"thinkingBudget": null})).expect("清除");
         assert!(cleared["thinking_budget_tokens"].is_null());
         assert_eq!(cleared["thinking_budget_enabled"], json!(false));
+    }
+
+    #[test]
+    fn model_line_marks_quantization_capabilities_and_residency() {
+        let row = ModelRow {
+            id: "repo/Qwen4-IQ3_S".to_string(),
+            engine: "splash".to_string(),
+            name: "Qwen4".to_string(),
+            path: "/tmp/models/x".to_string(),
+            bytes: 12_300_000_000,
+            modified: 0.0,
+            quantization: Some("IQ3_S".to_string()),
+            family: None,
+            capabilities: vec!["chat".to_string()],
+            shared: false,
+        };
+        let line = format_model_line(&row, true);
+        assert!(line.contains("repo/Qwen4-IQ3_S"));
+        assert!(line.contains("IQ3_S"));
+        assert!(line.contains("12.30 GB"));
+        assert!(line.contains("能力：chat"));
+        assert!(line.contains("已驻留"));
+        let idle = format_model_line(&row, false);
+        assert!(!idle.contains("已驻留"));
     }
 
     #[test]
