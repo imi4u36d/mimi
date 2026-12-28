@@ -109,7 +109,7 @@ export function SendButton({
           "cursor-not-allowed border border-transparent bg-[color-mix(in_oklab,var(--ink)_6.5%,transparent)] text-ink3/55 dark:bg-white/[0.07] dark:text-ink3/50",
         isReady && "btn-primary cursor-pointer border border-transparent text-on-accent",
         isStreaming &&
-          "cursor-pointer border border-transparent bg-ink text-canvas shadow-[0_2px_8px_rgba(0,0,0,0.2)] hover:opacity-90 dark:bg-ink dark:text-canvas",
+          "cursor-pointer border border-transparent bg-[color-mix(in_oklab,var(--accent-fill)_58%,var(--ink))] text-canvas shadow-[0_2px_8px_rgba(0,0,0,0.2)] hover:opacity-90 dark:bg-[color-mix(in_oklab,var(--accent-fill)_85%,var(--ink))]",
         isLoading &&
           cx("cursor-wait", TOOLBAR_ACTIVE_ICON),
         className,
@@ -118,7 +118,7 @@ export function SendButton({
       {isStreaming && !isPill ? (
         <span
           aria-hidden="true"
-          className="working-orbit pointer-events-none absolute -inset-[2.5px] rounded-full border-[1.5px] border-accent-fill/25 border-t-accent-fill"
+          className="working-orbit pointer-events-none absolute -inset-[2.5px] rounded-full border-[1.5px] border-accent-fill/75 border-t-accent-fill"
         />
       ) : null}
 
