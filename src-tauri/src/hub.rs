@@ -751,15 +751,7 @@ pub async fn repo(state: &Arc<AppState>, repo: &str, source: &str) -> HubRepo {
         detect_format(&raw.tags, raw.library_name.as_deref(), repo)
     };
     let size = files.iter().map(|file| file.bytes).sum();
-    let suggested_engines = if kind == "draft" {
-        vec!["splash".into()]
-    } else {
-        match format.as_str() {
-            "gguf" => vec!["splash".into(), "mlx-serve".into()],
-            "mlx" => vec!["omlx".into(), "mlx-serve".into()],
-            _ => Vec::new(),
-        }
-    };
+    let suggested_engines = suggested_engines_for(&format, kind, &raw.id);
     let requires_variant = variants.len() > 1;
     HubRepo {
         id: raw.id,
@@ -1194,15 +1186,7 @@ async fn model_scope_repo(client: &reqwest::Client, endpoint: &str, repo: &str) 
         detect_format(&tags, library.as_deref(), &id)
     };
     let size = files.iter().map(|file| file.bytes).sum();
-    let suggested_engines = if kind == "draft" {
-        vec!["splash".into()]
-    } else {
-        match format.as_str() {
-            "gguf" => vec!["splash".into(), "mlx-serve".into()],
-            "mlx" => vec!["omlx".into(), "mlx-serve".into()],
-            _ => Vec::new(),
-        }
-    };
+    let suggested_engines = suggested_engines_for(&format, kind, &id);
     let gated = match detail_row.get("gated").or_else(|| detail_row.get("Gated")) {
         Some(Value::Bool(value)) => *value,
         Some(Value::String(value)) => !value.is_empty() && value != "false",
@@ -1249,6 +1233,25 @@ fn gated(value: &Value) -> bool {
         Value::Bool(value) => *value,
         Value::String(value) => !value.is_empty() && value != "false",
         _ => false,
+    }
+}
+
+/// Engines that can serve a repo, in download-sheet order. NUOMI implements
+/// only the Qwen4 GSQ-RCO GGUF architecture, so it is offered only there.
+fn suggested_engines_for(format: &str, kind: &str, repo: &str) -> Vec<String> {
+    if kind == "draft" {
+        return vec!["splash".into()];
+    }
+    match format {
+        "gguf" => {
+            let mut engines: Vec<String> = vec!["splash".into(), "mlx-serve".into()];
+            if repo.to_ascii_lowercase().contains("qwen4") {
+                engines.push("nuomi".into());
+            }
+            engines
+        }
+        "mlx" => vec!["omlx".into(), "mlx-serve".into()],
+        _ => Vec::new(),
     }
 }
 

@@ -266,6 +266,12 @@ fn row_for(id: &str, engine: &str, path: &Path, shared: bool) -> ModelRow {
         .unwrap_or_default();
     let base = id.rsplit('/').next().unwrap_or(id);
     let quantization = quant_token(base);
+    let mut capabilities = model_capabilities(path, base);
+    // NUOMI's OpenAI server does not consume image_url parts yet; an mmproj
+    // file beside the weights must not advertise vision MIMI would drop.
+    if engine == "nuomi" {
+        capabilities.retain(|capability| capability != "vision");
+    }
     ModelRow {
         id: id.to_string(),
         engine: engine.to_string(),
@@ -275,7 +281,7 @@ fn row_for(id: &str, engine: &str, path: &Path, shared: bool) -> ModelRow {
         modified,
         quantization,
         family: family_name(base),
-        capabilities: model_capabilities(path, base),
+        capabilities,
         shared,
     }
 }

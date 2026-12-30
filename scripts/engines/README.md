@@ -16,12 +16,19 @@ scripts/engines/build-mlx-serve-pack.sh # -> vendor/engines/mlx-serve/26.11.4
 #       --from-wheel（omlx）/ --from-tarball（splash）回退预编译产物
 ```
 
+NUOMI 的 pack 由它自己的仓库构建，不在这里：在 NUOMI 检出里运行
+`scripts/build-mimi-pack.sh --out <mimi 仓库>/vendor/engines` 产出
+`vendor/engines/nuomi/<version>/{nuomi,shaders/,manifest.json,models/}`；
+它没有上游 GitHub release，所以不进 `pack-refresh.yml` 的自动刷新矩阵。
+本地安装到应用时可直接放进 `~/Library/Application Support/MIMI/engines/nuomi/<version>`，
+或继续用 `make-pack-release.sh --engine nuomi --version <version>` 归档发布。
+
 omlx、mtplx、splash 默认从上游 tag 下载源码，在本机按 `--min-macos` 编译；
 `--min-macos` 缺省取构建机主版本（例如 macOS 27.2 → 27.0）。mlx-serve 使用上游
 已签名 CLI：它的 release 正是同一套 Zig + MLX 26.2/NAX 源码构建的产物，本地重编译
 不会带来更新的代码路径。
 
-四个脚本共用 [lib-pack.sh](lib-pack.sh)：参数解析（`pack_parse_common_args`）、步骤日志与
+这些脚本共用 [lib-pack.sh](lib-pack.sh)：参数解析（`pack_parse_common_args`）、步骤日志与
 计时（`pack_step` / `pack_elapsed`）、依赖检查（`pack_require_tools`）、解包（`pack_extract`）、
 清单校验（`pack_validate_manifest`）、rpath 修正（`pack_fix_rpaths`）、收尾摘要
 （`pack_print_summary` / `pack_next_release_cmd`）都在那里，引擎专属的部分只留常量、

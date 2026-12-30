@@ -49,6 +49,7 @@ export const ENGINE_BRANDS: Record<string, { light: string; dark: string }> = {
   omlx: { light: "#177f86", dark: "#2fa8ae" },
   mtplx: { light: "#5b57c9", dark: "#8f8ae6" },
   "mlx-serve": { light: "#0a84ff", dark: "#4da3ff" },
+  nuomi: { light: "#16a34a", dark: "#4ade80" },
 };
 
 export function engineColor(id: string, provided: string | null | undefined, dark: boolean): string {

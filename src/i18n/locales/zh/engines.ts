@@ -96,6 +96,7 @@ export default {
   mtpTitle: "MTP",
   mtpDetailMtplx: "关闭后退化为普通 AR",
   mtpDetailMlx: "引擎支持的模型才生效",
+  mtpDetailNuomi: "关闭后退化为逐 token 生成",
   loadMtpTitle: "预加载 MTP 头",
   loadMtpDetail: "首个请求不必再等头部加载",
   mtpQuantBitsTitle: "MTP 量化位数",

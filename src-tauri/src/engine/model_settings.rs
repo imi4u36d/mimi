@@ -107,6 +107,12 @@ pub fn flag_for(engine: &str, key: &str) -> Option<&'static str> {
             "thinkingBudget" => Some("--reasoning-budget"),
             _ => None,
         },
+        // NUOMI's serve takes `--ctx`; output cap and reasoning effort are
+        // request-time or absent, so those stay unavailable here.
+        "nuomi" => match key {
+            "contextWindow" => Some("--ctx"),
+            _ => None,
+        },
         // oMLX keeps these in its own store; nothing is assembled here.
         "omlx" => None,
         _ => None,

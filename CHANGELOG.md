@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **接入 NUOMI 引擎：原生 Metal 4 的 Qwen4 单模型运行时。** 引擎页与模型库新增 NUOMI（id `nuomi`，默认端口 8400，flat 模型目录）；运行时 pack 由 NUOMI 仓库的 `scripts/build-mimi-pack.sh` 产出（`nuomi` 二进制、`shaders/` 与 `manifest.json`），`nuomi serve -m {model}` 直接解析模型目录里的分片、n-gram/PLE 表与 mmproj。对话直接可用：MTP 投机解码默认开启、可在引擎页或最优预设里关闭；上下文窗口按模型设置（`--ctx`）；Qwen4 的思考块在服务端拆成 `reasoning_content`，进入现有思考时间轴。仓库搜索命中 Qwen4 GGUF 时下载面板提供 NUOMI 作为目标引擎。
+
 ### 修复
 
 - **测试版渠道检查更新不再撞 GitHub API 限额。** 测试版原来分页读取 `api.github.com` 的 release 列表，未登录限额按出口 IP 计 60 次/小时，共享出口下容易被用光，检查更新报 403 rate limit exceeded；正式版走 `github.com` 的 latest-download 路径，不受影响。现在测试版优先读 `github.com/<repo>/releases.atom`——与正式版同一 Web 层，不占 API 配额，含已发布的预发布、不含草稿——按 semver 选出最新 release 后仍使用对应 tag 的 `update.json`；feed 不可用时回退 API 列表，403/429 返回明确的限额提示而非原始错误。

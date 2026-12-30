@@ -39,6 +39,7 @@ const sources: LogSource[] = [
   { value: "omlx", label: "oMLX" },
   { value: "mtplx", label: "MTPLX" },
   { value: "mlx-serve", label: "MLX-Serve" },
+  { value: "nuomi", label: "NUOMI" },
   { value: "gateway", labelKey: "logs.sourceGateway" },
   { value: "control", labelKey: "logs.sourceControl" },
   { value: "app", labelKey: "logs.sourceApp" },

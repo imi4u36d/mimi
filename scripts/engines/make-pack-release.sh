@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$ENGINE" ] || [ -z "$VERSION" ]; then
-  echo "usage: $0 --engine <splash|omlx|mtplx|mlx-serve> --version <x.y.z> [--out DIR] [--base-url URL] [--min-macos VER]" >&2
+  echo "usage: $0 --engine <splash|omlx|mtplx|mlx-serve|nuomi> --version <x.y.z> [--out DIR] [--base-url URL] [--min-macos VER]" >&2
   echo "       --min-macos defaults to the pack manifest's minMacOS" >&2
   exit 2
 fi

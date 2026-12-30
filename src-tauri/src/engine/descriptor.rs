@@ -80,8 +80,9 @@ pub struct EngineDescriptor {
 
 impl EngineDescriptor {
     pub fn requires_model(&self) -> bool {
-        self.model_layout != ModelLayout::Flat
-            || matches!(self.adapter, Adapter::Splash | Adapter::Mtplx)
+        // Single-model restart engines always need a weight; hot engines start
+        // with an empty load list and pick models through their own endpoints.
+        self.model_layout != ModelLayout::Flat || self.switch_mode == SwitchMode::Restart
     }
 
     pub fn is_hot(&self) -> bool {
@@ -238,11 +239,28 @@ pub fn catalog() -> Vec<EngineDescriptor> {
             license: Some("MIT".into()),
             upstream_repository: Some("ddalcu/mlx-serve".into()),
         },
+        EngineDescriptor {
+            id: "nuomi".into(),
+            display_name: "NUOMI".into(),
+            summary: "原生 Metal 4 单模型运行时，专注 Qwen4 与 MTP 投机解码。".into(),
+            accent: "#16A34A".into(),
+            adapter: Adapter::Standard,
+            default_port: 8400,
+            min_macos: "26.0".into(),
+            port_range_size: 20,
+            startup_timeout: 300.0,
+            switch_mode: SwitchMode::Restart,
+            capabilities: caps(&["chat", "streaming", "reasoning", "single-model", "mtp"]),
+            model_layout: ModelLayout::Flat,
+            model_control: hot_control(),
+            license: None,
+            upstream_repository: None,
+        },
     ]
 }
 
 pub fn catalog_ids() -> Vec<&'static str> {
-    vec!["splash", "omlx", "mtplx", "mlx-serve"]
+    vec!["splash", "omlx", "mtplx", "mlx-serve", "nuomi"]
 }
 
 pub fn descriptor(id: &str) -> EngineDescriptor {

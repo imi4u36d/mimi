@@ -43,7 +43,15 @@ impl LogStore {
             files,
             directory: paths.logs.clone(),
         };
-        for source in ["app", "gateway", "splash", "omlx", "mtplx", "mlx-serve"] {
+        for source in [
+            "app",
+            "gateway",
+            "splash",
+            "omlx",
+            "mtplx",
+            "mlx-serve",
+            "nuomi",
+        ] {
             store.load_tail(source, 120);
         }
         store

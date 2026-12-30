@@ -18,7 +18,7 @@
 
 ### 引擎
 
-- Splash、oMLX、MTPLX、MLX-Serve 四个运行时平级共存，应用内安装与更新，端口自动分配。
+- Splash、oMLX、MTPLX、MLX-Serve、NUOMI 五个运行时平级共存，应用内安装与更新，端口自动分配。
 - pack 走在线索引（GitHub `packs` release），下载后校验 sha256 再解包；运行时更新不触发应用发版。
 - 与 GitHub 上游版本对照，预发布版本会被识别。
 

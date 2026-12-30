@@ -1,13 +1,13 @@
 # 模型设置
 
-状态：四个引擎都已实现 · 2026-12-09
+状态：五个引擎都已实现 · 2026-12-30
 
 ## 前提：咪咪只按单模型使用
 
-四个引擎里只有 oMLX 与 MLX-Serve 的 manifest 标了 `multiModel`，但咪咪一直
+五个引擎里只有 oMLX 与 MLX-Serve 的 manifest 标了 `multiModel`，但咪咪一直
 是**一次只服务一个模型**：
 
-- Splash 与 MTPLX 标的是 `singleModel` + `modelSwitch: restart`，换模型即重启进程。
+- Splash、MTPLX 与 NUOMI 标的是 `singleModel` + `modelSwitch: restart`，换模型即重启进程。
 - MLX-Serve 的启动参数写死 `--max-resident-models 1`。
 - oMLX 虽然能多模型驻留，但 `prepare_model_locked` 在热切换时先 unload 旧模型再
   load 新的（`runtime.rs`），所以实际也只有一个。
@@ -57,7 +57,7 @@ Splash serve 没有每模型「最大输出」选项（`--max-tokens` 不存在�
 
 ## 采样参数不在这里（重要）
 
-**每模型的采样默认值在咪咪里是死字段**，四个引擎都是。上游的解析顺序是
+**每模型的采样默认值在咪咪里是死字段**，所有引擎都是。上游的解析顺序是
 「请求 > 模型设置 > 全局默认」（oMLX `server.py` 的 `get_sampling_params`），
 而咪咪的两条路径都**每次都发采样参数**：
 
@@ -207,7 +207,7 @@ manifest 没有传 `--api-key`，读到 key 时带上即可，没有 key 时靠�
 
 ### 第二步：另外三个引擎（已实现）
 
-新增 `src-tauri/src/engine/model_settings.rs`：一张四个引擎共用的设置表，每条
+新增 `src-tauri/src/engine/model_settings.rs`：一张各引擎共用的设置表，每条
 带它在该引擎上的 flag。**同一个概念在上游拼写不同**，这点最容易出错：
 
 | 概念 | Splash | MTPLX | MLX-Serve | oMLX |
@@ -232,7 +232,7 @@ flag 逐条抄自上游自己的 parser（Splash `serve_options.py`、MTPLX `cli
 重载，也可能因引擎忙而推迟。
 
 原计划是让构建脚本把 Splash 的 40 个选项 dump 进 `manifest.json` 的 `options` 字段。
-现在没走那条路：只有四项需要跨引擎统一，硬编码成一张四个引擎都认的表比引入新契约
+现在没走那条路：只有四项需要跨引擎统一，硬编码成一张各引擎都认的表比引入新契约
 字段更小，而且契约字段要等下一次 pack 发布才能用。等选项数量涨到需要元数据驱动时
 再迁移。
 
@@ -240,7 +240,7 @@ flag 逐条抄自上游自己的 parser（Splash `serve_options.py`、MTPLX `cli
 
 模型 id 常常是 `owner/repo--build:variant` 这样的长串，agent 配置起来费劲。
 oMLX 试点里的「别名」字段写的是 oMLX 自己的 `model_alias`，只有直连 oMLX 端口时
-才用得上——走咪咪网关的请求并不认它。别名因此升级为 MIMI 自己的概念，四个引擎
+才用得上——走咪咪网关的请求并不认它。别名因此升级为 MIMI 自己的概念，各引擎
 一个样：
 
 - **存储**：`engines.json` 顶层保留键 `modelAliases`（模型 id → 别名），与
@@ -271,7 +271,7 @@ oMLX 自己的 `model_alias` / `additional_aliases` 留在 oMLX 的管理界面�
 
 ## 不在本次范围内
 
-- 每模型的采样默认值。四个引擎都做不到，原因是网关每次都发采样参数，见上文。
+- 每模型的采样默认值。各引擎都做不到，原因是网关每次都发采样参数，见上文。
 - oMLX 的加速与内存节省区（`dflash_*`、`mtp_*`、`turboquant_*`、ANE 调优）。它们
   确实能生效，但全是模型家族专属，且要等 `options` 元数据进来才适合逐个暴露。
 - oMLX 的配置档（profiles）仍是「更多」，留到之后。benchmark 最优设置已经有了

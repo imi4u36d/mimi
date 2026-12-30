@@ -30,6 +30,7 @@ pub fn curated(engine: &str) -> Option<Vec<(&'static str, Value)>> {
             ("prefixCacheDiskGb", json!(20)),
         ]),
         "mlx-serve" => Some(vec![("prefixCacheDiskGb", json!(20))]),
+        "nuomi" => Some(vec![("mtp", json!(true))]),
         _ => None,
     }
 }
@@ -37,7 +38,7 @@ pub fn curated(engine: &str) -> Option<Vec<(&'static str, Value)>> {
 /// Every curated engine reads its tuning at launch, so the preset only lands
 /// on the next start; oMLX applies per model through its own API instead.
 pub fn restarts(engine: &str) -> bool {
-    matches!(engine, "splash" | "mtplx" | "mlx-serve")
+    matches!(engine, "splash" | "mtplx" | "mlx-serve" | "nuomi")
 }
 
 fn label(key: &str) -> &str {
@@ -45,6 +46,7 @@ fn label(key: &str) -> &str {
         "dflash" => "DFlash2 草稿",
         "pleSsdOffload" => "PLE 流式读取",
         "loadMtp" => "预加载 MTP 头",
+        "mtp" => "MTP 投机解码",
         "prefixCacheDiskGb" => "落盘前缀缓存",
         _ => key,
     }
@@ -78,6 +80,7 @@ pub fn apply_fields(tuning: &mut Tuning, fields: &[(&str, Value)]) {
                 }
             }
             "loadMtp" => tuning.load_mtp = value.as_bool(),
+            "mtp" => tuning.mtp = value.as_bool(),
             "prefixCacheDiskGb" => {
                 tuning.prefix_cache_disk_gb = value.as_u64().map(|value| value as u32);
             }
@@ -111,7 +114,7 @@ mod tests {
 
     #[test]
     fn curated_table_covers_every_engine_without_an_settings_api() {
-        for engine in ["splash", "mtplx", "mlx-serve"] {
+        for engine in ["splash", "mtplx", "mlx-serve", "nuomi"] {
             assert!(
                 !curated(engine).unwrap().is_empty(),
                 "{engine} carries no curated values"

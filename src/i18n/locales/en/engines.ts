@@ -96,6 +96,7 @@ export default {
   mtpTitle: "MTP",
   mtpDetailMtplx: "Falls back to plain AR when off",
   mtpDetailMlx: "Only works with models the engine supports",
+  mtpDetailNuomi: "Falls back to plain token-by-token decode",
   loadMtpTitle: "Preload MTP head",
   loadMtpDetail: "The first request doesn't wait for head loading",
   mtpQuantBitsTitle: "MTP quantization bits",

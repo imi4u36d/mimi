@@ -133,7 +133,7 @@ fn tools() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "引擎 id，例如 splash / mtplx / omlx / mlx-serve" },
+                    "id": { "type": "string", "description": "引擎 id，例如 splash / mtplx / omlx / mlx-serve / nuomi" },
                     "action": { "type": "string", "enum": ["start", "stop", "restart", "use"] },
                 },
                 "required": ["id", "action"],

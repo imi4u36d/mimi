@@ -337,6 +337,10 @@ impl Tuning {
                 prefix_cache_disk_gb: Some(20),
                 ..Self::default()
             },
+            "nuomi" => Self {
+                mtp: Some(true),
+                ..Self::default()
+            },
             _ => Self::default(),
         }
     }
@@ -460,6 +464,13 @@ impl Tuning {
                 }
                 if let Some(gb) = gb {
                     args.extend(["--prefix-cache-disk".into(), format!("{gb}GB")]);
+                }
+            }
+            "nuomi" => {
+                // `nuomi serve` leaves MTP on by default and only takes the
+                // opt-out flag.
+                if self.mtp == Some(false) {
+                    args.push("--no-mtp".into());
                 }
             }
             _ => {}
@@ -771,6 +782,25 @@ mod tests {
                 .iter()
                 .any(|argument| argument == "--max-concurrent-requests"));
         }
+    }
+
+    #[test]
+    fn nuomi_mtp_is_opt_out() {
+        // `nuomi serve` runs MTP by default; only turning it off adds a flag.
+        let on = Tuning::defaults_for("nuomi");
+        assert_eq!(on.mtp, Some(true));
+        assert!(on
+            .arguments("nuomi", Path::new("/tmp/flashcat-tuning-cache"))
+            .is_empty());
+
+        let off = Tuning {
+            mtp: Some(false),
+            ..Tuning::default()
+        };
+        assert_eq!(
+            off.arguments("nuomi", Path::new("/tmp/flashcat-tuning-cache")),
+            vec!["--no-mtp".to_string()]
+        );
     }
 
     #[test]

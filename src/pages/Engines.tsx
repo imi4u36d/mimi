@@ -1145,12 +1145,23 @@ function tuningGroups(engine: string): TuningGroup[] {
       ],
     });
   }
+  if (engine === "nuomi") {
+    groups.push({
+      titleKey: "engines.tuningSpecTitle",
+      rows: [
+        { key: "mtp", titleKey: "engines.mtpTitle", detailKey: "engines.mtpDetailNuomi", type: "bool" },
+      ],
+    });
+  }
+  const cacheRows: TuningRow[] = [];
+  // NUOMI has no disk prefix cache; only its extra launch arguments apply.
+  if (engine !== "nuomi") {
+    cacheRows.push({ key: "prefixCacheDiskGb", titleKey: "engines.prefixCacheDiskGbTitle", detailKey: "engines.prefixCacheDiskGbDetail", type: "number", placeholder: "20" });
+  }
+  cacheRows.push({ key: "extraArguments", titleKey: "engines.extraArgumentsTitle", detailKey: "engines.extraArgumentsDetail", type: "text", placeholder: "--flag value" });
   groups.push({
     titleKey: "engines.tuningCacheTitle",
-    rows: [
-      { key: "prefixCacheDiskGb", titleKey: "engines.prefixCacheDiskGbTitle", detailKey: "engines.prefixCacheDiskGbDetail", type: "number", placeholder: "20" },
-      { key: "extraArguments", titleKey: "engines.extraArgumentsTitle", detailKey: "engines.extraArgumentsDetail", type: "text", placeholder: "--flag value" },
-    ],
+    rows: cacheRows,
   });
   return groups;
 }
