@@ -2,6 +2,7 @@
 // Namespace: gallery — flat key -> string. zh is the source of truth.
 export default {
   // Tabs & toolbar
+  pageDetail: "管理对话中生成的本地图片与视频",
   tabImages: "图片",
   tabVideos: "视频",
   imageCount: "{{count}} 张图片",

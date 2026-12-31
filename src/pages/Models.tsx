@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { FamilyMark } from "../components/FamilyMark";
 import { HubSheet } from "../components/HubSheet";
 import { EngineMark } from "../components/Brand";
+import { SettingsHeader } from "../components/SettingsHeader";
 import {
   Button,
   Empty,
@@ -284,71 +285,66 @@ export function ModelsPage() {
 
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden">
-      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12 pt-0.5">
-        {/* 模型页有六个引擎分段（全部 + 五个引擎）：和右侧动作挤在同一行时会被
-            挤到第二行，顶栏高度突变；放进筛选卡占满整行，顶栏只留标题/统计与
-            动作。顶栏和筛选卡统一用 surface-card + rounded-card，圆角不再缺失。 */}
-        <header className="surface-card flex min-h-[52px] flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card px-4 py-2">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-[13px] font-semibold text-ink">{t("models.title")}</span>
-            <span className="text-[11px] text-ink3">
-              {t("models.summary", {
-                models: totalModels,
-                installed: installed.length,
-                total: engines.length,
-              })}
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* 下载中心按钮随任务到达/清空挂载卸载（轮询）：纯位移入场、无 exit；
-                内部 spinner/图标与任务数同为轮询驱动，keyed 重挂载 + 位移入场。 */}
-            {downloads.length ? (
-              <motion.div
-                initial={{ y: 6 }}
-                animate={{ y: 0 }}
-                transition={springs.snappy}
-                className="inline-flex"
-              >
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setDownloadsOpen(true)}
+      <div className="mx-auto w-full max-w-[1120px] space-y-4 px-1 pb-12">
+        <SettingsHeader
+          title={t("models.title")}
+          detail={t("models.summary", {
+            models: totalModels,
+            installed: installed.length,
+            total: engines.length,
+          })}
+          actions={
+            <>
+              {/* 下载中心按钮随任务到达/清空挂载卸载（轮询）：纯位移入场、无 exit；
+                  内部 spinner/图标与任务数同为轮询驱动，keyed 重挂载 + 位移入场。 */}
+              {downloads.length ? (
+                <motion.div
+                  initial={{ y: 6 }}
+                  animate={{ y: 0 }}
+                  transition={springs.snappy}
+                  className="inline-flex"
                 >
-                  <motion.span
-                    key={wholeDownloading ? "downloadSpinner" : "downloadIcon"}
-                    initial={{ y: 3 }}
-                    animate={{ y: 0 }}
-                    transition={springs.snappy}
-                    className="inline-flex items-center justify-center"
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setDownloadsOpen(true)}
                   >
-                    {wholeDownloading ? <Spinner size={11} /> : <Icon name="download" size={13.5} />}
-                  </motion.span>
-                  {t("models.downloadCenter")}
-                  {activeTasks.length ? (
                     <motion.span
-                      key="taskCount"
+                      key={wholeDownloading ? "downloadSpinner" : "downloadIcon"}
                       initial={{ y: 3 }}
                       animate={{ y: 0 }}
                       transition={springs.snappy}
+                      className="inline-flex items-center justify-center"
                     >
-                      {` ${activeTasks.length}`}
+                      {wholeDownloading ? <Spinner size={11} /> : <Icon name="download" size={13.5} />}
                     </motion.span>
-                  ) : null}
-                </Button>
-              </motion.div>
-            ) : null}
-            <Button size="sm" variant="primary" icon="download" onClick={() => setHubOpen(true)}>
-              {t("models.modelHub")}
-            </Button>
-            <IconButton
-              size="iconMd"
-              variant="ghost"
-              icon="refresh"
-              label={t("models.refresh")}
-              onClick={() => void refresh()}
-            />
-          </div>
-        </header>
+                    {t("models.downloadCenter")}
+                    {activeTasks.length ? (
+                      <motion.span
+                        key="taskCount"
+                        initial={{ y: 3 }}
+                        animate={{ y: 0 }}
+                        transition={springs.snappy}
+                      >
+                        {` ${activeTasks.length}`}
+                      </motion.span>
+                    ) : null}
+                  </Button>
+                </motion.div>
+              ) : null}
+              <Button size="sm" variant="primary" icon="download" onClick={() => setHubOpen(true)}>
+                {t("models.modelHub")}
+              </Button>
+              <IconButton
+                size="iconMd"
+                variant="ghost"
+                icon="refresh"
+                label={t("models.refresh")}
+                onClick={() => void refresh()}
+              />
+            </>
+          }
+        />
 
         {installed.length === 0 ? (
           <Empty

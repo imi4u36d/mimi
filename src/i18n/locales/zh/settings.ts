@@ -162,4 +162,17 @@ export default {
   // language
   language: "语言",
   languageDetail: "界面显示语言",
+  // section headers & group headings
+  generalDetail: "外观、系统集成与本地费用估算",
+  groupAppearance: "外观与排版",
+  groupDesktop: "桌面与菜单栏",
+  groupPricing: "费用估算",
+  groupPricingDetail: "用于概览页「已省钱」统计",
+  groupStartup: "启动与默认引擎",
+  groupMaintenance: "引导与重置",
+  groupChatSampling: "采样参数",
+  groupChatPrompt: "输出与系统提示",
+  groupChatDisplay: "界面显示",
+  aboutDetail: "应用版本、更新检查与环境信息",
+  groupEnvironment: "环境与目录",
 };

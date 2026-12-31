@@ -44,7 +44,7 @@ const engineLogos: Record<
   { src: string; scale: number; background: string }
 > = {
   splash: { src: splashLogo, scale: 0.92, background: "var(--well)" },
-  omlx: { src: omlxLogo, scale: 1.15, background: "#f7f7f8" },
+  omlx: { src: omlxLogo, scale: 1.15, background: "#f4f4f6" },
   mtplx: { src: mtplxLogo, scale: 1.16, background: "#0e0e10" },
   "mlx-serve": { src: mlxserveLogo, scale: 1.02, background: "#111214" },
 };
@@ -79,7 +79,9 @@ export function EngineMark({
   const logo = engineLogos[engine];
   const radius = Math.max(3, Math.round(size * 0.24));
   const tileShadow =
-    "inset 0 0 0 1px color-mix(in oklab, var(--line) 65%, transparent)";
+    size > 18
+      ? "inset 0 0 0 1px color-mix(in oklab, var(--line-strong) 85%, transparent)"
+      : "inset 0 0 0 1px color-mix(in oklab, var(--line) 75%, transparent)";
   if (logo) {
     return (
       <span

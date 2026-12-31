@@ -162,4 +162,17 @@ export default {
   // language
   language: "Language",
   languageDetail: "Interface display language",
+  // section headers & group headings
+  generalDetail: "Appearance, system integration, and local cost estimation",
+  groupAppearance: "Appearance & typography",
+  groupDesktop: "Desktop & menu bar",
+  groupPricing: "Cost estimation",
+  groupPricingDetail: "Used to estimate savings on the overview page",
+  groupStartup: "Startup & default engine",
+  groupMaintenance: "Onboarding & reset",
+  groupChatSampling: "Sampling parameters",
+  groupChatPrompt: "Output & system prompt",
+  groupChatDisplay: "Interface display",
+  aboutDetail: "App version, update checks, and runtime environment",
+  groupEnvironment: "Environment & directories",
 };

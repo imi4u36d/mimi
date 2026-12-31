@@ -15,7 +15,6 @@ import {
   SearchInput,
   Segmented,
   Select,
-  Toolbar,
   cx,
   copyText,
   durations,
@@ -26,6 +25,7 @@ import {
 } from "midou-ui";
 import { toast } from "../lib/toast";
 import { ENGINE_BRANDS } from "../components/Brand";
+import { SettingsHeader } from "../components/SettingsHeader";
 import { api, errorMessage } from "../lib/api";
 import { clock } from "../lib/format";
 import type { LogLine } from "../lib/types";
@@ -146,42 +146,11 @@ export function LogsPage() {
   const jumpTop = usePresence(!autoScroll && !paused && filtered.length > 0, 150);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col px-1 pb-4 pt-0.5">
-      <Toolbar
-        className="surface-card rounded-card"
-        left={
-          <>
-            <Segmented
-              size="sm"
-              value={level}
-              onChange={setLevel}
-              options={[
-                { value: "all", label: t("logs.levelAll", { count: counts.all }) },
-                { value: "info", label: t("logs.levelInfo", { count: counts.info }) },
-                { value: "warning", label: t("logs.levelWarning", { count: counts.warning }) },
-                { value: "error", label: t("logs.levelError", { count: counts.error }) },
-              ]}
-            />
-            <Select
-              size="sm"
-              icon="logs"
-              value={source}
-              options={sourceOptions}
-              onChange={setSource}
-              placeholder={t("common.selectPlaceholder")}
-              menuWidth={172}
-            />
-            <SearchInput
-              size="sm"
-              value={query}
-              onChange={setQuery}
-              placeholder={t("logs.searchPlaceholder")}
-              clearLabel={t("common.clearSearch")}
-              containerClassName="min-w-0 flex-1"
-            />
-          </>
-        }
-        right={
+    <div className="mx-auto flex h-full w-full max-w-[1120px] min-h-0 flex-col px-1 pb-4">
+      <SettingsHeader
+        title={t("settings.navLogs")}
+        detail={t("logs.pageDetail")}
+        actions={
           <>
             <IconButton
               size="iconMd"
@@ -218,6 +187,37 @@ export function LogsPage() {
           </>
         }
       />
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Segmented
+          size="sm"
+          value={level}
+          onChange={setLevel}
+          options={[
+            { value: "all", label: t("logs.levelAll", { count: counts.all }) },
+            { value: "info", label: t("logs.levelInfo", { count: counts.info }) },
+            { value: "warning", label: t("logs.levelWarning", { count: counts.warning }) },
+            { value: "error", label: t("logs.levelError", { count: counts.error }) },
+          ]}
+        />
+        <Select
+          size="sm"
+          icon="logs"
+          value={source}
+          options={sourceOptions}
+          onChange={setSource}
+          placeholder={t("common.selectPlaceholder")}
+          menuWidth={172}
+        />
+        <SearchInput
+          size="sm"
+          value={query}
+          onChange={setQuery}
+          placeholder={t("logs.searchPlaceholder")}
+          clearLabel={t("common.clearSearch")}
+          containerClassName="min-w-[180px] flex-1"
+        />
+      </div>
 
       <div className="surface-card relative mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-card">
         <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-line/70 px-4 text-ink3">
