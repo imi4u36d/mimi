@@ -55,6 +55,8 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", features = [
     "std",
     "objc2-core-foundation",
+    "NSAnimation",
+    "NSAnimationContext",
     "NSButton",
     "NSControl",
     "NSFont",
@@ -74,3 +76,5 @@ objc2-foundation = { version = "0.3.2", features = [
     "NSObject",
     "objc2-core-foundation",
 ], default-features = false }
+# 窗口缩放动画的缓动曲线（window_zoom.rs）。
+objc2-quartz-core = { version = "0.3.2", features = ["std", "CAMediaTimingFunction"], default-features = false }
