@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { FamilyMark } from "../components/FamilyMark";
 import { EngineMark } from "../components/Brand";
 import { OnboardingCard } from "../components/OnboardingCard";
-import { MimiIcon } from "../icons/MimiIcon";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
   BarChart,
@@ -1162,7 +1161,7 @@ export function OverviewPage() {
             onClick={toggleSavingsView}
           >
             <div className="flex items-center gap-1.5">
-              <MimiIcon name="yen" size={15} className="shrink-0 text-ink2" />
+              <Icon name="yen" size={15} className="shrink-0 text-ink2" />
               <span className="truncate text-[12.5px] font-medium text-ink2">
                 {t("overview.savingsTitle")}
               </span>
@@ -1939,11 +1938,11 @@ function ActiveRequestRow({
 }
 
 function MaximizeIcon() {
-  return <MimiIcon name="maximize" size={14} className="block" />;
+  return <Icon name="maximize" size={14} className="block" />;
 }
 
 function MinimizeIcon() {
-  return <MimiIcon name="minimize" size={14} className="block" />;
+  return <Icon name="minimize" size={14} className="block" />;
 }
 
 /// 放大态的单张活跃会话卡片：阶段 / 协议、会话、进度条与速率 / 剩余。
