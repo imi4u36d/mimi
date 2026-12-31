@@ -137,6 +137,7 @@ export default {
   upToDate: "You're up to date",
   updateFound: "New version {{version}}",
   updateFoundToast: "New version {{version}} — update from Settings → About",
+  goUpdate: "Update",
   downloadInstall: "Download & install",
   downloading: "Downloading…",
   downloadingProgress: "Downloading… {{percent}}%",

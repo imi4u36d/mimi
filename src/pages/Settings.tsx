@@ -35,9 +35,9 @@ import {
   springs,
   Switch,
   Textarea,
-  toast,
   useReducedMotionPreference,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { toAccentTheme } from "../lib/accent";
 import {

@@ -52,9 +52,9 @@ import {
   cx,
   easings,
   springs,
-  toast,
   usePresence,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import i18n from "../i18n";
 import { api, errorMessage } from "../lib/api";
 import {

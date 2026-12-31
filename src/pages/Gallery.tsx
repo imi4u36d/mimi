@@ -16,8 +16,8 @@ import {
   Toolbar,
   cx,
   springs,
-  toast,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { LocalImage } from "../components/LocalImage";
 import { api, errorMessage } from "../lib/api";
 import { shortModel } from "../lib/format";

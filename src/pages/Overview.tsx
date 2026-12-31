@@ -25,9 +25,9 @@ import {
   type SelectGroup,
   SpotlightCard,
   springs,
-  toast,
   useOverlayEscape,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import {
   bytes,

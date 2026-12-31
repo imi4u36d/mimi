@@ -34,5 +34,10 @@ export default {
   copy: "复制",
   copied: "已复制",
   attachment: "附件",
-  // ToastHost.tsx
+  // ToastIsland.tsx
+  notifications: "消息通知",
+  dismissNotification: "关闭通知",
+  clickToDismiss: "点击关闭",
+  copyError: "复制报错",
+  queuedNotifications: "还有 {{count}} 条通知，点击切换",
 };

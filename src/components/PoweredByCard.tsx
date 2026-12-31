@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { Card, Icon, toast } from "midou-ui";
+import { Card, Icon } from "midou-ui";
+import { toast } from "../lib/toast";
 
 import { EngineMark } from "./Brand";
 import { api, errorMessage } from "../lib/api";

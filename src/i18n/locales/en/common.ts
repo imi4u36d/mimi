@@ -34,5 +34,10 @@ export default {
   copy: "Copy",
   copied: "Copied",
   attachment: "Attachment",
-  // ToastHost.tsx
+  // ToastIsland.tsx
+  notifications: "Notifications",
+  dismissNotification: "Dismiss notification",
+  clickToDismiss: "Click to dismiss",
+  copyError: "Copy error",
+  queuedNotifications: "{{count}} more notifications, click to cycle",
 };

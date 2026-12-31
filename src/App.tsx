@@ -13,7 +13,8 @@ import {
 } from "./components/Chrome";
 import { CommandPalette } from "./components/CommandPalette";
 import { StarPromptCard } from "./components/StarPromptCard";
-import { cx, MidouProvider, Toaster } from "midou-ui";
+import { ToastIsland } from "./components/ToastIsland";
+import { cx, MidouProvider } from "midou-ui";
 import { toAccentTheme } from "./lib/accent";
 import { startupUpdateCheck } from "./lib/updater";
 import type { PageId } from "./lib/types";
@@ -101,7 +102,9 @@ function MainApp() {
   // 启动静默检查更新：只在发现新版本时提示；失败不打扰，状态落在设置页
   // 「关于」。面板窗口不检查（能力里没有 updater 权限）。
   useEffect(() => {
-    void startupUpdateCheck();
+    void startupUpdateCheck({
+      onOpenUpdate: () => useApp.getState().openSettingsSection("about"),
+    });
   }, []);
 
   // 隐藏层里的输入框不能继续持有键盘焦点，否则快捷键切走后键入仍会落进
@@ -213,7 +216,7 @@ function MainApp() {
       </div>
       <FullscreenSync />
       <StarPromptCard />
-      <Toaster position="top-center" />
+      <ToastIsland />
       <CommandPalette />
     </div>
   );

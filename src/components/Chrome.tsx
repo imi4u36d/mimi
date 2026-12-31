@@ -19,9 +19,9 @@ import {
   Segmented,
   Spinner,
   springs,
-  toast,
   useTheme,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 
 import { api, errorMessage } from "../lib/api";
 import { applyCustomAccent, clearCustomAccent } from "../lib/accent";

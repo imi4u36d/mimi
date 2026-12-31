@@ -21,10 +21,10 @@ import {
   durations,
   easings,
   springs,
-  toast,
   usePresence,
   useTheme,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { ENGINE_BRANDS } from "../components/Brand";
 import { api, errorMessage } from "../lib/api";
 import { clock } from "../lib/format";
