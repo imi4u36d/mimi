@@ -45,7 +45,6 @@ export default {
   idle: "空闲",
   noActiveRequests: "暂无进行中的请求，等待对话或接口调用",
   engineNotRunning: "引擎当前未启动",
-  todaySummary: "今日 {{requests}} 次请求 · {{tokens}} tok · 127.0.0.1:{{port}}",
   phasePrefill: "预填",
   phaseDecode: "解码",
   phaseQueued: "排队",
