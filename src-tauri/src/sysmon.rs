@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-//! 本机实时状态指标：CPU 占用走 sysinfo；GPU 占用与 CPU/GPU 温度走
-//! macOS 的 IOKit / AppleSMC，均无需任何特权（非 root 实测可读）。
+//! 本机实时状态指标：CPU 占用走 sysinfo；GPU 占用与 CPU/GPU 温度、风扇转速
+//! 走 macOS 的 IOKit / AppleSMC；热压力走 NSProcessInfo。均无需任何特权
+//! （非 root 实测可读）。
 //! 每个通道尽力而为：读不到就返回 None，前端对应瓦片显示「—」。
 
 use serde::Serialize;
@@ -18,6 +19,10 @@ pub struct SystemMetrics {
     pub gpu_usage: Option<f64>,
     pub cpu_temp_c: Option<f64>,
     pub gpu_temp_c: Option<f64>,
+    /// 各风扇实际转速（SMC `F<n>Ac`）的最大值（rpm）；停转为 0，无风扇机型为 None。
+    pub fan_rpm: Option<f64>,
+    /// 系统热压力（`NSProcessInfo.thermalState`）：0 正常 / 1 轻微 / 2 严重 / 3 危急。
+    pub thermal_state: Option<u8>,
 }
 
 /// 一次读取全部通道。IOKit / SMC 都是同步阻塞调用，由命令层放进
@@ -28,6 +33,8 @@ pub fn snapshot() -> SystemMetrics {
         gpu_usage: gpu_usage_percent(),
         cpu_temp_c: max_temperature(false),
         gpu_temp_c: max_temperature(true),
+        fan_rpm: max_fan_rpm(),
+        thermal_state: thermal_state(),
     }
 }
 
@@ -72,6 +79,26 @@ fn max_temperature(gpu: bool) -> Option<f64> {
 
 #[cfg(not(target_os = "macos"))]
 fn max_temperature(_gpu: bool) -> Option<f64> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn max_fan_rpm() -> Option<f64> {
+    macos::smc::max_fan_rpm()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn max_fan_rpm() -> Option<f64> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn thermal_state() -> Option<u8> {
+    macos::thermal_state()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn thermal_state() -> Option<u8> {
     None
 }
 
@@ -325,6 +352,18 @@ mod macos {
         }
     }
 
+    /// 热压力等级（`NSProcessInfo.thermalState`）：0 正常 / 1 轻微 / 2 严重 /
+    /// 3 危急。超出已定义档位时返回 None。
+    pub fn thermal_state() -> Option<u8> {
+        let info = objc2_foundation::NSProcessInfo::processInfo();
+        let raw = info.thermalState().0;
+        if (0..=3).contains(&raw) {
+            Some(raw as u8)
+        } else {
+            None
+        }
+    }
+
     /// AppleSMC 温度传感器。协议与 HWSensors `smc.h` / Stats `smc.swift`
     /// 一致：selector 2 + `data8` 命令字，80 字节 `SMCKeyData_t`。字段
     /// 偏移按 clang arm64 布局（已对照头文件与实机核实）：
@@ -536,6 +575,79 @@ mod macos {
             &CANDIDATES[..]
         }
 
+        struct FanCandidate {
+            key: u32,
+            data_type: u32,
+            data_size: u32,
+        }
+
+        /// 风扇候选集：枚举全部 SMC 键，取 `F<digit>Ac`（实际转速，rpm）。
+        /// 与温度候选一样枚举一次后缓存。
+        static FAN_CANDIDATES: LazyLock<Vec<FanCandidate>> = LazyLock::new(|| {
+            let Some(connect) = connection() else {
+                return Vec::new();
+            };
+            let Some(count) = key_count(connect) else {
+                return Vec::new();
+            };
+            if count == 0 || count > 100_000 {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            for index in 0..count {
+                let Some(key) = read_index(connect, index) else {
+                    continue;
+                };
+                let name = [
+                    (key >> 24) as u8,
+                    (key >> 16) as u8,
+                    (key >> 8) as u8,
+                    key as u8,
+                ];
+                if name[0] != b'F'
+                    || !name[1].is_ascii_digit()
+                    || name[2] != b'A'
+                    || name[3] != b'c'
+                {
+                    continue;
+                }
+                let Some((data_type, data_size)) = key_info(connect, key) else {
+                    continue;
+                };
+                if !matches!(data_type, TYPE_FLT | TYPE_SP78 | TYPE_UI16) {
+                    continue;
+                }
+                out.push(FanCandidate {
+                    key,
+                    data_type,
+                    data_size,
+                });
+            }
+            out
+        });
+
+        /// 各风扇实际转速（`F<n>Ac`）里的最大值（rpm）。无风扇机型没有该族
+        /// 键，返回 None；停转返回 Some(0.0)。
+        pub fn max_fan_rpm() -> Option<f64> {
+            let connect = connection()?;
+            let mut best: Option<f64> = None;
+            for fan in FAN_CANDIDATES.iter() {
+                let Some(output) = read_bytes(connect, fan.key, fan.data_size) else {
+                    continue;
+                };
+                let Some(value) = decode_rpm(
+                    fan.data_type,
+                    &output[OFF_BYTES..OFF_BYTES + fan.data_size as usize],
+                ) else {
+                    continue;
+                };
+                if value > best.unwrap_or(f64::MIN) {
+                    best = Some(value);
+                }
+            }
+            best
+        }
+
         /// CPU（`gpu == false`）或 GPU（`gpu == true`）温度里的最高读数（°C）。
         pub fn max_temperature(gpu: bool) -> Option<f64> {
             let connect = connection()?;
@@ -561,6 +673,20 @@ mod macos {
         /// /256）、ui8、ui16（大端）。传感器缺失时的 0 与乱码一律按范围
         /// 丢弃，未知类型不解码。
         pub fn decode(data_type: u32, bytes: &[u8]) -> Option<f64> {
+            decode_in_range(data_type, bytes, 5.0..=140.0)
+        }
+
+        /// 风扇转速解码：与温度同一套类型，但允许 0（停转是合法读数），
+        /// 上限 20000 rpm 过滤乱码。
+        pub fn decode_rpm(data_type: u32, bytes: &[u8]) -> Option<f64> {
+            decode_in_range(data_type, bytes, 0.0..=20_000.0)
+        }
+
+        fn decode_in_range(
+            data_type: u32,
+            bytes: &[u8],
+            range: std::ops::RangeInclusive<f64>,
+        ) -> Option<f64> {
             let value = match data_type {
                 TYPE_FLT if bytes.len() >= 4 => {
                     let mut raw = [0u8; 4];
@@ -576,7 +702,7 @@ mod macos {
                 }
                 _ => return None,
             };
-            if value.is_finite() && (5.0..=140.0).contains(&value) {
+            if value.is_finite() && range.contains(&value) {
                 Some(value)
             } else {
                 None
@@ -637,6 +763,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fan_rpm_stays_in_range() {
+        if let Some(value) = macos::smc::max_fan_rpm() {
+            assert!(
+                (0.0..=20_000.0).contains(&value),
+                "fan rpm out of range: {value}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn thermal_state_within_known_levels() {
+        if let Some(value) = macos::thermal_state() {
+            assert!(value <= 3, "thermal state out of range: {value}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn smc_decode_fan_rpm_allows_zero() {
+        use macos::smc::{decode_rpm, fourcc};
+        // 停转是合法读数：0 必须通过（温度解码会把它丢掉）。
+        assert_eq!(decode_rpm(fourcc(b"flt "), &[0, 0, 0, 0]), Some(0.0));
+        let mut rpm_bytes = [0u8; 4];
+        rpm_bytes.copy_from_slice(&1450.0f32.to_le_bytes());
+        assert_eq!(decode_rpm(fourcc(b"flt "), &rpm_bytes), Some(1450.0));
+        // 超上限乱码仍丢弃。
+        let mut huge = [0u8; 4];
+        huge.copy_from_slice(&25_000.0f32.to_le_bytes());
+        assert_eq!(decode_rpm(fourcc(b"flt "), &huge), None);
     }
 
     #[cfg(target_os = "macos")]

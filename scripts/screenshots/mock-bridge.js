@@ -36,6 +36,8 @@
       gpuUsage: 91.2,
       cpuTempC: 74.6,
       gpuTempC: 81.3,
+      fanRpm: 1520,
+      thermalState: 0,
     }),
     logs: () => snapshot.logs ?? [],
     // 顶栏与窗口。

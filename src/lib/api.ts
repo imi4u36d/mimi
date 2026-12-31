@@ -74,6 +74,8 @@ export const api = {
       gpuUsage: number | null;
       cpuTempC: number | null;
       gpuTempC: number | null;
+      fanRpm: number | null;
+      thermalState: number | null;
     }>("system_metrics"),
 
   updateSettings: (settings: Settings) =>
