@@ -5,22 +5,24 @@ import type { ReactNode } from "react";
 
 import { cx, useTheme } from "midou-ui";
 
-import brandDeepseek from "../assets/brand/deepseek.svg";
-import brandFlux from "../assets/brand/flux.svg";
-import brandGemma from "../assets/brand/gemma.svg";
-import brandGlm from "../assets/brand/glm.svg";
-import brandGpt from "../assets/brand/gpt.svg";
-import brandGranite from "../assets/brand/granite.svg";
-import brandKimi from "../assets/brand/kimi.svg";
-import brandKrea from "../assets/brand/krea.svg";
-import brandLiquid from "../assets/brand/liquid.svg";
-import brandLlama from "../assets/brand/llama.svg";
-import brandMimo from "../assets/brand/mimo.svg";
-import brandMinimax from "../assets/brand/minimax.svg";
-import brandMistral from "../assets/brand/mistral.svg";
-import brandNemotron from "../assets/brand/nemotron.svg";
-import brandPhi from "../assets/brand/phi.svg";
-import brandQwen from "../assets/brand/qwen.svg";
+import brandApple from "@lobehub/icons-static-png/light/apple.png";
+import brandDeepseek from "@lobehub/icons-static-png/light/deepseek.png";
+import brandFlux from "@lobehub/icons-static-png/light/flux.png";
+import brandGemma from "@lobehub/icons-static-png/light/gemma.png";
+import brandGlm from "@lobehub/icons-static-png/light/zhipu.png";
+import brandGpt from "@lobehub/icons-static-png/light/openai.png";
+import brandGranite from "@lobehub/icons-static-png/light/ibm.png";
+import brandKimi from "@lobehub/icons-static-png/light/kimi.png";
+import brandKrea from "@lobehub/icons-static-png/light/krea.png";
+import brandLiquid from "@lobehub/icons-static-png/light/liquid.png";
+import brandLlama from "@lobehub/icons-static-png/light/meta.png";
+import brandMimo from "@lobehub/icons-static-png/light/xiaomimimo.png";
+import brandMinimax from "@lobehub/icons-static-png/light/minimax.png";
+import brandMistral from "@lobehub/icons-static-png/light/mistral.png";
+import brandMuse from "@lobehub/icons-static-png/light/muse.png";
+import brandNemotron from "@lobehub/icons-static-png/light/nvidia.png";
+import brandQwen from "@lobehub/icons-static-png/light/qwen.png";
+import brandPhi from "../assets/brand/phi.png";
 import { resolveFamily, type ModelFamilyId } from "../lib/modelFamily";
 
 /// 品牌字形是 alpha 遮罩，用家族色染色；没有品牌图的家族用下面的线性图标。
@@ -37,10 +39,12 @@ const brandArt: Partial<Record<ModelFamilyId, string>> = {
   granite: brandGranite,
   glm: brandGlm,
   kimi: brandKimi,
+  muse: brandMuse,
   flux: brandFlux,
   liquid: brandLiquid,
   minimax: brandMinimax,
   krea: brandKrea,
+  apple: brandApple,
 };
 
 const glyphs: Partial<Record<ModelFamilyId, ReactNode>> = {
@@ -109,8 +113,8 @@ export function FamilyMark({
             width: size * 0.56,
             height: size * 0.56,
             backgroundColor: "currentColor",
-            WebkitMaskImage: `url(${brand})`,
-            maskImage: `url(${brand})`,
+            WebkitMaskImage: `url("${brand}")`,
+            maskImage: `url("${brand}")`,
             WebkitMaskSize: "contain",
             maskSize: "contain",
             WebkitMaskRepeat: "no-repeat",

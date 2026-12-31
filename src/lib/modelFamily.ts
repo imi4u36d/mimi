@@ -19,11 +19,13 @@ export type ModelFamilyId =
   | "granite"
   | "glm"
   | "kimi"
+  | "muse"
   | "flux"
   | "liquid"
   | "minimax"
   | "krea"
   | "inkling"
+  | "apple"
   | "other";
 
 export interface ModelFamily {
@@ -49,11 +51,13 @@ const families: Record<ModelFamilyId, ModelFamily> = {
   granite: { id: "granite", name: "Granite", light: "#6366f1", dark: "#a5b4fc" },
   glm: { id: "glm", name: "GLM", light: "#7c3aed", dark: "#c4b5fd" },
   kimi: { id: "kimi", name: "Kimi", light: "#3730a3", dark: "#8b9cff" },
+  muse: { id: "muse", name: "Muse", light: "#0082fb", dark: "#5fb0ff" },
   flux: { id: "flux", name: "FLUX", light: "#db2777", dark: "#f472b6" },
   liquid: { id: "liquid", name: "Liquid", light: "#0e7490", dark: "#38bdf8" },
   minimax: { id: "minimax", name: "MiniMax", light: "#dc2626", dark: "#f87171" },
   krea: { id: "krea", name: "Krea", light: "#d97706", dark: "#fbbf24" },
   inkling: { id: "inkling", name: "Inkling", light: "#1e3a8a", dark: "#60a5fa" },
+  apple: { id: "apple", name: "Apple", light: "#1d1d1f", dark: "#f5f5f7" },
   other: { id: "other", get name() { return i18n.t("app.familyOther"); }, light: "#64748b", dark: "#94a3b8" },
 };
 
@@ -71,11 +75,13 @@ const detectionOrder: ModelFamilyId[] = [
   "granite",
   "glm",
   "kimi",
+  "muse",
   "flux",
   "liquid",
   "minimax",
   "krea",
   "inkling",
+  "apple",
 ];
 
 const keywords: Record<ModelFamilyId, string[]> = {
@@ -83,7 +89,7 @@ const keywords: Record<ModelFamilyId, string[]> = {
   mimo: ["mimo"],
   deepseek: ["deepseek"],
   llama: ["llama", "meta-llama"],
-  mistral: ["mistral", "mixtral", "devstral"],
+  mistral: ["mistral", "mixtral", "devstral", "nemochonk"],
   gemma: ["gemma"],
   phi: ["microsoft/phi", "phi-"],
   gpt: ["gpt-oss", "openai/gpt", "gpt4", "chatgpt"],
@@ -91,11 +97,13 @@ const keywords: Record<ModelFamilyId, string[]> = {
   granite: ["granite"],
   glm: ["glm", "chatglm"],
   kimi: ["kimi", "moonshot"],
+  muse: ["muse"],
   flux: ["flux"],
   liquid: ["liquidai", "lfm"],
   minimax: ["minimax"],
   krea: ["krea"],
   inkling: ["inkling"],
+  apple: ["flito", "apple/"],
   other: [],
 };
 
