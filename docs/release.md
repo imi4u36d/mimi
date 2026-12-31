@@ -68,7 +68,7 @@ release 正文是 CHANGELOG 版本段的机器切分，所以写的时候遵守�
 ## 致谢        ← 首次贡献者（GitHub New Contributors）；没有就省略
 ## 安装        ← 固定文案：系统要求、dmg 用法、Gatekeeper 说明
 ## 校验        ← 产物 SHA-256 表（自动生成）
-## 完整变更    ← 与上一个 tag 的 compare 链接（自动生成）
+## 完整变更    ← 与上一个正式版 tag（预发布版为上一个 tag）的 compare 链接（自动生成）
 ```
 
 与 v2.1.0 起的线上 release 一致；引擎运行时的最低系统版本不写在这里，它随

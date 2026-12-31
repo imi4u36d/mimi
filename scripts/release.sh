@@ -223,7 +223,14 @@ fi
 
 step "6/6 tag 与 release"
 collect_assets
-PREV="$(git tag --list 'v*' --sort=-v:refname | grep -v "^$TAG$" | head -1 || true)"
+if [[ "$VERSION" == *-* ]]; then
+    # 预发布版：上一个 tag 可以是任意版本。
+    PREV="$(git tag --list 'v*' --sort=-v:refname | grep -v "^$TAG$" | head -1 || true)"
+else
+    # 正式版：对比上一个正式版 tag，让跨预发布版并入的贡献者与变更
+    # 同样进入致谢段与“完整变更”链接。
+    PREV="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^$TAG$" | head -1 || true)"
+fi
 
 git rev-parse --verify "$TAG" >/dev/null 2>&1 || git tag "$TAG"
 THANKS_ARGS=()
