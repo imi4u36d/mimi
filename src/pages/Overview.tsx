@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { FamilyMark } from "../components/FamilyMark";
 import { EngineMark } from "../components/Brand";
 import { OnboardingCard } from "../components/OnboardingCard";
+import { MimiIcon } from "../icons/MimiIcon";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
   BarChart,
@@ -891,16 +892,8 @@ export function OverviewPage() {
             padding="none"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                  style={{
-                    color: "var(--accent)",
-                    background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                  }}
-                >
-                  <Icon name="bolt" size={13} />
-                </span>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Icon name="bolt" size={15} className="shrink-0 text-ink2" />
                 <span className="text-[12.5px] font-medium text-ink2">{t("overview.prefillRate")}</span>
                 <LiveBadge color="var(--accent)" visible={prefill.isLive} />
               </div>
@@ -944,16 +937,8 @@ export function OverviewPage() {
             padding="none"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                  style={{
-                    color: "var(--accent)",
-                    background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                  }}
-                >
-                  <Icon name="pulse" size={13} />
-                </span>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Icon name="pulse" size={15} className="shrink-0 text-ink2" />
                 <span className="text-[12.5px] font-medium text-ink2">{t("overview.decodeRate")}</span>
                 <LiveBadge color="var(--accent)" visible={decode.isLive} />
               </div>
@@ -978,16 +963,8 @@ export function OverviewPage() {
             className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                style={{
-                  color: "var(--accent)",
-                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                }}
-              >
-                <Icon name="book" size={13} />
-              </span>
+            <div className="flex items-center gap-1.5">
+              <Icon name="book" size={15} className="shrink-0 text-ink2" />
               <span className="truncate text-[12.5px] font-medium text-ink2">
                 {t("overview.contextUsage")}
               </span>
@@ -1050,16 +1027,8 @@ export function OverviewPage() {
             className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                style={{
-                  color: "var(--accent)",
-                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                }}
-              >
-                <Icon name="chip" size={13} />
-              </span>
+            <div className="flex items-center gap-1.5">
+              <Icon name="chip" size={15} className="shrink-0 text-ink2" />
               <span className="truncate text-[12.5px] font-medium text-ink2">
                 {t("overview.memoryUsage")}
               </span>
@@ -1131,16 +1100,8 @@ export function OverviewPage() {
             className="flex min-h-0 flex-col px-4 py-3"
             padding="none"
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                style={{
-                  color: "var(--accent)",
-                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                }}
-              >
-                <Icon name="spark" size={13} />
-              </span>
+            <div className="flex items-center gap-1.5">
+              <Icon name="spark" size={15} className="shrink-0 text-ink2" />
               <span className="truncate text-[12.5px] font-medium text-ink2">
                 {t("overview.kvCache")}
               </span>
@@ -1200,30 +1161,8 @@ export function OverviewPage() {
             padding="none"
             onClick={toggleSavingsView}
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-                style={{
-                  color: "var(--accent)",
-                  background: "color-mix(in oklab, var(--accent) 12%, transparent)",
-                }}
-              >
-                {/* 圆内 ¥：midou-ui 图标库无货币图标，按 Phosphor regular 风格内联 */}
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 256 256"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={20}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="128" cy="128" r="96" />
-                  <path d="M92 76l36 52 36-52M128 128v60M96 148h64M96 172h64" />
-                </svg>
-              </span>
+            <div className="flex items-center gap-1.5">
+              <MimiIcon name="yen" size={15} className="shrink-0 text-ink2" />
               <span className="truncate text-[12.5px] font-medium text-ink2">
                 {t("overview.savingsTitle")}
               </span>
@@ -2007,41 +1946,11 @@ function ActiveRequestRow({
 }
 
 function MaximizeIcon() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="block"
-    >
-      <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" />
-    </svg>
-  );
+  return <MimiIcon name="maximize" size={14} className="block" />;
 }
 
 function MinimizeIcon() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="block"
-    >
-      <path d="M2 6h4V2M14 6h-4V2M2 10h4v4M14 10h-4v4" />
-    </svg>
-  );
+  return <MimiIcon name="minimize" size={14} className="block" />;
 }
 
 /// 放大态的单张活跃会话卡片：阶段 / 协议、会话、进度条与速率 / 剩余。

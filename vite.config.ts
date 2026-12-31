@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -40,6 +41,16 @@ function latestMergeModule(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), latestMergeModule()],
+  resolve: {
+    alias: {
+      "@phosphor-icons/react": fileURLToPath(
+        new URL("./src/icons/phosphorBridge.tsx", import.meta.url),
+      ),
+    },
+  },
+  optimizeDeps: {
+    exclude: ["midou-ui", "@phosphor-icons/react"],
+  },
   clearScreen: false,
   server: {
     port: 1420,
