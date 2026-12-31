@@ -97,7 +97,7 @@ export function EnginesPage() {
     : null;
 
   const installed = engines.filter((engine) => engine.installed);
-  const running = engines.filter((engine) => runtimeRunning(engine.runtime));
+  const running = engines.filter((engine) => engine.runtime.state === "ready");
   const modelCount = installed.reduce((count, engine) => count + engine.models.length, 0);
   const totalBytes = installed.reduce(
     (sum, engine) => sum + engine.models.reduce((bytesSum, model) => bytesSum + model.bytes, 0),

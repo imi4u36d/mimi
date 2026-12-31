@@ -226,13 +226,25 @@ export function SettingsPage() {
   if (!settings || !draft || !gateway || !hardware) return null;
   const engines = enginesAll.filter((engine) => engine.installed && isChatEngine(engine));
   const installedEngineCount = enginesAll.filter((engine) => engine.installed).length;
-  const runningEngineCount = enginesAll.filter(
-    (engine) => engine.runtime.state !== "stopped" && engine.runtime.state !== "failed",
+  const readyEngineCount = enginesAll.filter(
+    (engine) => engine.runtime.state === "ready",
+  ).length;
+  const startingEngineCount = enginesAll.filter(
+    (engine) =>
+      engine.runtime.state === "starting" || engine.runtime.state === "loading",
   ).length;
   const failedEngineCount = enginesAll.filter(
     (engine) =>
       engine.runtime.state === "failed" || engine.runtime.state === "unreachable",
   ).length;
+  const enginesDotTone =
+    failedEngineCount > 0
+      ? ("bad" as const)
+      : readyEngineCount > 0
+        ? ("good" as const)
+        : startingEngineCount > 0
+          ? ("warn" as const)
+          : undefined;
   const localModelCount = enginesAll.reduce(
     (sum, engine) => sum + (engine.installed ? engine.models.length : 0),
     0,
@@ -337,16 +349,9 @@ export function SettingsPage() {
                     key: item.id,
                     label: t(item.label),
                     icon: item.icon,
-                    dotTone:
-                      runningEngineCount > 0
-                        ? ("good" as const)
-                        : failedEngineCount > 0
-                          ? ("bad" as const)
-                          : undefined,
+                    dotTone: enginesDotTone,
                     badge:
-                      runningEngineCount === 0 &&
-                      failedEngineCount === 0 &&
-                      installedEngineCount > 0
+                      !enginesDotTone && installedEngineCount > 0
                         ? installedEngineCount
                         : undefined,
                   };
