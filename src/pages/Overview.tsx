@@ -7,10 +7,10 @@ import { useTranslation } from "react-i18next";
 
 import { FamilyMark } from "../components/FamilyMark";
 import { EngineMark } from "../components/Brand";
-import { ActivityBarChart } from "../components/ActivityBarChart";
 import { OnboardingCard } from "../components/OnboardingCard";
 import { isImageModel, isSpeechModel } from "../lib/capabilities";
 import {
+  BarChart,
   Button,
   copyText,
   cx,
@@ -2558,7 +2558,7 @@ function WeeklyActivityCard({
       />
 
       <div className="relative mt-2 flex min-h-[72px] flex-1 flex-col">
-        <ActivityBarChart
+        <BarChart
           labels={chartLabels}
           series={chartSeries}
           stacked={pricesSet}
@@ -2566,13 +2566,28 @@ function WeeklyActivityCard({
           showLegend={false}
           height="auto"
           formatValue={(v) => tokens(v)}
-          stackedTotalLabel={t("overview.totalTokensLabel")}
-          tooltipExtra={
+          totalLabel={t("overview.totalTokensLabel")}
+          showZeroInTooltip
+          showPercent={false}
+          renderTooltipFooter={
             pricesSet
-              ? (index) => ({
-                  label: t("overview.dailySavings"),
-                  value: `¥${dailySavings[index].toFixed(2)}`,
-                })
+              ? ({ index }) => (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="inline-flex items-center gap-1.5 text-ink2">
+                      <span
+                        className="h-2 w-2 rounded-[3px]"
+                        style={{ backgroundColor: "var(--accent)" }}
+                      />
+                      {t("overview.dailySavings")}
+                    </span>
+                    <span
+                      className="num font-mono font-semibold"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      ¥{(dailySavings[index] ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                )
               : undefined
           }
         />
