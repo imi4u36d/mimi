@@ -29,6 +29,8 @@ mod tts;
 mod updater;
 mod videos;
 mod voices;
+#[cfg(target_os = "macos")]
+mod window_zoom;
 mod workspaces;
 
 use std::sync::Arc;
@@ -214,6 +216,8 @@ pub fn run() {
             if let Some(main_window) = app.get_webview_window("main") {
                 enable_high_refresh_rate(&main_window, &state);
             }
+            #[cfg(target_os = "macos")]
+            window_zoom::install();
             let mode = state.settings.read().value.tray_icon.clone();
             if let Err(error) = tray::apply_mode(&state, &mode) {
                 state.log_line("app", "warning", &format!("菜单栏初始化失败：{error}"));
