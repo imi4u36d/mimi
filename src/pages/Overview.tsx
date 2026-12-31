@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
@@ -2220,6 +2220,12 @@ function DoneRequestRow({
 
 /* ——— 系统状态：CPU/GPU 占用与温度 ——— */
 
+/// 系统状态卡内部（卡片 py-3 以内）能完整容纳两档指标的最小高度：
+/// 标题 20.25 + 上间距 10 + 指标区 + 下间距 10 + 接口区 61.5。
+/// 指标瓦片 py-1.5 / gap-1.5 时单行 56，两行含 gap 120。
+const SYSTEM_STATUS_FULL_MIN_HEIGHT = 222;
+const SYSTEM_STATUS_METRICS_MIN_HEIGHT = 158;
+
 type SystemReadings = {
   cpuUsage: number | null;
   gpuUsage: number | null;
@@ -2237,37 +2243,63 @@ function SystemStatusCard({
   claude: string;
 }) {
   const { t } = useTranslation();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+
+  // 按卡片自身高度（而不是视口高度）决定展示几档指标：卡高由下方工作台
+  // 行比例与顶部内容共同决定，同一视口高度在不同宽高比下卡高不同；只查
+  // 视口 max-height 会漏判，指标瓦片溢出覆盖下面的接口列表。
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    setHeight(el.getBoundingClientRect().height);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) setHeight(entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const showMetrics = height >= SYSTEM_STATUS_METRICS_MIN_HEIGHT;
+  const showTemps = height >= SYSTEM_STATUS_FULL_MIN_HEIGHT;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <SectionTitle title={t("overview.systemStatus")} />
-      <div className="[@media(max-height:700px)]:hidden mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
-        <StatusTile
-          icon="cpu"
-          label={t("overview.cpuUsage")}
-          value={metrics?.cpuUsage ?? null}
-          unit="%"
-        />
-        <StatusTile
-          icon="gauge"
-          label={t("overview.gpuUsage")}
-          value={metrics?.gpuUsage ?? null}
-          unit="%"
-        />
-        <StatusTile
-          icon="thermometer"
-          label={t("overview.cpuTemp")}
-          value={metrics?.cpuTempC ?? null}
-          unit="°C"
-          className="[@media(max-height:760px)]:hidden"
-        />
-        <StatusTile
-          icon="thermometer"
-          label={t("overview.gpuTemp")}
-          value={metrics?.gpuTempC ?? null}
-          unit="°C"
-          className="[@media(max-height:760px)]:hidden"
-        />
-      </div>
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <SectionTitle title={t("overview.systemStatus")} className="shrink-0" />
+      {showMetrics ? (
+        <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
+          <StatusTile
+            icon="cpu"
+            label={t("overview.cpuUsage")}
+            value={metrics?.cpuUsage ?? null}
+            unit="%"
+          />
+          <StatusTile
+            icon="gauge"
+            label={t("overview.gpuUsage")}
+            value={metrics?.gpuUsage ?? null}
+            unit="%"
+          />
+          {showTemps ? (
+            <>
+              <StatusTile
+                icon="thermometer"
+                label={t("overview.cpuTemp")}
+                value={metrics?.cpuTempC ?? null}
+                unit="°C"
+              />
+              <StatusTile
+                icon="thermometer"
+                label={t("overview.gpuTemp")}
+                value={metrics?.gpuTempC ?? null}
+                unit="°C"
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <div className="mt-2.5 shrink-0 border-t border-line/70 pt-2">
         <div className="flex flex-col gap-0.5">
           <EndpointRow name="OpenAI" url={base} />
@@ -2283,25 +2315,18 @@ function StatusTile({
   label,
   value,
   unit,
-  className,
 }: {
   icon: IconName;
   label: string;
   value: number | null;
   unit: string;
-  className?: string;
 }) {
   // 与预填充/解码卡同一秒拍平滑：读数走 rAF 插值不再文本跳变；探测失败
   // (null) 直落「—」，单位后缀做淡入淡出，文字色加 transition-colors。
   const animated = useAnimatedNumber(value, 280);
   const display = animated === null ? "—" : `${Math.round(animated)}`;
   return (
-    <div
-      className={cx(
-        "flex min-w-0 flex-col justify-center gap-2 px-3 py-2.5",
-        className,
-      )}
-    >
+    <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3 py-1.5">
       <div className="flex min-w-0 items-center justify-center gap-1.5">
         <Icon name={icon} size={12} className="shrink-0 text-ink3/80" />
         <span className="truncate text-[11px] font-medium text-ink3">{label}</span>
