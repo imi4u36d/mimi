@@ -14,9 +14,9 @@ import {
   GlowFrame,
   Icon,
   Spinner,
-  toast,
   type Tone,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import {
   TrayActionButton,
   TrayActionGrid,

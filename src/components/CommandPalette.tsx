@@ -10,10 +10,10 @@ import {
   copyText,
   Icon,
   Pill,
-  toast,
   type CommandItem,
   type IconName,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import { shortModel } from "../lib/format";
@@ -270,7 +270,6 @@ export function CommandPalette() {
     setModelSquareOpen,
     updateSettings,
     startNewChat,
-    toast,
     t,
   ]);
 

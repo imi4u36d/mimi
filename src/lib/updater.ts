@@ -12,7 +12,7 @@
 import { create } from "zustand";
 import { Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { toast } from "midou-ui";
+import { toast } from "./toast";
 
 import i18n from "../i18n";
 import { api, errorMessage } from "./api";
@@ -190,10 +190,21 @@ function closeHandle() {
 }
 
 /** 启动静默检查：只在发现新版本时提示；失败不打扰，状态落在设置页「关于」。 */
-export async function startupUpdateCheck() {
+export async function startupUpdateCheck(opts?: { onOpenUpdate?: () => void }) {
   await useUpdater.getState().checkForUpdate({ silent: true });
   const { status, version } = useUpdater.getState();
   if (status === "available" && version) {
-    toast.info(i18n.t("settings.updateFoundToast", { version }));
+    if (opts?.onOpenUpdate) {
+      toast({
+        tone: "accent",
+        title: i18n.t("settings.updateFound", { version }),
+        action: {
+          label: i18n.t("settings.goUpdate"),
+          onClick: opts.onOpenUpdate,
+        },
+      });
+    } else {
+      toast.info(i18n.t("settings.updateFoundToast", { version }));
+    }
   }
 }

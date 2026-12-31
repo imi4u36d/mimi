@@ -25,9 +25,9 @@ import {
   CopyButton,
   copyText,
   cx,
-  toast,
   useReducedMotionPreference,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 
 const REMARK_PLUGINS = [remarkGfm];
 

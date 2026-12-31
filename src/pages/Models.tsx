@@ -38,9 +38,9 @@ import {
   cx,
   easings,
   springs,
-  toast,
   usePresence,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { isSpeechModel } from "../lib/capabilities";
 import { bytes, displayModel, eta, relativeTime, shortModel } from "../lib/format";

@@ -6,7 +6,8 @@ import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
 import { AppMark } from "./Brand";
-import { Button, Card, cx, springs, toast } from "midou-ui";
+import { Button, Card, cx, springs } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { isImageModel } from "../lib/capabilities";
 import { displayModel } from "../lib/format";

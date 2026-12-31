@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 
-import { Button, Card, IconButton, toast } from "midou-ui";
+import { Button, Card, IconButton } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { markStarPromptDone, snoozeStarPrompt } from "../lib/starPrompt";
 import { useApp } from "../store";

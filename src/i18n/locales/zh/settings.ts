@@ -137,6 +137,7 @@ export default {
   upToDate: "已是最新版本",
   updateFound: "发现新版本 {{version}}",
   updateFoundToast: "发现新版本 {{version}}，可在 设置 → 关于 中更新",
+  goUpdate: "去更新",
   downloadInstall: "下载并安装",
   downloading: "正在下载…",
   downloadingProgress: "正在下载… {{percent}}%",

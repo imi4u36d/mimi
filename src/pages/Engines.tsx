@@ -22,9 +22,9 @@ import {
   cx,
   easings,
   springs,
-  toast,
   useClickOutside,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { EngineMark } from "../components/Brand";
 import { FamilyMark } from "../components/FamilyMark";
 import { api, errorMessage, on } from "../lib/api";

@@ -3,7 +3,8 @@
 
 import { create } from "zustand";
 
-import { copyText, toast } from "midou-ui";
+import { copyText } from "midou-ui";
+import { toast } from "./lib/toast";
 
 import { api, errorMessage, on, type FullscreenMode } from "./lib/api";
 import { IMAGE_SLOT_SUFFIX, isChatEngine, isImageModel } from "./lib/capabilities";

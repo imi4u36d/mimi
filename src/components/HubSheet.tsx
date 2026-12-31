@@ -19,8 +19,8 @@ import {
   Tag,
   cx,
   springs,
-  toast,
 } from "midou-ui";
+import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
 import { bytes, relativeTime } from "../lib/format";
 import type {
