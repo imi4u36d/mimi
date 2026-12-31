@@ -564,7 +564,6 @@ export function OverviewPage() {
     () => buildSevenDayActivity(live.usage.days, nowMs),
     [live.usage.days, nowMs],
   );
-  const todayUsage = sevenDays[sevenDays.length - 1];
 
   const animatedPrefill = useAnimatedNumber(prefillDisplay, 280);
   const animatedDecode = useAnimatedNumber(decodeDisplay, 280);
@@ -1277,13 +1276,6 @@ export function OverviewPage() {
                   <Icon name="pulse" size={16} className="text-ink3/65" />
                   <span className="text-[12px] text-ink2">
                     {running ? t("overview.noActiveRequests") : t("overview.engineNotRunning")}
-                  </span>
-                  <span className="num text-[10.5px] text-ink3/75">
-                    {t("overview.todaySummary", {
-                      requests: todayUsage?.requests ?? 0,
-                      tokens: tokens(todayUsage?.totalTokens ?? 0),
-                      port: gatewayPort,
-                    })}
                   </span>
                 </motion.div>
               ) : sessionsExpanded ? (

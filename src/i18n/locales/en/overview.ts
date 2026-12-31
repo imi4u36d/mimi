@@ -45,7 +45,6 @@ export default {
   idle: "Idle",
   noActiveRequests: "No active requests — waiting for chats or API calls",
   engineNotRunning: "Engine is not running",
-  todaySummary: "{{requests}} requests today · {{tokens}} tok · 127.0.0.1:{{port}}",
   phasePrefill: "Prefill",
   phaseDecode: "Decode",
   phaseQueued: "Queued",
