@@ -26,6 +26,7 @@ import {
   type SelectGroup,
   SpotlightCard,
   springs,
+  Tooltip,
   useOverlayEscape,
 } from "midou-ui";
 import { toast } from "../lib/toast";
@@ -2214,7 +2215,8 @@ function DoneRequestRow({
 
 /// 系统状态卡内部（卡片 py-3 以内）能完整容纳两档指标的最小高度：
 /// 标题 20.25 + 上间距 10 + 指标区 + 下间距 10 + 接口区 61.5。
-/// 指标瓦片 py-1.5 / gap-1.5 时单行 56，两行含 gap 120。
+/// 指标瓦片 py-1.5 / gap-1.5 时单行 56，两行含 gap 120；三列两行与
+/// 原来的两列两行同高，分档常量不变。
 const SYSTEM_STATUS_FULL_MIN_HEIGHT = 222;
 const SYSTEM_STATUS_METRICS_MIN_HEIGHT = 158;
 
@@ -2223,7 +2225,41 @@ type SystemReadings = {
   gpuUsage: number | null;
   cpuTempC: number | null;
   gpuTempC: number | null;
+  fanRpm: number | null;
+  thermalState: number | null;
 };
+
+/// 热压力四级（`NSProcessInfo.thermalState` 0..3）的名称、含义与配色。
+/// 正常用默认墨色 + good 色点，轻微 warn，严重橙，危急 bad。
+const THERMAL_LEVELS = [
+  {
+    label: "thermalNominal",
+    hint: "thermalNominalHint",
+    valueClass: "text-ink",
+    dotClass: "bg-good",
+  },
+  {
+    label: "thermalFair",
+    hint: "thermalFairHint",
+    valueClass: "text-warn",
+    dotClass: "bg-warn",
+  },
+  {
+    label: "thermalSerious",
+    hint: "thermalSeriousHint",
+    valueClass: "text-[#fb923c]",
+    dotClass: "bg-[#fb923c]",
+  },
+  {
+    label: "thermalCritical",
+    hint: "thermalCriticalHint",
+    valueClass: "text-bad",
+    dotClass: "bg-bad",
+  },
+] as const;
+
+/// 热压力 tips 的最大宽度（px）；英文说明更长时在浮层内折行。
+const THERMAL_TIP_WIDTH = 256;
 
 function SystemStatusCard({
   metrics,
@@ -2261,7 +2297,7 @@ function SystemStatusCard({
     <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-y-auto">
       <SectionTitle title={t("overview.systemStatus")} className="shrink-0" />
       {showMetrics ? (
-        <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-2 gap-2">
+        <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-3 gap-2">
           <StatusTile
             icon="cpu"
             label={t("overview.cpuUsage")}
@@ -2274,8 +2310,15 @@ function SystemStatusCard({
             value={metrics?.gpuUsage ?? null}
             unit="%"
           />
+          <StatusTile
+            icon="fan"
+            label={t("overview.fanSpeed")}
+            value={metrics?.fanRpm ?? null}
+            unit="rpm"
+          />
           {showTemps ? (
             <>
+              <ThermalTile state={metrics?.thermalState ?? null} />
               <StatusTile
                 icon="thermometer"
                 label={t("overview.cpuTemp")}
@@ -2319,11 +2362,11 @@ function StatusTile({
   const display = animated === null ? "—" : `${Math.round(animated)}`;
   return (
     <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3 py-1.5">
-      <div className="flex min-w-0 items-center justify-center gap-1.5">
+      <div className="flex min-w-0 items-center justify-start gap-1.5">
         <Icon name={icon} size={12} className="shrink-0 text-ink3/80" />
         <span className="truncate text-[11px] font-medium text-ink3">{label}</span>
       </div>
-      <div className="flex items-baseline justify-center gap-1">
+      <div className="flex items-baseline justify-start gap-1">
         <span
           className={cx(
             "num text-[20px] leading-none font-semibold tracking-[-0.03em] transition-colors",
@@ -2342,6 +2385,64 @@ function StatusTile({
             </motion.span>
           ) : null}
         </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+function ThermalTile({ state }: { state: number | null }) {
+  const { t } = useTranslation();
+  const level =
+    state !== null && Number.isInteger(state) && state >= 0 && state < THERMAL_LEVELS.length
+      ? THERMAL_LEVELS[state]
+      : null;
+  return (
+    <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3 py-1.5">
+      <div className="flex min-w-0 items-center justify-start gap-1">
+        <Icon name="thermometer" size={12} className="shrink-0 text-ink3/80" />
+        <span className="truncate text-[11px] font-medium text-ink3">
+          {t("overview.thermalState")}
+        </span>
+        <Tooltip
+          side="top"
+          maxWidth={THERMAL_TIP_WIDTH}
+          content={
+            <span className="flex flex-col gap-1.5 py-1.5">
+              {THERMAL_LEVELS.map((item) => (
+                <span
+                  key={item.label}
+                  className="flex items-baseline gap-1.5 text-[11px] leading-[1.35]"
+                >
+                  <span
+                    className={cx("h-1.5 w-1.5 shrink-0 self-center rounded-full", item.dotClass)}
+                  />
+                  <b className="shrink-0 font-semibold whitespace-nowrap text-ink">
+                    {t(`overview.${item.label}`)}
+                  </b>
+                  <span className="text-ink3">{t(`overview.${item.hint}`)}</span>
+                </span>
+              ))}
+            </span>
+          }
+        >
+          <button
+            type="button"
+            aria-label={t("overview.thermalState")}
+            className="flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full text-ink3/70 transition-colors hover:text-ink2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring/65"
+          >
+            <Icon name="info" size={11} />
+          </button>
+        </Tooltip>
+      </div>
+      <div className="flex items-baseline justify-start gap-1">
+        <span
+          className={cx(
+            "num text-[20px] leading-none font-semibold tracking-[-0.03em] transition-colors",
+            level ? level.valueClass : "text-ink3",
+          )}
+        >
+          {level ? t(`overview.${level.label}`) : "—"}
+        </span>
       </div>
     </div>
   );

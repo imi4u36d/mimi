@@ -48,6 +48,7 @@ export const DotsThreeIcon = createBridgeIcon("more", "DotsThreeIcon");
 export const DotsThreeVerticalIcon = createBridgeIcon("dots", "DotsThreeVerticalIcon");
 export const DownloadSimpleIcon = createBridgeIcon("download", "DownloadSimpleIcon");
 export const EyeIcon = createBridgeIcon("eye", "EyeIcon");
+export const FanIcon = createBridgeIcon("fan", "FanIcon");
 export const FileTextIcon = createBridgeIcon("fileText", "FileTextIcon");
 export const FilmStripIcon = createBridgeIcon("film", "FilmStripIcon");
 export const FolderIcon = createBridgeIcon("folder", "FolderIcon");
