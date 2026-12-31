@@ -63,6 +63,10 @@ incrementally.
    `0600` permissions are security boundaries, not optional features.
 9. **Engines are independent process groups.** Start/stop, port reclamation, and the
    launcher pid handoff live in `engine/runtime.rs`; pages never spawn processes.
+10. **UI components and icons come only from midou-ui.** When a component, variant,
+    or icon is missing or insufficient in `midou-ui`, open a PR upstream at
+    `imi4u36d/midou-ui`, release it, and bump the dependency. Do not fork, patch,
+    hand-roll icons, or add another icon library in this repository.
 
 ## Style
 

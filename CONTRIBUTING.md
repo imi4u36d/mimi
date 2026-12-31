@@ -57,6 +57,9 @@ bash scripts/engines/lib-pack-selftest.sh       # pack 脚本自测（无需引�
    权限是安全边界，不是可选功能。
 9. **引擎是独立进程组。** 启停、端口回收、launcher 换 pid 的清理逻辑集中在
    `engine/runtime.rs`，页面不要自己 spawn 进程。
+10. **UI 组件与图标只来自 midou-ui。** 需要的组件、变体或图标在 `midou-ui`
+    中不存在或不够用时，先向上游 `imi4u36d/midou-ui` 提 PR，发版后升级依赖；
+    不要在本仓库 fork、打补丁、自造图标或引入其他图标库。
 
 ## 代码风格
 
