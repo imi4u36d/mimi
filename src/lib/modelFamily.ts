@@ -25,6 +25,7 @@ export type ModelFamilyId =
   | "minimax"
   | "krea"
   | "inkling"
+  | "apple"
   | "other";
 
 export interface ModelFamily {
@@ -56,6 +57,7 @@ const families: Record<ModelFamilyId, ModelFamily> = {
   minimax: { id: "minimax", name: "MiniMax", light: "#dc2626", dark: "#f87171" },
   krea: { id: "krea", name: "Krea", light: "#d97706", dark: "#fbbf24" },
   inkling: { id: "inkling", name: "Inkling", light: "#1e3a8a", dark: "#60a5fa" },
+  apple: { id: "apple", name: "Apple", light: "#1d1d1f", dark: "#f5f5f7" },
   other: { id: "other", get name() { return i18n.t("app.familyOther"); }, light: "#64748b", dark: "#94a3b8" },
 };
 
@@ -79,6 +81,7 @@ const detectionOrder: ModelFamilyId[] = [
   "minimax",
   "krea",
   "inkling",
+  "apple",
 ];
 
 const keywords: Record<ModelFamilyId, string[]> = {
@@ -100,6 +103,7 @@ const keywords: Record<ModelFamilyId, string[]> = {
   minimax: ["minimax"],
   krea: ["krea"],
   inkling: ["inkling"],
+  apple: ["flito", "apple/"],
   other: [],
 };
 

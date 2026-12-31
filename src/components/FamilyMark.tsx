@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { cx, useTheme } from "midou-ui";
 
+import brandApple from "@lobehub/icons-static-png/light/apple.png";
 import brandDeepseek from "@lobehub/icons-static-png/light/deepseek.png";
 import brandFlux from "@lobehub/icons-static-png/light/flux.png";
 import brandGemma from "@lobehub/icons-static-png/light/gemma.png";
@@ -43,6 +44,7 @@ const brandArt: Partial<Record<ModelFamilyId, string>> = {
   liquid: brandLiquid,
   minimax: brandMinimax,
   krea: brandKrea,
+  apple: brandApple,
 };
 
 const glyphs: Partial<Record<ModelFamilyId, ReactNode>> = {
