@@ -346,14 +346,11 @@ export function TrayTrendCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           {icon ? (
-            <span
-              className={cx(
-                "flex shrink-0 items-center justify-center bg-accent-soft text-accent",
-                compact ? "h-[22px] w-[22px] rounded-[6.5px]" : "h-6 w-6 rounded-[7px]",
-              )}
-            >
-              <Icon name={icon} size={compact ? 12.5 : 13.5} />
-            </span>
+            <Icon
+              name={icon}
+              size={compact ? 14 : 15}
+              className="shrink-0 text-ink2"
+            />
           ) : null}
           <span className={cx("truncate font-medium text-ink2", compact ? "text-[11.5px]" : "text-[12px]")}>
             {title}
@@ -518,9 +515,7 @@ export function TrayMetricTile({
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           {icon ? (
-            <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6.5px] bg-accent-soft text-accent">
-              <Icon name={icon} size={12.5} />
-            </span>
+            <Icon name={icon} size={14} className="shrink-0 text-ink2" />
           ) : null}
           <span className="truncate text-[11.5px] font-medium text-ink2">{title}</span>
         </div>

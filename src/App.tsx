@@ -79,6 +79,7 @@ export default function App() {
       mode={appearance ?? "system"}
       accent={toAccentTheme(accentPreset ?? "ember") ?? "ember"}
       reducedMotion={reduceMotion}
+      iconWeight="regular"
     >
       <AccentSync />
       {isPanel ? <PanelPage /> : <MainApp />}

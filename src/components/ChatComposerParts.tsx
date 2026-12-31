@@ -312,7 +312,7 @@ export function ComposerToggle({
         <Icon
           name={icon}
           size={14.5}
-          weight={active ? "duotone" : "regular"}
+          weight={active ? "bold" : "regular"}
           className={cx(
             "shrink-0 transition-colors",
             active ? "text-accent" : "text-ink2 group-hover/toggle:text-ink",
@@ -386,7 +386,7 @@ export function AttachmentChip({
           className="h-7 w-7 shrink-0 rounded-[7px] border border-line object-cover"
         />
       ) : (
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-line bg-surface text-accent">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-line bg-surface text-ink2">
           {loading ? (
             <Spinner size={13} />
           ) : (
