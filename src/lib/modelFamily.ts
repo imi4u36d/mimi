@@ -86,7 +86,7 @@ const keywords: Record<ModelFamilyId, string[]> = {
   mimo: ["mimo"],
   deepseek: ["deepseek"],
   llama: ["llama", "meta-llama"],
-  mistral: ["mistral", "mixtral", "devstral"],
+  mistral: ["mistral", "mixtral", "devstral", "nemochonk"],
   gemma: ["gemma"],
   phi: ["microsoft/phi", "phi-"],
   gpt: ["gpt-oss", "openai/gpt", "gpt4", "chatgpt"],
