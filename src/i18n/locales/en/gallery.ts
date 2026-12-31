@@ -2,6 +2,7 @@
 // Namespace: gallery — English translations of the zh keys.
 export default {
   // Tabs & toolbar
+  pageDetail: "Browse and manage images and videos generated in chat",
   tabImages: "Images",
   tabVideos: "Videos",
   imageCount: "{{count}} images",

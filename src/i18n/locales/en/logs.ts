@@ -12,6 +12,7 @@ export default {
   levelWarning: "Warning ({{count}})",
   levelError: "Error ({{count}})",
   // Toolbar
+  pageDetail: "Inspect real-time output from engines, the gateway, and the app",
   searchPlaceholder: "Search logs…",
   copyDirPath: "Copy log directory path",
   dirCopied: "Log directory copied",

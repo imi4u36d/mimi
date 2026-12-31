@@ -2,8 +2,13 @@
 // Namespace: engines — flat key -> string. zh is the source of truth.
 export default {
   // EnginesPage — toolbar & summary
+  pageDetail: "管理本地推理运行时、版本更新与默认配置",
   installedCount: "已安装",
   runningCount: "个运行中",
+  runningMetricLabel: "运行中",
+  storageUsed: "占用空间",
+  rowModelsMeta: "{{count}} 个模型 · {{bytes}}",
+  rowNoModels: "暂无本地模型",
   localModelCount: "个本地模型",
   updateCount: "{{count}} 个有更新",
   checkUpdates: "检查更新",

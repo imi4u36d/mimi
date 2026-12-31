@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 
 import { AppMark } from "../components/Brand";
 import { PoweredByCard } from "../components/PoweredByCard";
+import { SettingsHeader } from "../components/SettingsHeader";
 import { UpdateCard } from "../components/UpdateCard";
 import { isChatEngine } from "../lib/capabilities";
 import {
@@ -224,6 +225,18 @@ export function SettingsPage() {
 
   if (!settings || !draft || !gateway || !hardware) return null;
   const engines = enginesAll.filter((engine) => engine.installed && isChatEngine(engine));
+  const installedEngineCount = enginesAll.filter((engine) => engine.installed).length;
+  const runningEngineCount = enginesAll.filter(
+    (engine) => engine.runtime.state !== "stopped" && engine.runtime.state !== "failed",
+  ).length;
+  const failedEngineCount = enginesAll.filter(
+    (engine) =>
+      engine.runtime.state === "failed" || engine.runtime.state === "unreachable",
+  ).length;
+  const localModelCount = enginesAll.reduce(
+    (sum, engine) => sum + (engine.installed ? engine.models.length : 0),
+    0,
+  );
   const gatewayBase =
     gateway.baseUrl || `http://127.0.0.1:${settings.gatewayPort}/v1`;
 
@@ -301,29 +314,65 @@ export function SettingsPage() {
     >
       <div
         className={cx(
-          "mx-auto flex w-full items-start",
-          embedded
-            ? "h-full min-h-0 max-w-[1120px] gap-6 px-6 pt-5"
-            : "max-w-[1120px] gap-6 px-6 pb-12 pt-5",
+          "mx-auto flex w-full max-w-[1120px] items-start gap-7 px-6 pt-6",
+          embedded ? "h-full min-h-0" : "pb-12",
         )}
       >
         <div
           className={cx(
-            "w-[196px] shrink-0",
-            embedded ? "sticky top-4 max-h-full" : "sticky top-5",
+            "sticky top-6 w-[188px] shrink-0",
+            embedded && "max-h-full",
           )}
         >
           <SidebarNav
+            variant="transparent"
             value={section}
             onChange={setSection}
             groups={navGroups.map((group) => ({
               key: group.label,
               title: t(group.label),
-              items: group.items.map((item) => ({
-                key: item.id,
-                label: t(item.label),
-                icon: item.icon,
-              })),
+              items: group.items.map((item) => {
+                if (item.id === "engines") {
+                  return {
+                    key: item.id,
+                    label: t(item.label),
+                    icon: item.icon,
+                    dotTone:
+                      runningEngineCount > 0
+                        ? ("good" as const)
+                        : failedEngineCount > 0
+                          ? ("bad" as const)
+                          : undefined,
+                    badge:
+                      runningEngineCount === 0 &&
+                      failedEngineCount === 0 &&
+                      installedEngineCount > 0
+                        ? installedEngineCount
+                        : undefined,
+                  };
+                }
+                if (item.id === "models") {
+                  return {
+                    key: item.id,
+                    label: t(item.label),
+                    icon: item.icon,
+                    badge: localModelCount > 0 ? localModelCount : undefined,
+                  };
+                }
+                if (item.id === "interface") {
+                  return {
+                    key: item.id,
+                    label: t(item.label),
+                    icon: item.icon,
+                    dotTone: gateway.running ? ("good" as const) : ("bad" as const),
+                  };
+                }
+                return {
+                  key: item.id,
+                  label: t(item.label),
+                  icon: item.icon,
+                };
+              }),
             }))}
           />
         </div>
@@ -338,10 +387,14 @@ export function SettingsPage() {
             </SectionFade>
           </div>
         ) : (
-        <SectionFade key={section} className="min-w-0 flex-1">
+        <SectionFade key={section} className="min-w-0 flex-1 px-1">
           {section === "general" ? (
-            <div className="space-y-3.5">
-              <SettingsGroup>
+            <div className="space-y-5">
+              <SettingsHeader
+                title={t("settings.navGeneral")}
+                detail={t("settings.generalDetail")}
+              />
+              <SettingsGroup title={t("settings.groupAppearance")}>
                 <Row
                   title={t("settings.appearance")}
                   detail={t("settings.appearanceDetail")}
@@ -477,9 +530,6 @@ export function SettingsPage() {
                     </span>
                   </div>
                 </div>
-              </SettingsGroup>
-
-              <SettingsGroup>
                 <Row
                   title={t("settings.reduceMotion")}
                   detail={t("settings.reduceMotionDetail")}
@@ -493,6 +543,53 @@ export function SettingsPage() {
                     label={t("settings.reduceMotion")}
                   />
                 </Row>
+              </SettingsGroup>
+
+              <SettingsGroup title={t("settings.groupDesktop")}>
+                <Row
+                  title={t("settings.launchAtLogin")}
+                  detail={t("settings.launchAtLoginDetail")}
+                >
+                  <Switch
+                    checked={settings.launchAtLogin}
+                    onChange={(value) => void toggleLaunch(value)}
+                    label={t("settings.launchAtLogin")}
+                  />
+                </Row>
+                <Row
+                  title={t("settings.trayIcon")}
+                  detail={t("settings.trayIconDetail")}
+                >
+                  <Segmented
+                    value={settings.trayIcon}
+                    onChange={(value) => void toggleTrayIcon(value)}
+                    options={[
+                      { value: "dock", label: t("settings.trayDockOnly") },
+                      { value: "dock+menubar", label: t("settings.trayDockMenubar") },
+                      { value: "menubar", label: t("settings.trayMenubarOnly") },
+                    ]}
+                  />
+                </Row>
+                <Row
+                  title={t("settings.trayContent")}
+                  detail={t("settings.trayContentDetail")}
+                >
+                  <Segmented
+                    value={settings.trayContent}
+                    onChange={(value) => void toggleTrayContent(value)}
+                    options={[
+                      { value: "icon", label: t("settings.trayContentIcon") },
+                      { value: "icon+speed", label: t("settings.trayContentIconSpeed") },
+                      { value: "speed", label: t("settings.trayContentSpeed") },
+                    ]}
+                  />
+                </Row>
+              </SettingsGroup>
+
+              <SettingsGroup
+                title={t("settings.groupPricing")}
+                description={t("settings.groupPricingDetail")}
+              >
                 <Row
                   title={t("settings.inputPrice")}
                   detail={t("settings.inputPriceDetail")}
@@ -580,44 +677,9 @@ export function SettingsPage() {
                     <span className="text-[11px] text-ink3">{t("settings.cacheDiscountSuffix")}</span>
                   </div>
                 </Row>
-                <Row
-                  title={t("settings.launchAtLogin")}
-                  detail={t("settings.launchAtLoginDetail")}
-                >
-                  <Switch
-                    checked={settings.launchAtLogin}
-                    onChange={(value) => void toggleLaunch(value)}
-                    label={t("settings.launchAtLogin")}
-                  />
-                </Row>
-                <Row
-                  title={t("settings.trayIcon")}
-                  detail={t("settings.trayIconDetail")}
-                >
-                  <Segmented
-                    value={settings.trayIcon}
-                    onChange={(value) => void toggleTrayIcon(value)}
-                    options={[
-                      { value: "dock", label: t("settings.trayDockOnly") },
-                      { value: "dock+menubar", label: t("settings.trayDockMenubar") },
-                      { value: "menubar", label: t("settings.trayMenubarOnly") },
-                    ]}
-                  />
-                </Row>
-                <Row
-                  title={t("settings.trayContent")}
-                  detail={t("settings.trayContentDetail")}
-                >
-                  <Segmented
-                    value={settings.trayContent}
-                    onChange={(value) => void toggleTrayContent(value)}
-                    options={[
-                      { value: "icon", label: t("settings.trayContentIcon") },
-                      { value: "icon+speed", label: t("settings.trayContentIconSpeed") },
-                      { value: "speed", label: t("settings.trayContentSpeed") },
-                    ]}
-                  />
-                </Row>
+              </SettingsGroup>
+
+              <SettingsGroup title={t("settings.groupStartup")}>
                 <Row
                   title={t("settings.autoStartEngine")}
                   detail={t("settings.autoStartEngineDetail")}
@@ -658,7 +720,7 @@ export function SettingsPage() {
                 </Row>
               </SettingsGroup>
 
-              <SettingsGroup>
+              <SettingsGroup title={t("settings.groupMaintenance")}>
                 <Row
                   title={t("settings.onboarding")}
                   detail={t("settings.onboardingDetail")}
@@ -688,8 +750,8 @@ export function SettingsPage() {
           ) : null}
 
           {section === "source" ? (
-            <div className="space-y-4">
-              <SectionTitle
+            <div className="space-y-5">
+              <SettingsHeader
                 title={t("settings.modelSource")}
                 detail={t("settings.modelSourceDetail")}
               />
@@ -757,8 +819,8 @@ export function SettingsPage() {
           ) : null}
 
           {section === "interface" ? (
-            <div className="space-y-4">
-              <SectionTitle title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
+            <div className="space-y-5">
+              <SettingsHeader title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
               <Card>
                 <div className="mb-2 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
                   <PulseDot
@@ -817,9 +879,13 @@ export function SettingsPage() {
           ) : null}
 
           {section === "chat" ? (
-            <div className="space-y-4">
-              <SectionTitle title={t("settings.chat")} detail={t("settings.chatDetail")} />
-              <Card>
+            <div className="space-y-5">
+              <SettingsHeader title={t("settings.chat")} detail={t("settings.chatDetail")} />
+              <section>
+                <h3 className="mb-2.5 px-0.5 text-[13px] font-semibold tracking-[-0.01em] text-ink">
+                  {t("settings.groupChatSampling")}
+                </h3>
+                <Card>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label={t("settings.temperature")} hint={t("settings.temperatureHint", { value: draft.temperature.toFixed(2) })}>
                     <Slider
@@ -887,9 +953,14 @@ export function SettingsPage() {
                     />
                   </Field>
                 </div>
-              </Card>
+                </Card>
+              </section>
 
-              <Card className="space-y-4">
+              <section>
+                <h3 className="mb-2.5 px-0.5 text-[13px] font-semibold tracking-[-0.01em] text-ink">
+                  {t("settings.groupChatPrompt")}
+                </h3>
+                <Card className="space-y-4">
                 <div className="flex flex-wrap items-end gap-4">
                   <Field label={t("settings.maxOutput")} hint={t("settings.maxOutputHint")} className="w-[160px]">
                     <Input
@@ -936,10 +1007,11 @@ export function SettingsPage() {
                     onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })}
                   />
                 </Field>
-              </Card>
+                </Card>
+              </section>
 
               {/* 隐藏对话页：顶栏切换器去掉对话项，概览的「去对话」按钮一并隐藏 */}
-              <Card>
+              <SettingsGroup title={t("settings.groupChatDisplay")}>
                 <Row
                   title={t("settings.hideChatPage")}
                   detail={t("settings.hideChatPageDetail")}
@@ -953,57 +1025,59 @@ export function SettingsPage() {
                     label={t("settings.hideChatPage")}
                   />
                 </Row>
-              </Card>
+              </SettingsGroup>
 
-              <Card>
-                <div className="flex justify-end gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        temperature: 1.0,
-                        topP: 0.95,
-                        topK: 20,
-                        minP: 0,
-                        presencePenalty: 0,
-                        repetitionPenalty: 1.0,
-                        maxTokens: 0,
-                        thinkingMode: "on",
-                        reasoningEffort: "medium",
-                      })
-                    }
-                  >
-                    {t("settings.restoreDefaults")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() =>
-                      void save({
-                        temperature: draft.temperature,
-                        topP: draft.topP,
-                        topK: draft.topK,
-                        minP: draft.minP,
-                        presencePenalty: draft.presencePenalty,
-                        repetitionPenalty: draft.repetitionPenalty,
-                        maxTokens: draft.maxTokens,
-                        thinkingMode: draft.thinkingMode,
-                        reasoningEffort: draft.reasoningEffort,
-                        systemPrompt: draft.systemPrompt,
-                      })
-                    }
-                  >
-                    {t("settings.saveChatParams")}
-                  </Button>
-                </div>
-              </Card>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      temperature: 1.0,
+                      topP: 0.95,
+                      topK: 20,
+                      minP: 0,
+                      presencePenalty: 0,
+                      repetitionPenalty: 1.0,
+                      maxTokens: 0,
+                      thinkingMode: "on",
+                      reasoningEffort: "medium",
+                    })
+                  }
+                >
+                  {t("settings.restoreDefaults")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() =>
+                    void save({
+                      temperature: draft.temperature,
+                      topP: draft.topP,
+                      topK: draft.topK,
+                      minP: draft.minP,
+                      presencePenalty: draft.presencePenalty,
+                      repetitionPenalty: draft.repetitionPenalty,
+                      maxTokens: draft.maxTokens,
+                      thinkingMode: draft.thinkingMode,
+                      reasoningEffort: draft.reasoningEffort,
+                      systemPrompt: draft.systemPrompt,
+                    })
+                  }
+                >
+                  {t("settings.saveChatParams")}
+                </Button>
+              </div>
             </div>
           ) : null}
 
           {section === "about" ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              <SettingsHeader
+                title={t("settings.navAbout")}
+                detail={t("settings.aboutDetail")}
+              />
               <Card>
                 <div className="flex items-center gap-4">
                   <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
@@ -1021,7 +1095,7 @@ export function SettingsPage() {
                 </div>
               </Card>
               <UpdateCard />
-              <SettingsGroup>
+              <SettingsGroup title={t("settings.groupEnvironment")}>
                 <Row
                   title={t("settings.supportDir")}
                   detail={<span className="select-text break-all font-mono text-[10px]">{supportDir}</span>}
@@ -1109,15 +1183,6 @@ export function SettingsPage() {
         </p>
       </Modal>
 
-    </div>
-  );
-}
-
-function SectionTitle({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div>
-      <div className="text-[13.5px] font-semibold text-ink">{title}</div>
-      <div className="mt-0.5 text-[11.5px] leading-4 text-ink3">{detail}</div>
     </div>
   );
 }

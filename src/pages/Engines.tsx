@@ -18,7 +18,6 @@ import {
   Popover,
   PulseDot,
   Switch,
-  Toolbar,
   cx,
   easings,
   springs,
@@ -27,6 +26,7 @@ import {
 import { toast } from "../lib/toast";
 import { EngineMark } from "../components/Brand";
 import { FamilyMark } from "../components/FamilyMark";
+import { SettingsHeader } from "../components/SettingsHeader";
 import { api, errorMessage, on } from "../lib/api";
 import { isChatEngine } from "../lib/capabilities";
 import { bytes, displayModel, stateLabel } from "../lib/format";
@@ -267,53 +267,68 @@ export function EnginesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-1 pt-0.5">
-        <Toolbar
-          className="surface-card rounded-card"
-          left={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink3">
-            <span>
-              <span className="num">{installed.length}</span> / {engines.length}{" "}
-              {t("engines.installedCount")}
-            </span>
-            <span className="text-ink3/40">·</span>
-            <span>
-              <span className="num">{running.length}</span> {t("engines.runningCount")}
-            </span>
-            <span className="text-ink3/40">·</span>
-            <span>
-              <span className="num">{modelCount}</span> {t("engines.localModelCount")}
-            </span>
-            <span className="text-ink3/40">·</span>
-            <span className="font-mono">{bytes(totalBytes)}</span>
-            {updateCount > 0 ? (
-              <motion.span
-                key="update-count"
-                initial={{ y: 4 }}
-                animate={{ y: 0 }}
-                transition={springs.snappy}
-                className="inline-flex items-center gap-2"
-              >
-                <span className="text-ink3/40">·</span>
-                <span className="font-medium text-accent">
+      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-1">
+        <SettingsHeader
+          title={t("settings.navEngines")}
+          detail={t("engines.pageDetail")}
+          actions={
+            <>
+              {updateCount > 0 ? (
+                <motion.span
+                  key="update-count"
+                  initial={{ y: 4 }}
+                  animate={{ y: 0 }}
+                  transition={springs.snappy}
+                  className="rounded-full border border-accent-line bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent"
+                >
                   {t("engines.updateCount", { count: updateCount })}
-                </span>
-              </motion.span>
-            ) : null}
-          </span>
-        }
-        right={
-          <Button
-            size="sm"
-            variant="secondary"
-            icon="refresh"
-            loading={checking}
-            onClick={() => void checkAll()}
-          >
-            {t("engines.checkUpdates")}
-          </Button>
-        }
+                </motion.span>
+              ) : null}
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                loading={checking}
+                onClick={() => void checkAll()}
+              >
+                {t("engines.checkUpdates")}
+              </Button>
+            </>
+          }
         />
+
+        <div className="mt-4 grid grid-cols-2 gap-y-2.5 border-y border-line py-2.5 sm:grid-cols-4 sm:divide-x sm:divide-line">
+          <div className="sm:pr-4">
+            <div className="flex items-baseline gap-1 font-semibold leading-tight text-ink">
+              <span className="num text-[15px]">{installed.length}</span>
+              <span className="text-[11.5px] font-medium text-ink3">/ {engines.length}</span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-ink3">{t("engines.installedCount")}</div>
+          </div>
+          <div className="sm:px-4">
+            <div
+              className={cx(
+                "num text-[15px] font-semibold leading-tight",
+                running.length > 0 ? "text-good" : "text-ink",
+              )}
+            >
+              {running.length}
+            </div>
+            <div className="mt-0.5 text-[11px] text-ink3">{t("engines.runningMetricLabel")}</div>
+          </div>
+          <div className="sm:px-4">
+            <div className="num text-[15px] font-semibold leading-tight text-ink">
+              {modelCount}
+            </div>
+            <div className="mt-0.5 text-[11px] text-ink3">{t("engines.localModels")}</div>
+          </div>
+          <div className="sm:pl-4">
+            <div className="font-mono text-[15px] font-semibold leading-tight text-ink">
+              {bytes(totalBytes)}
+            </div>
+            <div className="mt-0.5 text-[11px] text-ink3">{t("engines.storageUsed")}</div>
+          </div>
+        </div>
       </div>
 
       <div className="mx-auto w-full max-w-[1120px] min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-1 pb-10 pt-4">
@@ -513,7 +528,7 @@ function EngineRow({
   onOpenModels: (model?: string | null) => void;
   onSaved: () => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n: activeI18n } = useTranslation();
   const runtime = engine.runtime;
   const running = runtimeRunning(runtime);
   const tone = runtimeTone(runtime.state);
@@ -530,6 +545,33 @@ function EngineRow({
   const statusText = runtime.auxiliary
     ? `${t(engine.id === "nuomi" ? "engines.model3dService" : "engines.imageService")} · ${tone.label}`
     : tone.label;
+  const statusPillTone =
+    runtime.state === "ready"
+      ? "border-[color-mix(in_oklab,var(--good)_30%,transparent)] bg-[color-mix(in_oklab,var(--good)_10%,transparent)] text-good"
+      : runtime.state === "starting" || runtime.state === "loading"
+        ? "border-[color-mix(in_oklab,var(--warn)_30%,transparent)] bg-[color-mix(in_oklab,var(--warn)_11%,transparent)] text-warn"
+        : runtime.state === "unreachable" || runtime.state === "failed"
+          ? "border-[color-mix(in_oklab,var(--bad)_28%,transparent)] bg-[color-mix(in_oklab,var(--bad)_9%,transparent)] text-bad"
+          : "border-line bg-well/70 text-ink3 dark:bg-white/[0.04]";
+  const summaryText = useMemo(() => {
+    const isZh = activeI18n.language.startsWith("zh");
+    if (isZh && engine.summary.trim()) {
+      return engine.summary.replace(/[。.]\s*$/, "");
+    }
+    const labels: string[] = [];
+    for (const cap of engine.capabilities) {
+      const key = CAPABILITY_LABEL_KEYS[cap];
+      if (!key) continue;
+      const label = t(key);
+      if (!labels.includes(label)) labels.push(label);
+    }
+    if (labels.length > 0) return labels.join(" · ");
+    return engine.summary.replace(/[。.]\s*$/, "");
+  }, [activeI18n.language, engine.capabilities, engine.summary, t]);
+  const engineBytes = useMemo(
+    () => engine.models.reduce((sum, model) => sum + model.bytes, 0),
+    [engine.models],
+  );
   const menuAction = (action: () => void) => () => {
     onToggleMenu();
     action();
@@ -537,11 +579,11 @@ function EngineRow({
 
   return (
     <article className={cx("relative border-b border-line last:border-b-0", menuOpen && "z-20")}>
-      <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:gap-4">
-        <EngineMark engine={engine.id} accent={engine.accent} size={38} />
+      <div className="-mx-3 my-1 flex flex-col gap-3 rounded-[10px] px-3 py-3 transition-colors hover:bg-well/45 sm:flex-row sm:items-center sm:gap-4 dark:hover:bg-white/[0.025]">
+        <EngineMark engine={engine.id} accent={engine.accent} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">
+            <h3 className="text-[14.5px] font-semibold tracking-[-0.012em] text-ink">
               {engine.name}
             </h3>
             <span className="font-mono text-[11px] text-ink3">
@@ -567,7 +609,10 @@ function EngineRow({
                 initial={{ y: 4 }}
                 animate={{ y: 0 }}
                 transition={springs.snappy}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink2"
+                className={cx(
+                  "inline-flex h-[20px] items-center gap-1.5 rounded-full border px-2 text-[10.5px] font-medium",
+                  statusPillTone,
+                )}
               >
                 {running ? (
                   <PulseDot
@@ -605,6 +650,24 @@ function EngineRow({
               </motion.button>
             ) : null}
           </div>
+          {summaryText || engine.installed ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink3">
+              {summaryText ? <span className="truncate">{summaryText}</span> : null}
+              {summaryText && engine.installed ? <span className="text-ink3/40">·</span> : null}
+              {engine.installed ? (
+                engine.models.length > 0 ? (
+                  <span className="font-medium text-ink2">
+                    {t("engines.rowModelsMeta", {
+                      count: engine.models.length,
+                      bytes: bytes(engineBytes),
+                    })}
+                  </span>
+                ) : (
+                  <span>{t("engines.rowNoModels")}</span>
+                )
+              ) : null}
+            </div>
+          ) : null}
           {runtime.error && (runtime.state === "failed" || runtime.state === "unreachable") ? (
             <motion.div
               key="runtime-error"

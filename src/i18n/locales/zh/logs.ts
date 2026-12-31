@@ -12,6 +12,7 @@ export default {
   levelWarning: "警告 ({{count}})",
   levelError: "错误 ({{count}})",
   // Toolbar
+  pageDetail: "实时查看引擎、网关与应用的运行输出",
   searchPlaceholder: "搜索日志…",
   copyDirPath: "复制日志目录路径",
   dirCopied: "日志目录已复制",

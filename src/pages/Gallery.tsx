@@ -13,12 +13,12 @@ import {
   IconButton,
   Modal,
   Segmented,
-  Toolbar,
   cx,
   springs,
 } from "midou-ui";
 import { toast } from "../lib/toast";
 import { LocalImage } from "../components/LocalImage";
+import { SettingsHeader } from "../components/SettingsHeader";
 import { api, errorMessage } from "../lib/api";
 import { shortModel } from "../lib/format";
 import { useApp } from "../store";
@@ -176,10 +176,12 @@ export function GalleryPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-1 pt-0.5">
-        <Toolbar
-          className="surface-card rounded-card"
-          left={
+      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-1">
+        <SettingsHeader
+          title={t("settings.navGallery")}
+          detail={t("gallery.pageDetail")}
+        />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <Segmented
             size="sm"
             value={tab}
@@ -189,8 +191,6 @@ export function GalleryPage() {
               { value: "video", label: t("gallery.tabVideos") },
             ]}
           />
-        }
-        right={
           <AnimatePresence mode="wait" initial={false}>
             {manage ? (
               <motion.div
@@ -266,8 +266,7 @@ export function GalleryPage() {
               </motion.div>
             )}
           </AnimatePresence>
-        }
-        />
+        </div>
       </div>
 
       <div

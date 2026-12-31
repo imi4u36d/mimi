@@ -2,8 +2,13 @@
 // Namespace: engines — English translations of the zh keys.
 export default {
   // EnginesPage — toolbar & summary
+  pageDetail: "Manage local inference runtimes, updates, and defaults",
   installedCount: "installed",
   runningCount: "running",
+  runningMetricLabel: "Running",
+  storageUsed: "Disk used",
+  rowModelsMeta: "{{count}} models · {{bytes}}",
+  rowNoModels: "No local models",
   localModelCount: "local models",
   updateCount: "{{count}} with updates",
   checkUpdates: "Check updates",
