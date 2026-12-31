@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 /// MIMI 定制精工几何线性图标集（20×20 光学网格，安全区 2.5..17.5）。
 /// 覆盖 midou-ui 全套 76 枚 Phosphor 图标与 3 枚应用专属图标（yen / maximize / minimize）。
+/// 历史遗留，不再扩充：新增图标按「UI 组件与图标走上游 midou-ui」铁律走 midou-ui。
 export type MimiIconName =
   // Core Nav & Sections
   | "overview"

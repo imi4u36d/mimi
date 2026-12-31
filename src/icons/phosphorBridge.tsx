@@ -2,9 +2,14 @@
 // Copyright (c) 2026 wangzhuo
 
 // 将 midou-ui 内部的 @phosphor-icons/react 外部导入桥接到 MIMI 自研精工几何线性图标。
-// 注意：本文件绝对不能从 "@phosphor-icons/react" 导入任何内容（会被 Vite alias 循环解析）。
+// 仅保留历史遗留字形覆盖：未覆盖的图标（含 midou-ui 后续新增的）经下方 export * 直接
+// 取自上游 @phosphor-icons/react 本体，不在本文件扩充；新增图标走上游 midou-ui。
+// 注意：不能从 "@phosphor-icons/react" 裸包名导入（会被 Vite alias 循环解析），
+// 只能走子路径 "@phosphor-icons/react/ssr"（vite.config 的 alias 只匹配裸包名）。
 
 import type { ComponentType } from "react";
+
+export * from "@phosphor-icons/react/ssr";
 
 import type { MimiIconName } from "./MimiGlyphs";
 import { MimiIcon, type MimiIconProps } from "./MimiIcon";
