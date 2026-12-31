@@ -42,11 +42,15 @@ function latestMergeModule(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), latestMergeModule()],
   resolve: {
-    alias: {
-      "@phosphor-icons/react": fileURLToPath(
-        new URL("./src/icons/phosphorBridge.tsx", import.meta.url),
-      ),
-    },
+    // 只匹配裸包名：子路径 "@phosphor-icons/react/ssr" 留给桥接文件回落到上游图标本体。
+    alias: [
+      {
+        find: /^@phosphor-icons\/react$/,
+        replacement: fileURLToPath(
+          new URL("./src/icons/phosphorBridge.tsx", import.meta.url),
+        ),
+      },
+    ],
   },
   optimizeDeps: {
     exclude: ["midou-ui", "@phosphor-icons/react"],

@@ -4,7 +4,8 @@
 import type { ReactNode } from "react";
 
 /// MIMI 定制精工几何线性图标集（20×20 光学网格，安全区 2.5..17.5）。
-/// 覆盖 midou-ui 全套 77 枚 Phosphor 图标与 3 枚应用专属图标（yen / maximize / minimize）。
+/// 覆盖 midou-ui 全套 76 枚 Phosphor 图标与 3 枚应用专属图标（yen / maximize / minimize）。
+/// 历史遗留，不再扩充：新增图标按「UI 组件与图标走上游 midou-ui」铁律走 midou-ui。
 export type MimiIconName =
   // Core Nav & Sections
   | "overview"
@@ -25,7 +26,6 @@ export type MimiIconName =
   | "cpu"
   | "gauge"
   | "thermometer"
-  | "fan"
   | "brain"
   | "database"
   | "layers"
@@ -187,24 +187,6 @@ export const MIMI_GLYPHS: Record<MimiIconName, ReactNode> = {
       <path d="M12 11.2V4.75a2 2 0 1 0-4 0v6.45a3.5 3.5 0 1 0 4 0Z" />
       <path d="M10 8.5v4.9" />
       <circle cx="10" cy="14.1" r="1.05" fill="currentColor" stroke="none" />
-    </>
-  ),
-  fan: (
-    <>
-      <circle cx="10" cy="10" r="1.35" />
-      <path d="M10 8.7c1.7 -1.5 2.3 -4.4 1.3 -5.9c-2.1 0.7 -2.6 3.8 -1.3 5.9Z" />
-      <path
-        d="M10 8.7c1.7 -1.5 2.3 -4.4 1.3 -5.9c-2.1 0.7 -2.6 3.8 -1.3 5.9Z"
-        transform="rotate(90 10 10)"
-      />
-      <path
-        d="M10 8.7c1.7 -1.5 2.3 -4.4 1.3 -5.9c-2.1 0.7 -2.6 3.8 -1.3 5.9Z"
-        transform="rotate(180 10 10)"
-      />
-      <path
-        d="M10 8.7c1.7 -1.5 2.3 -4.4 1.3 -5.9c-2.1 0.7 -2.6 3.8 -1.3 5.9Z"
-        transform="rotate(270 10 10)"
-      />
     </>
   ),
   brain: (
