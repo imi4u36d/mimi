@@ -18,6 +18,7 @@ import brandLlama from "@lobehub/icons-static-png/light/meta.png";
 import brandMimo from "@lobehub/icons-static-png/light/xiaomimimo.png";
 import brandMinimax from "@lobehub/icons-static-png/light/minimax.png";
 import brandMistral from "@lobehub/icons-static-png/light/mistral.png";
+import brandMuse from "@lobehub/icons-static-png/light/muse.png";
 import brandNemotron from "@lobehub/icons-static-png/light/nvidia.png";
 import brandQwen from "@lobehub/icons-static-png/light/qwen.png";
 import brandPhi from "../assets/brand/phi.png";
@@ -37,6 +38,7 @@ const brandArt: Partial<Record<ModelFamilyId, string>> = {
   granite: brandGranite,
   glm: brandGlm,
   kimi: brandKimi,
+  muse: brandMuse,
   flux: brandFlux,
   liquid: brandLiquid,
   minimax: brandMinimax,

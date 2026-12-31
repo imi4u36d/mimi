@@ -19,6 +19,7 @@ export type ModelFamilyId =
   | "granite"
   | "glm"
   | "kimi"
+  | "muse"
   | "flux"
   | "liquid"
   | "minimax"
@@ -49,6 +50,7 @@ const families: Record<ModelFamilyId, ModelFamily> = {
   granite: { id: "granite", name: "Granite", light: "#6366f1", dark: "#a5b4fc" },
   glm: { id: "glm", name: "GLM", light: "#7c3aed", dark: "#c4b5fd" },
   kimi: { id: "kimi", name: "Kimi", light: "#3730a3", dark: "#8b9cff" },
+  muse: { id: "muse", name: "Muse", light: "#0082fb", dark: "#5fb0ff" },
   flux: { id: "flux", name: "FLUX", light: "#db2777", dark: "#f472b6" },
   liquid: { id: "liquid", name: "Liquid", light: "#0e7490", dark: "#38bdf8" },
   minimax: { id: "minimax", name: "MiniMax", light: "#dc2626", dark: "#f87171" },
@@ -71,6 +73,7 @@ const detectionOrder: ModelFamilyId[] = [
   "granite",
   "glm",
   "kimi",
+  "muse",
   "flux",
   "liquid",
   "minimax",
@@ -91,6 +94,7 @@ const keywords: Record<ModelFamilyId, string[]> = {
   granite: ["granite"],
   glm: ["glm", "chatglm"],
   kimi: ["kimi", "moonshot"],
+  muse: ["muse"],
   flux: ["flux"],
   liquid: ["liquidai", "lfm"],
   minimax: ["minimax"],
