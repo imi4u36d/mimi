@@ -83,7 +83,9 @@ function runtimeStatusTone(
 
 function hidePanel() {
   try {
-    void getCurrentWindow().hide().catch(() => undefined);
+    // 关闭而非隐藏：隐藏的浮窗仍会保留一份 WebContent 进程，关闭后由托盘
+    // 下次展开时按需重建。close 会经过 Rust 拦截并恢复窗口类后销毁。
+    void getCurrentWindow().close().catch(() => undefined);
   } catch {
     // 非 Tauri 环境（纯浏览器预览）没有窗口可隐藏。
   }

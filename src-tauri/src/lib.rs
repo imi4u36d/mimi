@@ -207,11 +207,6 @@ pub fn run() {
                 tray::apply_title_font(&tray);
                 *state.tray.lock() = Some(tray);
             }
-            // 把托盘面板配置为非激活 NSPanel 并置顶到弹出层、加入所有空间，
-            // 否则在别的应用全屏时点击托盘图标会被全屏窗口遮挡。
-            if let Some(panel) = app.get_webview_window("panel") {
-                tray::configure_panel(&panel);
-            }
             // 解锁主窗口 WKWebView 120Hz ProMotion 渲染帧率，配合前端流式平滑器。
             if let Some(main_window) = app.get_webview_window("main") {
                 enable_high_refresh_rate(&main_window, &state);
@@ -222,7 +217,6 @@ pub fn run() {
             if let Err(error) = tray::apply_mode(&state, &mode) {
                 state.log_line("app", "warning", &format!("菜单栏初始化失败：{error}"));
             }
-
             let auto = state.engine_launch_candidates();
             if !auto.is_empty() {
                 let state = state.clone();
@@ -348,11 +342,21 @@ pub fn run() {
                     let _ = window.hide();
                 }
             } else if window.label() == "panel" {
-                // 面板失焦即收起，点其他位置不再延迟。唯一例外是点菜单栏
-                // 图标本身：托盘按下事件先于失焦事件到达，由托盘松手时的
-                // toggle 收起面板，避免先隐藏再被当成“未显示”而重新打开。
-                if let tauri::WindowEvent::Focused(false) = event {
-                    tray::hide_panel_on_focus_loss(window.app_handle());
+                match event {
+                    // JS 的 close()（Esc 键）统一走 Rust 的销毁入口：面板窗口
+                    // 换过 NSPanel 子类，直接由 Tauri 关闭会在释放时触发 AppKit
+                    // 异常。收起即销毁，对应的 WebContent 进程随之退出。
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        tray::dismiss_panel(window.app_handle());
+                    }
+                    // 面板失焦即收起，点其他位置不再延迟。唯一例外是点菜单栏
+                    // 图标本身：托盘按下事件先于失焦事件到达，由托盘松手时的
+                    // toggle 收起面板，避免先隐藏再被当成“未显示”而重新打开。
+                    tauri::WindowEvent::Focused(false) => {
+                        tray::hide_panel_on_focus_loss(window.app_handle());
+                    }
+                    _ => {}
                 }
             }
         })

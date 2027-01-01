@@ -2,6 +2,7 @@
 // Copyright (c) 2026 wangzhuo
 
 import { useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { RateSample } from "./types";
 import { dateKey } from "./format";
@@ -286,6 +287,41 @@ export function useDocumentVisible(): boolean {
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
   return visible;
+}
+
+/// True while this window holds keyboard focus (or the page has focus in a
+/// plain browser). macOS keeps `document.hidden` false for a visible window
+/// that sits behind another app, so visibility alone cannot tell that nobody
+/// is looking. Repainting even one number every second keeps WebKit's GPU
+/// layer pool resident (~190 MB on this machine); callers use this to go
+/// quiet while another app is frontmost.
+export function useWindowFocused(): boolean {
+  const [focused, setFocused] = useState(
+    () => typeof document !== "undefined" && document.hasFocus(),
+  );
+  useEffect(() => {
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    let unlisten: Promise<() => void> | null = null;
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      const appWindow = getCurrentWindow();
+      // The webview may already be focused when this mounts (no focus event
+      // follows); seed from the native window instead of the DOM default.
+      void appWindow
+        .isFocused()
+        .then((focusedNow) => setFocused(focusedNow))
+        .catch(() => undefined);
+      unlisten = appWindow.onFocusChanged(({ payload }) => setFocused(payload));
+    }
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      void unlisten?.then((off) => off()).catch(() => undefined);
+    };
+  }, []);
+  return focused;
 }
 
 /**
