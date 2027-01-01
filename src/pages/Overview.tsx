@@ -52,6 +52,7 @@ import {
   useDocumentVisible,
   useNowTick,
   useStabilizedLiveRate,
+  useWindowFocused,
   type DayActivityPoint,
 } from "../lib/overviewMetrics";
 import type {
@@ -69,6 +70,10 @@ type RequestFilter = "all" | "chat" | "api";
 // 概览的实时轮询统一为一秒一拍：解码读数由 store 的共享管线驱动，
 // 米器采样跟同一节奏。
 const METRICS_POLL_MS = 1000;
+// 空闲（无进行中的请求/流式输出）且窗口获得焦点时放慢到 5 秒：macOS 上
+// 可见但被别的应用挡住的窗口 `document.hidden` 仍为 false，每秒重绘会让
+// WebKit 的 GPU 图层池长期驻留约 190 MB；聚焦时也降频，失焦空闲时停拍。
+const IDLE_POLL_MS = 5000;
 
 // 已节省卡的视图偏好（total/today），与 updater.ts 的渠道选择同模式。
 const SAVINGS_VIEW_STORAGE_KEY = "mimi.overview.savingsView";
@@ -96,6 +101,8 @@ export function OverviewPage() {
   const decodeLive = useApp((state) => state.liveDecodeRate);
   // 窗口在后台时不轮询：米器、系统内存与图表秒针都等回到前台再走。
   const visible = useDocumentVisible();
+  const windowFocused = useWindowFocused();
+  const streamingCount = useApp((state) => Object.keys(state.streaming).length);
   const setPage = useApp((state) => state.setPage);
   const openSettingsSection = useApp((state) => state.openSettingsSection);
   const switchModel = useApp((state) => state.switchModel);
@@ -213,81 +220,53 @@ export function OverviewPage() {
     void switchModel(entry.engine.id, entry.model.id);
   };
 
-  useEffect(() => {
-    let alive = true;
-    const tick = async () => {
-      try {
-        const next = await api.metrics();
-        if (alive) {
-          setMetrics(next);
-          setMetricsAtMs(Date.now());
-        }
-      } catch {
-        // First paint can race the meter; next tick recovers.
-      }
-    };
-    void tick();
-    if (!visible) {
-      return () => {
-        alive = false;
-      };
-    }
-    const timer = window.setInterval(tick, METRICS_POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [visible]);
+  // 有请求/引擎在动：米器、系统读数与秒针都按 1 秒走，即使窗口被别的
+  // 应用挡住（用户可能在另一块屏上看进度）。全部空闲时，失焦暂停轮询、
+  // 聚焦降到 IDLE_POLL_MS，避免每秒重绘把 WebKit GPU 图层池钉在高水位。
+  const inFlight =
+    streamingCount > 0 ||
+    engines.some(
+      (row) =>
+        row.runtime.state === "starting" ||
+        row.runtime.state === "loading" ||
+        (row.runtime.activeRequests ?? 0) > 0 ||
+        (row.runtime.waitingRequests ?? 0) > 0,
+    ) ||
+    (metrics?.active.length ?? snapshotMetrics?.active.length ?? 0) > 0;
+  const pollMs = !visible
+    ? 0
+    : inFlight
+      ? METRICS_POLL_MS
+      : windowFocused
+        ? IDLE_POLL_MS
+        : 0;
 
-  // 系统内存占用：内存卡的主数字是整机实际占用 / 总内存，与引擎生命周期
-  // 无关，跟米器同一秒一拍独立轮询。
+  // 米器、系统内存与系统状态同一拍取回并一次提交，一轮只触发一次渲染；
+  // 任一通道失败保留上一份读数（首拍可能抢在米器之前，下一拍恢复）。
   useEffect(() => {
+    if (pollMs === 0) return;
     let alive = true;
     const tick = async () => {
-      try {
-        const next = await api.systemMemory();
-        if (alive) setSystemMemory(next);
-      } catch {
-        // 瞬时探测失败无害；保留上一份读数。
+      const [metricsResult, memoryResult, systemResult] = await Promise.allSettled([
+        api.metrics(),
+        api.systemMemory(),
+        api.systemMetrics(),
+      ]);
+      if (!alive) return;
+      if (metricsResult.status === "fulfilled") {
+        setMetrics(metricsResult.value);
+        setMetricsAtMs(Date.now());
       }
+      if (memoryResult.status === "fulfilled") setSystemMemory(memoryResult.value);
+      if (systemResult.status === "fulfilled") setSystemMetrics(systemResult.value);
     };
     void tick();
-    if (!visible) {
-      return () => {
-        alive = false;
-      };
-    }
-    const timer = window.setInterval(tick, METRICS_POLL_MS);
+    const timer = window.setInterval(() => void tick(), pollMs);
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [visible]);
-
-  // 系统状态：CPU/GPU 占用与温度，与米器同一秒一拍；任一通道探测失败
-  // 保留上一份读数，读不到的瓦片显示「—」。
-  useEffect(() => {
-    let alive = true;
-    const tick = async () => {
-      try {
-        const next = await api.systemMetrics();
-        if (alive) setSystemMetrics(next);
-      } catch {
-        // 瞬时探测失败无害；保留上一份读数。
-      }
-    };
-    void tick();
-    if (!visible) {
-      return () => {
-        alive = false;
-      };
-    }
-    const timer = window.setInterval(tick, METRICS_POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [visible]);
+  }, [pollMs]);
 
   const live: MetricsSnapshot = metrics ??
     snapshotMetrics ?? {
@@ -405,7 +384,7 @@ export function OverviewPage() {
 
   const prefillLive = useStabilizedLiveRate(rawPrefillLive, busy, resetKey, 1200);
 
-  const nowMs = useNowTick(visible, live.active.length > 0 ? 500 : 1000);
+  const nowMs = useNowTick(pollMs > 0, inFlight ? 500 : IDLE_POLL_MS);
 
   const earliestCreatedAt = useMemo(() => {
     let earliest: number | null = null;
@@ -588,7 +567,7 @@ export function OverviewPage() {
   const quant = selectedRow?.quantization ?? modelQuant(model);
   const modelSize =
     selectedRow && selectedRow.bytes > 0 ? bytes(selectedRow.bytes) : null;
-  const runUptime = running ? uptime(runtime?.startedAt) : "";
+  const runUptime = running ? uptime(runtime?.startedAt, nowMs) : "";
   const chipLabel = runtime?.chip || hardware.chip;
   const metaItems = [
     quant ? { text: quant, liveDot: false } : null,

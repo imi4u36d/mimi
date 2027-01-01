@@ -5,7 +5,7 @@
 //! title carries the active engine's speed when the content setting asks for
 //! it, and clicking it toggles the overview panel beneath the status item.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -49,10 +49,11 @@ use crate::state::AppState;
 /// content setting can put the same picture back after `"speed"` removed it.
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128.png");
 
-/// The panel window's logical width, used to center it under the status item.
-/// Keep in step with the panel window's `width` in `tauri.conf.json`.
+/// The panel window's logical width, used to center it under the status item
+/// and for the on-demand window builder.
 const PANEL_WIDTH: f64 = 420.0;
-/// The panel window's logical height, used to clamp it into the work area.
+/// The panel window's logical height, used to clamp it into the work area and
+/// for the on-demand window builder.
 const PANEL_HEIGHT: f64 = 560.0;
 /// Gap between the status item and the panel's top edge.
 const PANEL_TOP_GAP: f64 = 4.0;
@@ -61,6 +62,13 @@ const PANEL_TOP_GAP: f64 = 4.0;
 /// press event and cleared by the release event that toggles the panel. The
 /// focus-loss dismissal checks it so it leaves that toggle alone.
 static TRAY_LEFT_PRESSED: AtomicBool = AtomicBool::new(false);
+
+/// The class the panel window had before `configure_panel` swapped it to
+/// `MimiTrayPanel`. Restored before the window is released: the instance was
+/// allocated for that class, and freeing it under the substitute class trips
+/// AppKit's dealloc checks.
+#[cfg(target_os = "macos")]
+static PANEL_BASE_CLASS: AtomicUsize = AtomicUsize::new(0);
 
 /// What the status item currently shows. The engine poller refreshes once a
 /// second; this cache keeps a no-change refresh from dispatching to the main
@@ -257,6 +265,12 @@ pub fn configure_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
             && NSPanel::class().instance_size() == NSWindow::class().instance_size()
             && panel_cls.instance_size() <= current_cls.instance_size()
         {
+            let _ = PANEL_BASE_CLASS.compare_exchange(
+                0,
+                current_cls as *const objc2::runtime::AnyClass as usize,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            );
             unsafe {
                 objc2::ffi::object_setClass(raw.cast(), panel_cls);
             }
@@ -323,18 +337,99 @@ fn show_panel_macos<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
     window.makeKeyAndOrderFront(None);
 }
 
-/// Whether a panel that lost focus should hide now: visible and unfocused,
+/// Whether a panel that lost focus should close now: visible and unfocused,
 /// and not yielding to a left press on the status item. During that press the
-/// release's tray toggle owns the hide; hiding here first would make the
+/// release's tray toggle owns the close; closing here first would make the
 /// toggle read the panel as hidden and reopen it, flickering.
 fn hides_on_focus_loss(panel_visible: bool, panel_focused: bool, tray_left_pressed: bool) -> bool {
     panel_visible && !panel_focused && !tray_left_pressed
 }
 
+/// Build the panel window on demand. The panel used to be declared in
+/// `tauri.conf.json` with `visible: false`, which kept a second WebView and its
+/// WebContent process alive for the whole session even if the tray panel was
+/// never opened.
+fn create_panel<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<tauri::WebviewWindow<R>> {
+    let panel =
+        tauri::WebviewWindowBuilder::new(app, "panel", tauri::WebviewUrl::App("index.html".into()))
+            .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .accept_first_mouse(true)
+            .visible(false)
+            .build()
+            .ok()?;
+    // Swap to the non-activating NSPanel before it is ever shown, so fullscreen
+    // spaces treat it like a popup instead of activating MIMI.
+    configure_panel(&panel);
+    Some(panel)
+}
+
+fn show_panel<R: tauri::Runtime>(tray: &tauri::tray::TrayIcon<R>, panel: &tauri::WebviewWindow<R>) {
+    // Re-assert the NSPanel class, level, and space behavior right before
+    // showing so the panel stays above any fullscreen space.
+    configure_panel(panel);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = position_panel_macos(tray, panel);
+        show_panel_macos(panel);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = panel.show();
+        let _ = panel.set_focus();
+    }
+}
+
+/// Destroy the panel window through `destroy_panel`. Used by the close-request
+/// interception so JS `close()` cannot free the window under the substituted
+/// NSPanel class.
+pub fn dismiss_panel<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(panel) = app.get_webview_window("panel") {
+        destroy_panel(&panel);
+    }
+}
+
+/// Restore the panel window to its allocating class and destroy it, releasing
+/// the JS window and its WebContent process. Callers must not use Tauri's
+/// generic `close`/`destroy` on the panel without going through here: freeing
+/// the instance under the substituted `MimiTrayPanel` class raises an AppKit
+/// exception that aborts the process.
+fn destroy_panel<R: tauri::Runtime>(panel: &tauri::WebviewWindow<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::runtime::AnyObject;
+        use objc2::ClassType;
+        if let Ok(raw) = panel.ns_window() {
+            if !raw.is_null() {
+                let current_cls = unsafe { &*(raw as *const AnyObject) }.class();
+                if current_cls == MimiTrayPanel::class() {
+                    let base = PANEL_BASE_CLASS.load(Ordering::Relaxed);
+                    if base != 0 {
+                        unsafe {
+                            objc2::ffi::object_setClass(
+                                raw.cast(),
+                                base as *const objc2::runtime::AnyClass,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let _ = panel.destroy();
+}
+
 /// Dismiss the panel when it loses focus, immediately: clicking anywhere else
-/// hides it without a grace period. A left press on the status item is the one
-/// exception: its press event is dispatched ahead of the window's focus-loss
-/// event, so the flag is already set and the release's toggle hides the panel.
+/// closes it without a grace period. Destroying instead of hiding releases the
+/// panel's WebContent process; the next tray click builds a fresh one. A left
+/// press on the status item is the one exception: its press event is dispatched
+/// ahead of the window's focus-loss event, so the flag is already set and the
+/// release's toggle closes the panel.
 pub fn hide_panel_on_focus_loss<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let Some(panel) = app.get_webview_window("panel") else {
         return;
@@ -342,34 +437,27 @@ pub fn hide_panel_on_focus_loss<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let visible = panel.is_visible().unwrap_or(false);
     let focused = panel.is_focused().unwrap_or(false);
     if hides_on_focus_loss(visible, focused, TRAY_LEFT_PRESSED.load(Ordering::Relaxed)) {
-        let _ = panel.hide();
+        destroy_panel(&panel);
     }
 }
 
 /// Toggle the panel window under the status item: a click while it is visible
-/// hides it, otherwise position it beneath the clicked status item and show it.
+/// closes it, otherwise position it beneath the clicked status item and show
+/// it, creating the window if this is the first open since it was dismissed.
 fn toggle_panel<R: tauri::Runtime>(tray: &tauri::tray::TrayIcon<R>) {
     let app = tray.app_handle();
-    let Some(panel) = app.get_webview_window("panel") else {
+    if let Some(panel) = app.get_webview_window("panel") {
+        if panel.is_visible().unwrap_or(false) {
+            destroy_panel(&panel);
+            return;
+        }
+        show_panel(tray, &panel);
+        return;
+    }
+    let Some(panel) = create_panel(app) else {
         return;
     };
-    if panel.is_visible().unwrap_or(false) {
-        let _ = panel.hide();
-        return;
-    }
-    // Re-assert the NSPanel class, level, and space behavior right before
-    // showing so the panel stays above any fullscreen space.
-    configure_panel(&panel);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = position_panel_macos(tray, &panel);
-        show_panel_macos(&panel);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = panel.show();
-        let _ = panel.set_focus();
-    }
+    show_panel(tray, &panel);
 }
 
 /// Pure placement geometry in AppKit screen points (bottom-left origin): center

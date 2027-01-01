@@ -159,9 +159,12 @@ export function eta(seconds: number | null | undefined): string {
   return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
 }
 
-export function uptime(startedAt: number | null | undefined): string {
+export function uptime(
+  startedAt: number | null | undefined,
+  now = Date.now(),
+): string {
   if (!startedAt) return "";
-  const delta = Math.max(0, Date.now() / 1000 - startedAt);
+  const delta = Math.max(0, now / 1000 - startedAt);
   if (delta < 60) return `${Math.floor(delta)}s`;
   if (delta < 3600) return `${Math.floor(delta / 60)}m`;
   return `${Math.floor(delta / 3600)}h ${Math.floor((delta % 3600) / 60)}m`;
