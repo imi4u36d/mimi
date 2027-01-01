@@ -334,6 +334,7 @@ pub fn run() {
             commands::show_main_window,
             commands::quit_app,
             commands::open_path,
+            commands::open_legal_doc,
             commands::reveal_path,
             commands::fullscreen_mode,
         ])

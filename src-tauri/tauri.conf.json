@@ -73,6 +73,9 @@
     "createUpdaterArtifacts": true,
     "category": "DeveloperTool",
     "shortDescription": "Local inference engines, chat and an OpenAI/Anthropic gateway",
+    "copyright": "Copyright (c) 2026 wangzhuo",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "externalBin": [
       "binaries/video-mux"
     ],
@@ -84,7 +87,9 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "locales/zh-Hans.lproj": "zh-Hans.lproj"
+      "locales/zh-Hans.lproj": "zh-Hans.lproj",
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "macOS": {
       "signingIdentity": "-",

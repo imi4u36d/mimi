@@ -1131,6 +1131,30 @@ export function SettingsPage() {
                   </Row>
                 ) : null}
               </SettingsGroup>
+              <SettingsGroup title={t("settings.groupLicense")}>
+                <Row title={t("settings.licenseTitle")} detail={t("settings.licenseDetail")}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      api.openLegalDoc("license").catch((error) => toast.error(errorMessage(error)))
+                    }
+                  >
+                    {t("settings.open")}
+                  </Button>
+                </Row>
+                <Row title={t("settings.thirdPartyNotices")} detail={t("settings.thirdPartyNoticesDetail")}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      api.openLegalDoc("notices").catch((error) => toast.error(errorMessage(error)))
+                    }
+                  >
+                    {t("settings.open")}
+                  </Button>
+                </Row>
+              </SettingsGroup>
               <PoweredByCard />
             </div>
           ) : null}

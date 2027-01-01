@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 """Serve a model MIMI keeps in its own directory, with Splash's engine.
 
 MIMI's models live outside Splash's models directory, and `splash serve`

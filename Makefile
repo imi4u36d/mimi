@@ -32,8 +32,10 @@ cli:
 ## Install the terminal client; PREFIX defaults to /usr/local.
 PREFIX ?= /usr/local
 install-cli: cli
-	install -d "$(PREFIX)/bin"
+	install -d "$(PREFIX)/bin" "$(PREFIX)/share/doc/mimi"
 	install -m 0755 cli/target/release/mimi "$(PREFIX)/bin/mimi"
+	install -m 0644 cli/LICENSE "$(PREFIX)/share/doc/mimi/LICENSE"
+	install -m 0644 THIRD_PARTY_NOTICES.md "$(PREFIX)/share/doc/mimi/THIRD_PARTY_NOTICES.md"
 
 ## Tauri dev server + window.
 dev:

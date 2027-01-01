@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: settings — English translations of the zh keys.
 export default {
   // settings nav
@@ -175,4 +176,9 @@ export default {
   groupChatDisplay: "Interface display",
   aboutDetail: "App version, update checks, and runtime environment",
   groupEnvironment: "Environment & directories",
+  groupLicense: "License",
+  licenseTitle: "MIMI license",
+  licenseDetail: "MIT License · Copyright (c) 2026 wangzhuo",
+  thirdPartyNotices: "Third-party notices",
+  thirdPartyNoticesDetail: "Licenses for bundled npm and Rust dependencies, brand icons, and engine runtimes",
 };

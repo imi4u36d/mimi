@@ -164,7 +164,7 @@ The app layer is Tauri 2: `src/` is the React + TypeScript + Tailwind UI, `src-t
 
 ## License
 
-[MIT](LICENSE) © 2026 wangzhuo
+[MIT](LICENSE) © 2026 wangzhuo. Third-party notices for bundled components are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Inference engines belong to their upstream projects; this project handles downloading, installing and scheduling their runtimes:
 [Splash](https://github.com/incoai/splash),

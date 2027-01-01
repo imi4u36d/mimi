@@ -72,6 +72,9 @@ bash scripts/engines/lib-pack-selftest.sh       # pack 脚本自测（无需引�
   注释解释“为什么”，不解释“做了什么”。
 - 新增页面沿用现有页面结构：`pages/` + `components/`，状态进 `store.ts`，
   Tauri 调用进 `lib/api.ts`。
+- 源码文件（TS / TSX / Rust / Swift / CSS / Shell / Python / mjs / HTML）顶部带两行头：
+  `SPDX-License-Identifier: MIT` 与 `Copyright (c) 2026 wangzhuo`；JSON / TOML 清单用
+  `license` 字段声明，不加注释。
 
 ## 测试
 
@@ -114,4 +117,5 @@ AI 助手与自动化代理的额外约束见 [AGENTS.md](AGENTS.md)。
 
 ## 许可
 
-提交即表示同意以 [MIT](LICENSE) 授权。
+提交即表示同意以 [MIT](LICENSE) 授权。新增或升级依赖后运行 `npm run notices`，
+更新随应用分发的 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

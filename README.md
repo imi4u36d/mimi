@@ -167,7 +167,7 @@ make test     # 前端类型检查 + Rust 单元测试
 
 ## 许可
 
-[MIT](LICENSE) © 2026 wangzhuo
+[MIT](LICENSE) © 2026 wangzhuo；随应用分发的第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 推理引擎是各自上游项目的成果，本项目负责运行时的下载、安装与调度：
 [Splash](https://github.com/incoai/splash)、
