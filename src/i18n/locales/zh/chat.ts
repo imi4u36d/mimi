@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: chat — flat key -> string. zh is the source of truth.
 export default {
   clipboardImageFailed: "读取剪贴板图片失败",

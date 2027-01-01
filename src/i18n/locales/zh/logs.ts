@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: logs — flat key -> string. zh is the source of truth.
 export default {
   // Source filter options

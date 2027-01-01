@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Install the built Tauri .app into /Applications and make it the only copy.
 #
 #   scripts/install-app.sh [APP_PATH]

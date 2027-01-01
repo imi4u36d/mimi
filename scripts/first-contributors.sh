@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Print first-time contributors for a GitHub release as LOGIN=URL lines.
 #
 #   scripts/first-contributors.sh v3.1.9-dev1 v3.1.8

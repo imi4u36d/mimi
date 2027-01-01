@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
+
 // 用真实前端代码渲染应用截图：构建产物 `dist/` 原样起静态服务，注入
 // mock-bridge.js 替掉 Tauri 桥，Playwright 按真机窗口尺寸出图。
 //

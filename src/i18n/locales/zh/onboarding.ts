@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: onboarding — 首启三步引导卡。zh is the source of truth.
 export default {
   title: "欢迎使用咪咪",

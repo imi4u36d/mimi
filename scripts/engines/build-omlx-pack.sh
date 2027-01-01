@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Build a self-contained oMLX runtime pack:
 #   <out>/omlx/<version>/{manifest.json,bin/,python/,models/}

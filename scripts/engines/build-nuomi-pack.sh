@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Build a self-contained NUOMI runtime pack from the upstream GitHub release tag:
 #   <out>/nuomi/<version>/{manifest.json,bin/,server/,vendor/ml-flito/,models/}

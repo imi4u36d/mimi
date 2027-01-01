@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 """Plan which engine pack builds are missing.
 
 Run in CI (or locally) before the macOS build matrix. It reads the published

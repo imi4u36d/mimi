@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: palette — flat key -> string. zh is the source of truth.
 export default {
   // Group headers

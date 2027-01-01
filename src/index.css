@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 wangzhuo */
+
 /* Tailwind 构建入口——纯构建配置，不含任何设计规则。
    设计令牌、组件类、关键帧与基础重置全部来自 midou-ui/style.css；
    本文件只做两件事：让 Tailwind 扫描应用源码生成工具类，并把

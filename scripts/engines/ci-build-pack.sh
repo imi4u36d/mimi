@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # CI entry point: build one engine pack and publish its archive + release entry
 # to the `packs` release. Called from .github/workflows/pack-refresh.yml on a
 # macOS arm64 runner; the runner is the only place that can compile the macOS

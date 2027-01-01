@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: settings — flat key -> string. zh is the source of truth.
 export default {
   // settings nav
@@ -175,4 +176,9 @@ export default {
   groupChatDisplay: "界面显示",
   aboutDetail: "应用版本、更新检查与环境信息",
   groupEnvironment: "环境与目录",
+  groupLicense: "许可",
+  licenseTitle: "MIMI 许可协议",
+  licenseDetail: "MIT License · Copyright (c) 2026 wangzhuo",
+  thirdPartyNotices: "第三方组件声明",
+  thirdPartyNoticesDetail: "随应用分发的 npm 与 Rust 依赖、品牌图与引擎上游的许可信息",
 };

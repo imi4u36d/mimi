@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: chat — English translations of the zh keys.
 export default {
   clipboardImageFailed: "Failed to read the clipboard image",

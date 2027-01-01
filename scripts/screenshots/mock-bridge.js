@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
+
 // 浏览器里的 Tauri 桥替身：让 `dist/` 里的真实前端在没有 Rust 后端的
 // Playwright 浏览器里跑起来。`@tauri-apps/api` 只依赖
 // `window.__TAURI_INTERNALS__` 上的 invoke / transformCallback /

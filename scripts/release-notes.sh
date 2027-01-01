@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # 从 CHANGELOG 的某个版本段生成固定格式的 release 正文（不含标题行）。
 #
 #   scripts/release-notes.sh 2.2.0 [--prev v2.1.0] [--sha NAME=HASH]... \

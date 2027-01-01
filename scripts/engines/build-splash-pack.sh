@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Build a self-contained Splash runtime pack:
 #   <out>/splash/<version>/{manifest.json,flashcat_serve.py,python/,install/,server/,engine/}
@@ -232,8 +234,11 @@ elapsed "$T"
 
 step "Copying MIMI serve wrapper into the pack root"
 cp -a "$SERVE_WRAPPER" "$PACK_STAGING/flashcat_serve.py"
+# 包装脚本是 MIMI 自己的 MIT 代码，随 pack 分发时必须带上项目许可。
+cp -p "$ROOT/LICENSE" "$PACK_STAGING/LICENSE-MIMI"
 # 打印用户最终会看到的路径，而不是 staging 名（staging 在 pack_swap 后就不存在了）。
 printf '    %s\n' "$PACK_DIR/flashcat_serve.py"
+printf '    %s\n' "$PACK_DIR/LICENSE-MIMI"
 
 # ---------------------------------------------------------- 4. manifest.json
 step "Writing manifest.json"
@@ -308,7 +313,7 @@ PYEOF
 
 # --------------------------------------------------------------- 5. 自检
 step "Layout self-check"
-for required in manifest.json flashcat_serve.py python/bin/python3 install/launcher.py \
+for required in manifest.json flashcat_serve.py LICENSE-MIMI python/bin/python3 install/launcher.py \
                 release.json server engine LICENSE; do
   [[ -e "$PACK_STAGING/$required" ]] || die "pack is incomplete: missing $required"
 done

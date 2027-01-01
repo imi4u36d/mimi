@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: gallery — English translations of the zh keys.
 export default {
   // Tabs & toolbar

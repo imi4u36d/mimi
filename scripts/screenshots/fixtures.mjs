@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
+
 // 代码渲染截图的演示数据。
 //
 // 这里不是应用状态，是给 `mock-bridge.js` 喂的 fixtures：字段形状与

@@ -315,6 +315,8 @@ export const api = {
   setTrayContent: (content: TrayContentMode) =>
     call<void>("set_tray_content", { content }),
   openPath: (path: string) => call<void>("open_path", { path }),
+  openLegalDoc: (document: "license" | "notices") =>
+    call<void>("open_legal_doc", { document }),
   revealPath: (path: string) => call<void>("reveal_path", { path }),
   fullscreenMode: () => call<FullscreenMode>("fullscreen_mode"),
 };

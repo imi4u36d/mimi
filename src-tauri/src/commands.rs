@@ -1631,6 +1631,35 @@ pub fn open_path(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Open a legal document bundled with the app (LICENSE / THIRD_PARTY_NOTICES.md).
+/// The source-tree fallback keeps `npm run tauri dev` working; in a built .app
+/// the files live in Contents/Resources via `tauri.conf.json`.
+#[tauri::command]
+pub fn open_legal_doc(app: tauri::AppHandle, document: String) -> Result<(), String> {
+    let filename = legal_doc_filename(&document).ok_or("未知的许可文档")?;
+    let bundled = app
+        .path()
+        .resource_dir()
+        .ok()
+        .map(|directory| directory.join(filename))
+        .filter(|path| path.is_file());
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(filename);
+    let path = bundled
+        .or_else(|| source.is_file().then_some(source))
+        .ok_or_else(|| format!("找不到许可文件：{filename}"))?;
+    open_path(path.display().to_string())
+}
+
+fn legal_doc_filename(document: &str) -> Option<&'static str> {
+    match document {
+        "license" => Some("LICENSE"),
+        "notices" => Some("THIRD_PARTY_NOTICES.md"),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
     let target = std::path::PathBuf::from(&path);
@@ -2076,6 +2105,31 @@ mod tests {
         assert_eq!(
             xml_escape("/Applications/A&B <x> \"q\" 's'.app"),
             "/Applications/A&amp;B &lt;x&gt; &quot;q&quot; &apos;s&apos;.app"
+        );
+    }
+
+    #[test]
+    fn legal_doc_names_are_allowlisted() {
+        assert_eq!(legal_doc_filename("license"), Some("LICENSE"));
+        assert_eq!(
+            legal_doc_filename("notices"),
+            Some("THIRD_PARTY_NOTICES.md")
+        );
+        assert_eq!(legal_doc_filename("../LICENSE"), None);
+    }
+
+    #[test]
+    fn legal_docs_exist_and_are_bundled_as_resources() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        assert!(root.join("LICENSE").is_file());
+        assert!(root.join("THIRD_PARTY_NOTICES.md").is_file());
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let resources = &config["bundle"]["resources"];
+        assert_eq!(resources["../LICENSE"], "LICENSE");
+        assert_eq!(
+            resources["../THIRD_PARTY_NOTICES.md"],
+            "THIRD_PARTY_NOTICES.md"
         );
     }
 }

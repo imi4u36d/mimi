@@ -82,6 +82,10 @@ incrementally.
   "why", not "what".
 - New pages follow the existing shape: `pages/` + `components/`, state in
   `store.ts`, Tauri calls in `lib/api.ts`.
+- Source files (TS / TSX / Rust / Swift / CSS / Shell / Python / mjs / HTML) start
+  with two header lines: `SPDX-License-Identifier: MIT` and
+  `Copyright (c) 2026 wangzhuo`. JSON / TOML manifests declare their license via
+  the `license` field instead of comments.
 
 ## Tests
 
@@ -126,3 +130,5 @@ must match the tag; CI enforces it.
 ## License
 
 By submitting, you agree to license your contribution under [MIT](LICENSE).
+After adding or upgrading a dependency, run `npm run notices` to refresh the
+bundled [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
