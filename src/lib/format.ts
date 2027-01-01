@@ -203,28 +203,20 @@ export function basicModel(model: string | null | undefined): string {
 
 export function modelQuant(model: string | null | undefined): string | null {
   if (!model) return null;
-  const upper = model.toUpperCase();
-  const candidates = [
-    "UD-Q4_K_M",
-    "UD-Q4_K_XL",
-    "UD-Q2_K_XL",
-    "UD-IQ3_XXS",
-    "Q4_K_M",
-    "Q4_K_S",
-    "Q5_K_M",
-    "Q6_K",
-    "Q8_0",
-    "IQ3_S",
-    "Q2_0",
-    "BF16",
-    "FP16",
-  ];
-  for (const token of candidates) {
-    if (upper.includes(token)) return token;
-  }
-  for (const token of ["8-BIT", "6-BIT", "4-BIT", "3-BIT", "2-BIT", "8BIT", "4BIT"]) {
-    if (upper.includes(token)) return token.replace("BIT", "-bit");
-  }
+  const ud = model.match(/\bUD-(?:IQ[1-4]|PQ[1-8]|TQ[12]|Q[1-8])(?:_[A-Z0-9]+)+\b/i);
+  if (ud) return ud[0].toUpperCase();
+  const gguf = model.match(/\b(?:IQ[1-4]|PQ[1-8]|TQ[12]|Q[1-8])(?:_[A-Z0-9]+)+\b/i);
+  if (gguf) return gguf[0].toUpperCase();
+  const mlx = model.match(/\boQ[1-8][A-Za-z0-9]*\b/i);
+  if (mlx) return `oQ${mlx[0].slice(2).toLowerCase()}`;
+  const dtype = model.match(
+    /\b(?:MXFP\d+(?:_[A-Z0-9]+)*|NVFP\d+(?:_[A-Z0-9]+)*|BF16|FP16|F16|FP32|F32|FP8)\b/i,
+  );
+  if (dtype) return dtype[0].toUpperCase();
+  const bits = model.match(/\b([1-8](?:\.\d+)?)\s*-?\s*bit\b/i);
+  if (bits) return `${bits[1]}-bit`;
+  const bpw = model.match(/\b(\d+(?:\.\d+)?)\s*-?\s*bpw\b/i);
+  if (bpw) return `${bpw[1]} bpw`;
   return null;
 }
 

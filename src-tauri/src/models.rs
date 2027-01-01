@@ -3,6 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use serde::Serialize;
 
@@ -422,53 +425,47 @@ pub fn model_capabilities(path: &Path, name: &str) -> Vec<String> {
     vec!["chat".into()]
 }
 
+static QUANT_UD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\bUD-(?:IQ[1-4]|PQ[1-8]|TQ[12]|Q[1-8])(?:_[A-Z0-9]+)+\b").unwrap()
+});
+static QUANT_GGUF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:IQ[1-4]|PQ[1-8]|TQ[12]|Q[1-8])(?:_[A-Z0-9]+)+\b").unwrap()
+});
+static QUANT_MLX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\boQ[1-8][A-Za-z0-9]*\b").unwrap());
+static QUANT_DTYPE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(?:MXFP\d+(?:_[A-Z0-9]+)*|NVFP\d+(?:_[A-Z0-9]+)*|BF16|FP16|F16|FP32|F32|FP8)\b",
+    )
+    .unwrap()
+});
+static QUANT_BITS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b([1-8](?:\.\d+)?)\s*-?\s*bit\b").unwrap());
+static QUANT_BPW: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(\d+(?:\.\d+)?)\s*-?\s*bpw\b").unwrap());
+
+/// Reads a quantization label out of a model name, variant, or repository id.
+/// Covers GGUF quants (K-, I-, T-, P-, MX/NV-FP), MLX `oQ4e` builds, bit and
+/// bits-per-weight wording, and unquantized dtypes.
 pub fn quant_token(name: &str) -> Option<String> {
-    let upper = name.to_ascii_uppercase();
-    let known = [
-        "UD-Q4_K_M",
-        "UD-Q4_K_XL",
-        "UD-Q2_K_XL",
-        "UD-IQ3_XXS",
-        "Q4_K_M",
-        "Q4_K_S",
-        "Q5_K_M",
-        "Q6_K",
-        "Q8_0",
-        "IQ3_XXS",
-        "IQ3_S",
-        "IQ2_XXS",
-        "IQ2_XS",
-        "IQ2_S",
-        "IQ1_M",
-        "IQ1_S",
-        "Q2_K_XL",
-        "Q2_K",
-        "IQ4_XS",
-        "Q2_0",
-        "BF16",
-        "FP16",
-        "8BIT",
-        "6BIT",
-        "4BIT",
-        "3BIT",
-        "2BIT",
-    ];
-    for token in known {
-        if upper.contains(token) {
-            return Some(token.replace("BIT", "-bit"));
-        }
+    if let Some(m) = QUANT_UD.find(name) {
+        return Some(m.as_str().to_ascii_uppercase());
     }
-    let lower = name.to_ascii_lowercase();
-    for token in ["8-bit", "6-bit", "4-bit", "3-bit", "2-bit", "4bit", "8bit"] {
-        if lower.contains(token) {
-            return Some(
-                token
-                    .trim_end_matches("bit")
-                    .trim_end_matches('-')
-                    .to_string()
-                    + "-bit",
-            );
-        }
+    if let Some(m) = QUANT_GGUF.find(name) {
+        return Some(m.as_str().to_ascii_uppercase());
+    }
+    if let Some(m) = QUANT_MLX.find(name) {
+        let matched = m.as_str();
+        return Some(format!("oQ{}", matched[2..].to_ascii_lowercase()));
+    }
+    if let Some(m) = QUANT_DTYPE.find(name) {
+        return Some(m.as_str().to_ascii_uppercase());
+    }
+    if let Some(captures) = QUANT_BITS.captures(name) {
+        return Some(format!("{}-bit", &captures[1]));
+    }
+    if let Some(captures) = QUANT_BPW.captures(name) {
+        return Some(format!("{} bpw", &captures[1]));
     }
     None
 }
@@ -1839,6 +1836,47 @@ mod tests {
             Some("UD-Q4_K_M")
         );
         assert_eq!(quant_token("Qwen3.8-27B-4bit").as_deref(), Some("4-bit"));
+        assert_eq!(
+            quant_token("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF--Qwen4-35B-A3B-GSQ-RCO-Q3_K_XL")
+                .as_deref(),
+            Some("Q3_K_XL")
+        );
+        assert_eq!(
+            quant_token("unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS").as_deref(),
+            Some("UD-IQ3_XXS")
+        );
+        assert_eq!(
+            quant_token("prism-ml/Ternary-Bonsai-2.5-27B-GGUF:PQ2_0").as_deref(),
+            Some("PQ2_0")
+        );
+        assert_eq!(
+            quant_token("model-MXFP4_MOE.gguf").as_deref(),
+            Some("MXFP4_MOE")
+        );
+        assert_eq!(
+            quant_token("mlx-community/flint-mixed-3-4bit").as_deref(),
+            Some("4-bit")
+        );
+        assert_eq!(
+            quant_token("Jundot--Qwen3.8-Flash-Next-oQ4e-mtp").as_deref(),
+            Some("oQ4e")
+        );
+        assert_eq!(
+            quant_token("Qwen3.8-Flash-Next-Sushi-3bpw").as_deref(),
+            Some("3 bpw")
+        );
+        assert_eq!(quant_token("4.5 bpw").as_deref(), Some("4.5 bpw"));
+        assert_eq!(quant_token("Qwen3.8-27B-BF16").as_deref(), Some("BF16"));
+        assert_eq!(quant_token("Qwen3.8-27B-FP32").as_deref(), Some("FP32"));
+    }
+
+    #[test]
+    fn names_without_a_quant_return_none() {
+        assert_eq!(quant_token("Qwen3.8-Flash-Next-DFlash2"), None);
+        assert_eq!(
+            quant_token("Youssofal/Qwen3.8-27B-MTPLX-Optimized-Speed"),
+            None
+        );
     }
 
     #[test]
