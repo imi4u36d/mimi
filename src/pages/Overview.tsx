@@ -948,7 +948,7 @@ export function OverviewPage() {
               </span>
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-2.5">
+            <div className="mt-2 flex items-start justify-between gap-2.5">
               <div className="min-w-0">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
@@ -1012,7 +1012,7 @@ export function OverviewPage() {
               </span>
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-2.5">
+            <div className="mt-2 flex items-start justify-between gap-2.5">
               <div className="min-w-0">
                 <div
                   className={cx(
@@ -1085,7 +1085,7 @@ export function OverviewPage() {
               </span>
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-2.5">
+            <div className="mt-2 flex items-start justify-between gap-2.5">
               <div className="min-w-0">
                 <div
                   className={cx(
