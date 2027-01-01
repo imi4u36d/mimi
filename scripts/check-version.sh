@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # VERSION at the repository root is the single source of truth. The Tauri app
 # needs the same number in three manifests, so fail here instead of shipping a
 # bundle whose version disagrees with the tag.

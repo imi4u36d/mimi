@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: overview — flat key -> string. zh is the source of truth.
 export default {
   // Hero / status

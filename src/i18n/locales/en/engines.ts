@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: engines — English translations of the zh keys.
 export default {
   // EnginesPage — toolbar & summary

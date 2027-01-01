@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Package a locally built runtime pack into a distributable archive plus the
 # index entry the in-app installer consumes.
 #

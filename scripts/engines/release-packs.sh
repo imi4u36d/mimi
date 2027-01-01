@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Publish pack-index.json and every archive it references to the GitHub
 # `packs` release. Archives already on the release with the same size are
 # skipped, so a new runtime only uploads the new/missing files instead of

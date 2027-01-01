@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Collect the `.release.json` files produced by make-pack-release.sh into the
 # pack index the app reads (MIMI_PACK_INDEX_URL, or the copy bundled in
 # MIMI.app/Contents/Resources/pack-index.json).

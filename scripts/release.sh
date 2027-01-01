@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # 规范化应用发版：bump → CHANGELOG 收口 → 校验 → 构建 → tag → GitHub Release。
 #
 #   scripts/release.sh 2.2.0 --summary "一句总结" [--dry-run] [--no-push] [--skip-build]

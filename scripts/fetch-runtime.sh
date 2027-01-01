@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Download the official splash runtime archive (and its checksum) into vendor/.
 #
 #   ./scripts/fetch-runtime.sh            latest release

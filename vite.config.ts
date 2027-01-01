@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
+
 import { execFileSync } from "node:child_process";
 
 import { defineConfig, type Plugin } from "vite";

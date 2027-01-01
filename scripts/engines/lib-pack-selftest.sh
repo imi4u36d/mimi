@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Self-test for lib-pack.sh. Runs the shared pack scaffolding against stub
 # tools in a scratch directory, so it needs no network, no Xcode, no engine and

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Shared scaffolding for the pack builders in this directory. Sourced, never
 # executed: the five build-*-pack.sh scripts each `source` it right after

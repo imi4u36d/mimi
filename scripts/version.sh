@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Single source of truth for the release version.
 #
 # VERSION at the repository root is the only place the human edits. Everything

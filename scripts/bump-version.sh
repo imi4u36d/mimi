@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # VERSION 是唯一来源；这个脚本把它和四个清单一起改到同一个版本号。
 # 发版请走 scripts/release.sh，它会在需要时调用这里。
 #

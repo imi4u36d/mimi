@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Make a runtime pack relocatable.
 #
 # PyPI wheels and native extensions sometimes bake the *build machine's* absolute

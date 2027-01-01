@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 #
 # Build a self-contained MLX-Serve runtime pack from the upstream macOS CLI
 # archive. The DMG is intentionally not used: MIMI drives the signed CLI

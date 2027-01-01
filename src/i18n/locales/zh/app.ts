@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wangzhuo
 // Namespace: app — app-level toasts (store.ts), shared formatters (format.ts), and date labels (overviewMetrics.ts). zh is the source of truth.
 export default {
   // format.ts

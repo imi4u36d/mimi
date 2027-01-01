@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 wangzhuo
 # Rebuild the `packs` index from the published index + every .release.json
 # asset, then upload it. Runs in .github/workflows/pack-refresh.yml after the
 # macOS build matrix.
