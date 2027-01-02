@@ -454,7 +454,7 @@ export function SettingsPage() {
                           event.currentTarget.blur();
                         }
                       }}
-                      className="h-8 w-[66px] text-right font-mono text-[11px]"
+                      className="h-8 !w-[72px] text-right font-mono text-[11px] [&::-webkit-inner-spin-button]:ml-1.5 [&::-webkit-outer-spin-button]:ml-1.5"
                     />
                     <span className="text-[11px] text-ink3">px</span>
                   </div>
