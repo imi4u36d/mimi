@@ -1893,6 +1893,13 @@ pub fn reset_model_settings(
     ))
 }
 
+/// Every model's gateway alias at once. The Settings interface lists models by
+/// engine and needs each alias without one round trip per row.
+#[tauri::command]
+pub fn model_aliases(state: Shared<'_>) -> BTreeMap<String, String> {
+    state.inner().config.read().model_aliases()
+}
+
 /// The gateway alias one model answers to, if the user set one. An alias is a
 /// MIMI-level short name: agents may send it instead of the full model id on
 /// every gateway endpoint. It is not an engine setting and never becomes a

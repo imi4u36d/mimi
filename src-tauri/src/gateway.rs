@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -260,12 +260,46 @@ pub(crate) fn model_catalog(state: &Arc<AppState>) -> Vec<crate::models::ModelRo
     rows
 }
 
+/// The allowlist the gateway reads on every request. `None` means every
+/// installed model is offered, which is what settings files written before the
+/// allowlist existed mean.
+type ExposureFilter = Option<BTreeSet<String>>;
+
+fn exposure_filter(state: &Arc<AppState>) -> ExposureFilter {
+    state
+        .settings
+        .read()
+        .value
+        .gateway_exposed_models
+        .as_ref()
+        .map(|ids| ids.iter().cloned().collect())
+}
+
+fn model_exposed(filter: &ExposureFilter, id: &str) -> bool {
+    match filter {
+        None => true,
+        Some(ids) => ids.contains(id),
+    }
+}
+
+fn filter_exposed(
+    rows: &[crate::models::ModelRow],
+    filter: &ExposureFilter,
+) -> Vec<crate::models::ModelRow> {
+    rows.iter()
+        .filter(|row| model_exposed(filter, &row.id))
+        .cloned()
+        .collect()
+}
+
 fn model_rows(state: &Arc<AppState>) -> Vec<ModelEntry> {
     let active = state.config.read().active_id();
     let aliases = state.config.read().model_aliases();
     let runtime = state.runtime.snapshot();
+    let exposure = exposure_filter(state);
     model_catalog(state)
         .into_iter()
+        .filter(|row| model_exposed(&exposure, &row.id))
         .map(|row| {
             let loaded = runtime
                 .get(&row.engine)
@@ -433,19 +467,30 @@ async fn resolve_model(state: &Arc<AppState>, requested: Option<&str>) -> Result
     if catalog.is_empty() {
         return Err("还没有下载任何模型".into());
     }
+    let exposure = exposure_filter(state);
+    let exposed = filter_exposed(&catalog, &exposure);
+    if exposed.is_empty() {
+        return Err("还没有对外提供任何模型".into());
+    }
     let requested = requested
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
     let aliases = alias_lookup(state);
     let row = match requested.as_deref() {
-        None => catalog
+        None => exposed
             .into_iter()
             .next()
-            .ok_or_else(|| "还没有下载任何模型".to_string())?,
-        Some(wanted) => find_catalog_model(&catalog, wanted, &aliases)
-            .cloned()
-            .ok_or_else(|| format!("模型 {wanted} 没有安装到任何引擎"))?,
+            .ok_or_else(|| "还没有对外提供任何模型".to_string())?,
+        Some(wanted) => match find_catalog_model(&exposed, wanted, &aliases) {
+            Some(row) => row.clone(),
+            None => {
+                if find_catalog_model(&catalog, wanted, &aliases).is_some() {
+                    return Err(format!("模型 {wanted} 没有对外提供"));
+                }
+                return Err(format!("模型 {wanted} 没有安装到任何引擎"));
+            }
+        },
     };
     let engine = row.engine.clone();
     let model = row.id.clone();
@@ -711,9 +756,14 @@ async fn openai_speech(State(state): State<Arc<AppState>>, Json(body): Json<Valu
             );
         }
     }
-    let models = crate::tts::speech_models(&state);
-    if models.is_empty() {
+    let installed = crate::tts::speech_models(&state);
+    if installed.is_empty() {
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装语音模型");
+    }
+    let exposure = exposure_filter(&state);
+    let models = filter_exposed(&installed, &exposure);
+    if models.is_empty() {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有对外提供语音模型");
     }
     let aliases = alias_lookup(&state);
     let requested = body
@@ -725,10 +775,16 @@ async fn openai_speech(State(state): State<Arc<AppState>>, Json(body): Json<Valu
         Some(wanted) => match find_catalog_model(&models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
+                if find_catalog_model(&installed, wanted, &aliases).is_some() {
+                    return openai_error(
+                        StatusCode::NOT_FOUND,
+                        &format!("模型 {wanted} 没有对外提供"),
+                    );
+                }
                 return openai_error(
                     StatusCode::NOT_FOUND,
                     &format!("没有这个语音模型：{wanted}"),
-                )
+                );
             }
         },
         None => match crate::tts::default_speech_model(&state, &models) {
@@ -779,9 +835,14 @@ async fn openai_images(
     {
         return openai_error(StatusCode::BAD_REQUEST, "prompt 不能为空");
     }
-    let models = crate::images::image_models(&state);
-    if models.is_empty() {
+    let installed = crate::images::image_models(&state);
+    if installed.is_empty() {
         return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装图像模型");
+    }
+    let exposure = exposure_filter(&state);
+    let models = filter_exposed(&installed, &exposure);
+    if models.is_empty() {
+        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有对外提供图像模型");
     }
     let aliases = alias_lookup(&state);
     let requested = body
@@ -793,10 +854,16 @@ async fn openai_images(
         Some(wanted) => match find_catalog_model(&models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
+                if find_catalog_model(&installed, wanted, &aliases).is_some() {
+                    return openai_error(
+                        StatusCode::NOT_FOUND,
+                        &format!("模型 {wanted} 没有对外提供"),
+                    );
+                }
                 return openai_error(
                     StatusCode::NOT_FOUND,
                     &format!("没有这个图像模型：{wanted}"),
-                )
+                );
             }
         },
         None => match crate::images::default_image_model(&state, &models) {
@@ -882,7 +949,9 @@ async fn openai_video(
     {
         return openai_error(StatusCode::BAD_REQUEST, "prompt 不能为空");
     }
-    let catalog = model_catalog(&state);
+    let full_catalog = model_catalog(&state);
+    let exposure = exposure_filter(&state);
+    let catalog = filter_exposed(&full_catalog, &exposure);
     let video_models: Vec<crate::models::ModelRow> = catalog
         .iter()
         .filter(|row| {
@@ -893,7 +962,19 @@ async fn openai_video(
         .cloned()
         .collect();
     if video_models.is_empty() {
-        return openai_error(StatusCode::SERVICE_UNAVAILABLE, "还没有安装视频模型");
+        let installed = full_catalog.iter().any(|row| {
+            row.capabilities
+                .iter()
+                .any(|capability| capability == "video")
+        });
+        return openai_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            if installed {
+                "还没有对外提供视频模型"
+            } else {
+                "还没有安装视频模型"
+            },
+        );
     }
     let requested = body
         .get("model")
@@ -905,7 +986,17 @@ async fn openai_video(
         Some(wanted) => match find_catalog_model(&video_models, wanted, &aliases) {
             Some(row) => row.clone(),
             None => {
-                if find_catalog_model(&catalog, wanted, &aliases).is_some() {
+                if let Some(row) = find_catalog_model(&full_catalog, wanted, &aliases) {
+                    if row
+                        .capabilities
+                        .iter()
+                        .any(|capability| capability == "video")
+                    {
+                        return openai_error(
+                            StatusCode::NOT_FOUND,
+                            &format!("模型 {wanted} 没有对外提供"),
+                        );
+                    }
                     return openai_error(
                         StatusCode::BAD_REQUEST,
                         &format!("模型 {wanted} 不支持视频生成"),
@@ -2534,6 +2625,43 @@ mod tests {
             lookup.get("alias-one").map(String::as_str),
             Some("aaa-model")
         );
+    }
+
+    #[test]
+    fn exposure_filter_defaults_to_all_and_keeps_only_allowlisted_rows() {
+        let rows: Vec<crate::models::ModelRow> = ["a", "b", "c"]
+            .into_iter()
+            .map(|id| crate::models::ModelRow {
+                id: id.into(),
+                engine: "splash".into(),
+                name: id.into(),
+                path: String::new(),
+                bytes: 0,
+                modified: 0.0,
+                quantization: None,
+                family: None,
+                capabilities: vec!["chat".into()],
+                shared: false,
+            })
+            .collect();
+        let all = filter_exposed(&rows, &None);
+        assert_eq!(
+            all.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b", "c"]
+        );
+        let mut only_b = BTreeSet::new();
+        only_b.insert("b".to_string());
+        let filtered = filter_exposed(&rows, &Some(only_b));
+        assert_eq!(
+            filtered
+                .iter()
+                .map(|row| row.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["b"]
+        );
+        assert!(filter_exposed(&rows, &Some(BTreeSet::new())).is_empty());
+        assert!(model_exposed(&None, "missing"));
+        assert!(!model_exposed(&Some(BTreeSet::new()), "a"));
     }
 
     #[test]

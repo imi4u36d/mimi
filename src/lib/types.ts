@@ -28,6 +28,10 @@ export interface Settings {
   accentPreset: string;
   accentSeed: number | null;
   gatewayPort: number;
+  /// Which installed models the gateway offers. `null` = every installed model
+  /// (default, compatible with settings files that predate the allowlist);
+  /// `[]` = none; any other array exposes exactly those model ids.
+  gatewayExposedModels: string[] | null;
   autoStartEngine: boolean;
   launchAtLogin: boolean;
   /// `"dock"` shows only the Dock icon; `"dock+menubar"` also shows one in the

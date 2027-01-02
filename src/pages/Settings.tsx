@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 
 import { AppMark } from "../components/Brand";
+import { GatewayModels } from "../components/GatewayModels";
 import { PoweredByCard } from "../components/PoweredByCard";
 import { SettingsHeader } from "../components/SettingsHeader";
 import { UpdateCard } from "../components/UpdateCard";
@@ -314,6 +315,9 @@ export function SettingsPage() {
     section === "models" ||
     section === "gallery" ||
     section === "logs";
+  // 接口分区与嵌入分区一样占满剩余高度：上方「接口」与下方「对外模型」
+  // 各自独立滚动，只有对外模型列表本身滚动，整页不滚。
+  const fullHeight = embedded || section === "interface";
 
   return (
     <div
@@ -321,19 +325,19 @@ export function SettingsPage() {
         // 舞台底色与概览页同款；滚动可用但不显示滚动条（嵌入分区同样适用，
         // 窗口里不再出现第二条视觉边）。
         "bg-canvas bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_4.5%,transparent),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_-12%,color-mix(in_oklab,var(--accent)_7.5%,transparent),transparent_72%)] [&::-webkit-scrollbar]:hidden [&_*::-webkit-scrollbar]:hidden",
-        embedded ? "h-full min-h-0" : "h-full overflow-y-auto overflow-x-hidden",
+        fullHeight ? "h-full min-h-0" : "h-full overflow-y-auto overflow-x-hidden",
       )}
     >
       <div
         className={cx(
           "mx-auto flex w-full max-w-[1120px] items-start gap-7 px-6 pt-6",
-          embedded ? "h-full min-h-0" : "pb-12",
+          fullHeight ? "h-full min-h-0" : "pb-12",
         )}
       >
         <div
           className={cx(
             "sticky top-6 w-[188px] shrink-0",
-            embedded && "max-h-full",
+            fullHeight && "max-h-full",
           )}
         >
           <SidebarNav
@@ -392,7 +396,13 @@ export function SettingsPage() {
             </SectionFade>
           </div>
         ) : (
-        <SectionFade key={section} className="min-w-0 flex-1 px-1">
+        <SectionFade
+          key={section}
+          className={cx(
+            "min-w-0 flex-1 px-1",
+            section === "interface" && "flex h-full min-h-0 flex-col overflow-hidden",
+          )}
+        >
           {section === "general" ? (
             <div className="space-y-5">
               <SettingsHeader
@@ -824,62 +834,74 @@ export function SettingsPage() {
           ) : null}
 
           {section === "interface" ? (
-            <div className="space-y-5">
-              <SettingsHeader title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
-              <Card>
-                <div className="mb-2 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
-                  <PulseDot
-                    color={gateway.running ? "var(--good)" : "var(--bad)"}
-                    size={8}
-                    active={gateway.running}
-                    className="[&>span]:transition-colors [&>span]:duration-200"
-                  />
-                  {/* 状态文字由 snapshot 轮询驱动：keyed 重挂载纯位移入场、旧文字即时移除；
-                      状态点变色仍走 CSS transition。 */}
-                  <motion.span
-                    key={gateway.running ? "running" : "stopped"}
-                    initial={{ y: 4 }}
-                    animate={{ y: 0 }}
-                    transition={springs.snappy}
-                    className="text-[12px] font-medium text-ink"
-                  >
-                    {gateway.running ? t("settings.running") : t("settings.notRunning")}
-                  </motion.span>
-                  <span className="select-text rounded-[6px] bg-well px-2 py-0.5 font-mono text-[11px] text-ink2">
-                    {gatewayBase}
-                  </span>
-                  <CopyButton
-                    text={gatewayBase}
-                    label={t("settings.copyGatewayAddress")}
-                    copiedLabel={t("common.copied")}
-                    className="ml-auto"
-                  />
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="min-h-0 max-h-[48%] shrink-0 overflow-y-auto overscroll-contain pb-3 [@media(max-height:760px)]:max-h-[38%]">
+                <div className="space-y-4">
+                  <SettingsHeader title={t("settings.interface")} detail={t("settings.interfaceDetail")} />
+                  <Card>
+                    <div className="mb-2 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-line/70 bg-well/50 px-3.5 py-2.5 dark:bg-white/[0.03]">
+                      <PulseDot
+                        color={gateway.running ? "var(--good)" : "var(--bad)"}
+                        size={8}
+                        active={gateway.running}
+                        className="[&>span]:transition-colors [&>span]:duration-200"
+                      />
+                      {/* 状态文字由 snapshot 轮询驱动：keyed 重挂载纯位移入场、旧文字即时移除；
+                          状态点变色仍走 CSS transition。 */}
+                      <motion.span
+                        key={gateway.running ? "running" : "stopped"}
+                        initial={{ y: 4 }}
+                        animate={{ y: 0 }}
+                        transition={springs.snappy}
+                        className="text-[12px] font-medium text-ink"
+                      >
+                        {gateway.running ? t("settings.running") : t("settings.notRunning")}
+                      </motion.span>
+                      <span className="select-text rounded-[6px] bg-well px-2 py-0.5 font-mono text-[11px] text-ink2">
+                        {gatewayBase}
+                      </span>
+                      <CopyButton
+                        text={gatewayBase}
+                        label={t("settings.copyGatewayAddress")}
+                        copiedLabel={t("common.copied")}
+                        className="ml-auto"
+                      />
+                    </div>
+                    <Row
+                      title={t("settings.gatewayPort")}
+                      detail={t("settings.gatewayPortDetail")}
+                    >
+                      <Input
+                        value={gatewayPort}
+                        onChange={(event) => {
+                          portDirty.current = true;
+                          setGatewayPort(event.target.value.replace(/\D/g, ""));
+                        }}
+                        className="h-8 w-[88px] text-right font-mono text-[11px]"
+                      />
+                    </Row>
+                    <Row title={t("settings.auth")} detail={t("settings.authDetail")}>
+                      <Pill tone="neutral">{t("settings.authOff")}</Pill>
+                    </Row>
+                    <div className="mt-3 flex justify-end gap-1.5 border-t border-line/70 pt-4">
+                      <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(gatewayBase)}>
+                        {t("settings.copyBaseUrl")}
+                      </Button>
+                      <Button size="sm" variant="primary" onClick={() => void restartGateway()}>
+                        {t("settings.restartGateway")}
+                      </Button>
+                    </div>
+                  </Card>
                 </div>
-                <Row
-                  title={t("settings.gatewayPort")}
-                  detail={t("settings.gatewayPortDetail")}
-                >
-                  <Input
-                    value={gatewayPort}
-                    onChange={(event) => {
-                      portDirty.current = true;
-                      setGatewayPort(event.target.value.replace(/\D/g, ""));
-                    }}
-                    className="h-8 w-[88px] text-right font-mono text-[11px]"
-                  />
-                </Row>
-                <Row title={t("settings.auth")} detail={t("settings.authDetail")}>
-                  <Pill tone="neutral">{t("settings.authOff")}</Pill>
-                </Row>
-                <div className="mt-3 flex justify-end gap-1.5 border-t border-line/70 pt-4">
-                  <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(gatewayBase)}>
-                    {t("settings.copyBaseUrl")}
-                  </Button>
-                  <Button size="sm" variant="primary" onClick={() => void restartGateway()}>
-                    {t("settings.restartGateway")}
-                  </Button>
-                </div>
-              </Card>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col border-t border-line/70 pt-3.5">
+                <GatewayModels
+                  settings={settings}
+                  engines={enginesAll}
+                  baseUrl={gatewayBase}
+                  updateSettings={updateSettings}
+                />
+              </div>
             </div>
           ) : null}
 

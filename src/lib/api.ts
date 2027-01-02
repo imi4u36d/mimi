@@ -171,6 +171,7 @@ export const api = {
   // Aliases are MIMI-level short names the gateway resolves in place of full
   // model ids — not engine settings, never passed to an engine. Stored in
   // engines.json, so every engine has one and a stopped engine hides nothing.
+  modelAliases: () => call<Record<string, string>>("model_aliases"),
   modelAlias: (model: string) => call<string | null>("model_alias", { model }),
   setModelAlias: (model: string, alias: string | null) =>
     call<void>("set_model_alias", { model, alias }),
