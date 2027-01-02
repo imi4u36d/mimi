@@ -27,6 +27,35 @@ export function isSpeechModel(model: ModelRow | undefined | null): boolean {
   );
 }
 
+/// Capability token -> i18n key under the `models` namespace. Tokens mirror
+/// the engine manifest; `audio` is the alternate speech token.
+export const CAPABILITY_LABEL_KEYS: Record<string, string> = {
+  chat: "models.capChat",
+  vision: "models.capVision",
+  image: "models.capImage",
+  video: "models.capVideo",
+  speech: "models.capSpeech",
+  audio: "models.capSpeech",
+  "3d": "models.cap3d",
+};
+
+/// Capability i18n keys for a model, de-duplicated and in manifest order
+/// (`audio` and `speech` collapse onto the same label).
+export function capabilityLabelKeys(
+  model: Pick<ModelRow, "capabilities"> | undefined | null,
+): string[] {
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const capability of model?.capabilities ?? []) {
+    const key = CAPABILITY_LABEL_KEYS[capability];
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
 /// Helper-only engines such as NUOMI serve a tool capability (`3d`) and must
 /// never become the active/default conversation engine or auto-start with MIMI.
 export function isChatEngine(

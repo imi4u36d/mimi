@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 wangzhuo
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,11 @@ pub struct Settings {
     pub accent_preset: String,
     pub accent_seed: Option<u32>,
     pub gateway_port: u16,
+    /// 网关对外提供的模型 id 白名单。`None` = 全部已安装模型都对外开放
+    /// （默认，兼容旧配置）；`Some([])` = 一个都不对外提供；其它值只开放
+    /// 列出的 id。网关在每个请求上实时读取，修改不需要重启。
+    #[serde(default)]
+    pub gateway_exposed_models: Option<Vec<String>>,
     pub auto_start_engine: bool,
     pub launch_at_login: bool,
     /// Where the app shows an icon outside its window: `"dock"` keeps only the
@@ -92,6 +98,7 @@ impl Default for Settings {
             accent_preset: "ember".into(),
             accent_seed: None,
             gateway_port: DEFAULT_GATEWAY_PORT,
+            gateway_exposed_models: None,
             auto_start_engine: false,
             launch_at_login: false,
             tray_icon: "dock+menubar".into(),
@@ -172,6 +179,16 @@ impl Settings {
 
     pub(crate) fn clamp(&mut self) {
         self.migrate_legacy_defaults();
+        if let Some(models) = self.gateway_exposed_models.take() {
+            let mut seen = BTreeSet::new();
+            self.gateway_exposed_models = Some(
+                models
+                    .into_iter()
+                    .map(|model| model.trim().to_string())
+                    .filter(|model| !model.is_empty() && seen.insert(model.clone()))
+                    .collect(),
+            );
+        }
         if !matches!(self.appearance.as_str(), "system" | "light" | "dark") {
             self.appearance = "system".into();
         }
@@ -396,6 +413,32 @@ mod tests {
         );
         assert_eq!(legacy.speech_style, DEFAULT_SPEECH_STYLE);
         assert_eq!(legacy.settings_version, 0);
+    }
+
+    #[test]
+    fn gateway_exposed_models_defaults_to_all_and_dedupes_the_allowlist() {
+        let settings = Settings::default();
+        assert!(settings.gateway_exposed_models.is_none());
+
+        let legacy: Settings = serde_json::from_str(r#"{"gatewayPort":9000}"#).unwrap();
+        assert!(legacy.gateway_exposed_models.is_none());
+
+        let mut settings = Settings {
+            gateway_exposed_models: Some(vec![" a ".into(), "".into(), "b".into(), "a".into()]),
+            ..Default::default()
+        };
+        settings.clamp();
+        assert_eq!(
+            settings.gateway_exposed_models,
+            Some(vec!["a".into(), "b".into()])
+        );
+
+        let mut none = Settings {
+            gateway_exposed_models: Some(Vec::new()),
+            ..Default::default()
+        };
+        none.clamp();
+        assert_eq!(none.gateway_exposed_models, Some(Vec::new()));
     }
 
     #[test]

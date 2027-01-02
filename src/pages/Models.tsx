@@ -43,7 +43,7 @@ import {
 } from "midou-ui";
 import { toast } from "../lib/toast";
 import { api, errorMessage } from "../lib/api";
-import { isSpeechModel } from "../lib/capabilities";
+import { capabilityLabelKeys, isSpeechModel } from "../lib/capabilities";
 import { bytes, displayModel, eta, relativeTime, shortModel } from "../lib/format";
 import type {
   DownloadSource,
@@ -62,16 +62,6 @@ interface ModelPair {
   model: ModelRow;
 }
 
-const CAPABILITY_LABELS: Record<string, string> = {
-  chat: "models.capChat",
-  vision: "models.capVision",
-  image: "models.capImage",
-  video: "models.capVideo",
-  speech: "models.capSpeech",
-  audio: "models.capSpeech",
-  "3d": "models.cap3d",
-};
-
 const CAPABILITY_FILTERS = [
   { id: "chat", labelKey: "models.capChat" },
   { id: "vision", labelKey: "models.capVision" },
@@ -82,19 +72,6 @@ const CAPABILITY_FILTERS = [
 ];
 
 const keyOf = (engine: string, model: string) => `${engine}\u0000${model}`;
-
-function capabilityNames(model: ModelRow): string[] {
-  const seen = new Set<string>();
-  const rows: string[] = [];
-  for (const capability of model.capabilities) {
-    const label = CAPABILITY_LABELS[capability];
-    if (label && !seen.has(label)) {
-      seen.add(label);
-      rows.push(label);
-    }
-  }
-  return rows;
-}
 
 export function ModelsPage() {
   const { t } = useTranslation();
@@ -732,7 +709,7 @@ function ModelRowView({
   const { t } = useTranslation();
   const { engine, model } = pair;
   const runtime = engine.runtime;
-  const capabilities = capabilityNames(model).filter((key) => key !== "models.capChat");
+  const capabilities = capabilityLabelKeys(model).filter((key) => key !== "models.capChat");
   const lastUsed = engine.lastModel === model.id;
   const loaded = runtime.model === model.id || runtime.loadedModels.includes(model.id);
   const speech = isSpeechModel(model);
