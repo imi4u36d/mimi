@@ -913,13 +913,6 @@ function ModelRowView({
             onClick={onSettings}
           />
         )}
-        <IconButton
-          size="iconMd"
-          variant="secondary"
-          icon="folder"
-          label={t("models.directory")}
-          onClick={onReveal}
-        />
         <div ref={menuButtonRef}>
           <IconButton
             size="iconMd"
@@ -966,6 +959,14 @@ function ModelRowView({
                       onClick={() => {
                         setMenuOpen(false);
                         void copyId();
+                      }}
+                    />
+                    <MenuItem
+                      icon="folder"
+                      label={t("models.directory")}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onReveal();
                       }}
                     />
                     {onDraft ? (
