@@ -2056,13 +2056,14 @@ function ActiveRequestCard({
 
 // 最近请求区固定占满剩余高度，只让列表内部滚动；后台接口和媒体工具
 // 会持续写入记录，不能因为超出可视行数就把较早的记录藏掉。
-// 表头与行都用容器全宽：行在滚动容器内，负 margin 外扩会制造横向滚动。
+// 表头与行同处一个滚动容器：滚动条留在列网格之外，不会压进最后一列，
+// 表头与行的内容宽度也随滚动条一起收窄，各列保持对齐。
 function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-2 flex min-h-0 flex-1 flex-col">
+    <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain overflow-x-hidden">
       <div
-        className="grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 text-[10.5px] font-medium text-ink3/85"
+        className="sticky top-0 z-10 grid h-[22px] shrink-0 items-center gap-2.5 border-b border-line/60 bg-surface text-[10.5px] font-medium text-ink3/85"
         style={{
           gridTemplateColumns: "12px 58px minmax(0,1fr) 54px 56px 52px 54px 44px",
         }}
@@ -2076,9 +2077,7 @@ function RecentRequestsList({ rows }: { rows: DoneRow[] }) {
         <span className="truncate text-right">{t("overview.colDuration")}</span>
         <span className="truncate text-right">{t("overview.colTime")}</span>
       </div>
-      <div
-        className="mt-0.5 flex min-h-0 flex-1 flex-col divide-y divide-line/60 overflow-y-auto overscroll-contain overflow-x-hidden"
-      >
+      <div className="mt-0.5 flex flex-col divide-y divide-line/60">
         {rows.map((row, index) => (
           <DoneRequestRow key={row.id} row={row} animate={index === 0} />
         ))}
